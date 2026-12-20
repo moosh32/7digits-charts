@@ -14,6 +14,7 @@ import {
 import { computeSnapshotBreadth, computeBreadthHistoryMetrics } from './breadth-engine.mjs';
 
 const COLORS = new Set(['red', 'orange', 'yellow', 'green', 'blue']);
+const CATEGORIES = new Set(['INDEX', 'LONG', 'SHORT', 'FOCUS', 'TRACKING']);
 const WL_KEY = 'watchlists';
 const TABS_KEY = 'tabs';
 const SCANS_KEY = 'scans:custom'; // (kept in custom-scan.mjs too)
@@ -25,7 +26,12 @@ export function hHealth(deps) {
     const snap = deps.snapshotStatus();
     return {
         status: 200,
-        body: { ok: true, snapshot: { asOf: snap.asOf, count: snap.count }, kv: !!deps.env?.SEVEND_KV },
+        body: {
+            ok: true,
+            snapshot: { asOf: snap.asOf, count: snap.count },
+            universeCount: Array.isArray(deps.universe) ? deps.universe.length : 0,
+            kv: !!deps.env?.SEVEND_KV,
+        },
     };
 }
 
@@ -35,11 +41,21 @@ export async function hBars(params, deps) {
     const tfKey = TIMEFRAMES.includes(params.timeframe) ? params.timeframe : 'D';
     const ck = `bars:${symbol}:${tfKey}`;
     const hit = cacheGet(ck);
-    if (hit) return { status: 200, body: { symbol, timeframe: tfKey, bars: hit, count: hit.length } };
+    if (hit) return { status: 200, body: hit };
     try {
         const bars = await getBars(symbol, tfKey, deps.twelvedataKey);
-        cacheSet(ck, bars, ['1', '5', '15', '30', '60'].includes(tfKey) ? INTRADAY_TTL : DAILY_TTL);
-        return { status: 200, body: { symbol, timeframe: tfKey, bars, count: bars.length } };
+        const last = bars[bars.length - 1];
+        const payload = {
+            symbol,
+            timeframe: tfKey,
+            bars,
+            count: bars.length,
+            source: bars._source || 'Market Data',
+            asOf: last && Number.isFinite(last.time) ? new Date(last.time).toISOString() : null,
+            delayed: true,
+        };
+        cacheSet(ck, payload, ['1', '5', '15', '30', '60'].includes(tfKey) ? INTRADAY_TTL : DAILY_TTL);
+        return { status: 200, body: payload };
     } catch (e) {
         return { status: 502, body: { error: 'data unavailable', detail: String(e.message || e).slice(0, 120) } };
     }
@@ -100,6 +116,56 @@ export function hWatchlistStats(params, deps) {
     const symbols = String(params.symbols || '').toUpperCase().split(',')
         .map((s) => sanitizeSymbol(s)).filter(Boolean).slice(0, 100);
     return { status: 200, body: watchlistStats(deps.getSnapshot(), symbols) };
+}
+
+// Unified Symbol Details (full US universe + snapshot fundamentals/technicals; never fabricates sector/industry).
+export function hSymbolInfo(params, deps) {
+    const symbol = sanitizeSymbol(params.symbol);
+    if (!symbol) return { status: 400, body: { error: 'symbol required' } };
+    const snap = deps.getSnapshot();
+    const uniItem = Array.isArray(deps.universe) ? deps.universe.find((u) => u.s === symbol) : null;
+    const f = snap?.feats?.[symbol] || snap?.etfFeats?.[symbol] || null;
+    const inSnapshot = !!f;
+    const isEtf = Boolean(snap?.etfFeats?.[symbol] || uniItem?.t === 'etf');
+    const r2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(2) : null);
+
+    return {
+        status: 200,
+        body: {
+            symbol,
+            name: f?.name || uniItem?.n || symbol,
+            exchange: uniItem?.e || null,
+            type: uniItem?.t || (isEtf ? 'etf' : 'stock'),
+            inSnapshot,
+            sector: f?.sector || null,
+            industry: f?.industry || null,
+            price: r2(f?.price),
+            prevClose: r2(f?.prevClose),
+            changePct: r2(f?.chg),
+            dayHigh: r2(f?.dayHigh),
+            dayLow: r2(f?.dayLow),
+            dayOpen: r2(f?.dayOpen),
+            volume: f?.vol ?? null,
+            avgVolume20: f?.avgV20 ?? null,
+            dollarVolume: (f?.vol != null && f?.price != null) ? Math.round(f.vol * f.price) : null,
+            avgDollarVolume20: f?.dvol20 ?? null,
+            avgDollarVolume50: f?.dvol50 ?? null,
+            marketCap: f?.mcap || null,
+            adr20: r2(f?.adr20),
+            atrPct: r2(f?.atrPct),
+            ema20: r2(f?.ema20),
+            ema50: r2(f?.ema50),
+            sma20: r2(f?.sma20),
+            sma50: r2(f?.sma50),
+            sma200: r2(f?.sma200),
+            hi52: r2(f?.hi52),
+            lo52: r2(f?.lo52),
+            distHigh52Pct: (f?.hi52 > 0 && f?.price != null) ? r2((f.price / f.hi52 - 1) * 100) : null,
+            relVol: f?.relVol != null ? +f.relVol.toFixed(2) : null,
+            source: inSnapshot ? 'EOD Snapshot' : (uniItem ? 'Nasdaq Trader Directory' : 'Unlisted / On-Demand'),
+            asOf: inSnapshot ? (snap?.asOf || null) : null,
+        },
+    };
 }
 
 // ---------- prebuilt scanners (public; existing shapes) ----------
@@ -184,7 +250,11 @@ function cleanWlItem(x) {
     const symbol = sanitizeSymbol(x?.symbol);
     if (!symbol) return null;
     const color = x?.color == null ? null : String(x.color).toLowerCase();
-    return { symbol, color: color && COLORS.has(color) ? color : null, note: String(x?.note || '').trim().slice(0, 500) };
+    const rawCat = x?.category == null ? null : String(x.category).trim().toUpperCase();
+    const category = rawCat && CATEGORIES.has(rawCat) ? rawCat : null;
+    const item = { symbol, color: color && COLORS.has(color) ? color : null, note: String(x?.note || '').trim().slice(0, 500) };
+    if (category) item.category = category;
+    return item;
 }
 
 export async function hWatchlistsGet(deps) {

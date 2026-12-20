@@ -71,6 +71,10 @@
       <button id="btn-help" class="tb-btn tb-icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
         <span class="ico-slot" data-icon="help"></span>
       </button>
+      <button id="btn-focus-dock" class="tb-btn tb-icon-label" title="Toggle Focus / Stalk dock" aria-label="Toggle Focus dock">
+        <span class="ico-slot" data-icon="activity"></span>
+        <span>Focus</span>
+      </button>
       <button id="btn-wl" class="tb-btn tb-icon-only" title="Toggle watchlist panel" aria-label="Toggle watchlist panel">
         <span class="ico-slot" data-icon="panelRight"></span>
       </button>
@@ -96,6 +100,9 @@
 
     <!-- ═══ Main Split Area ═══ -->
     <div id="main">
+      <!-- ═══ Left Focus / Stalk Dock (Workspace Pro) ═══ -->
+      <aside id="focus-dock" aria-label="Focus and Stalk list"></aside>
+
       <section id="center">
         <div id="chart-view">
           <div id="chart"></div>
@@ -161,6 +168,10 @@
         </div>
 
         <ul id="wl-items"></ul>
+
+        <!-- ═══ Right-Rail Active Alerts & Symbol Details Drawers (Workspace Pro) ═══ -->
+        <section id="ws-alerts-drawer" class="ws-side-drawer" aria-label="Active alerts for symbol"></section>
+        <section id="ws-symbol-details" class="ws-side-drawer" aria-label="Symbol details"></section>
       </aside>
       <div id="wl-backdrop" hidden></div>
     </div>
@@ -179,7 +190,7 @@
 <!-- ═══ Symbol Search Modal ═══ -->
 <div id="search-modal" class="modal" hidden>
   <div class="modal-box">
-    <input id="search-input" type="text" placeholder="Search symbol or company name..." autocomplete="off">
+    <input id="search-input" type="text" placeholder="Search any US symbol or company name (13,274+ listed)..." autocomplete="off">
     <ul id="search-results"></ul>
   </div>
 </div>
@@ -228,7 +239,8 @@
       </button>
     </div>
     <table class="kbd-table">
-      <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Symbol search</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Symbol search (full US universe)</td></tr>
+      <tr><td><kbd>↑</kbd> / <kbd>↓</kbd></td><td>Step through watchlist symbols</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> .. <kbd>Alt</kbd>+<kbd>7</kbd></td><td>Switch platform views</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>T</kbd></td><td>New chart tab</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>W</kbd></td><td>Close active tab</td></tr>
@@ -236,7 +248,7 @@
       <tr><td><kbd>D</kbd> / <kbd>W</kbd> / <kbd>M</kbd></td><td>Daily / Weekly / Monthly timeframe</td></tr>
       <tr><td><kbd>T</kbd> / <kbd>H</kbd> / <kbd>F</kbd></td><td>Trendline / Horizontal line / Fibonacci</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>A</kbd></td><td>Create EOD alert at cursor price</td></tr>
-      <tr><td><kbd>Esc</kbd></td><td>Deselect drawing / close dialog</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Exit Focus Mode / deselect / close dialog</td></tr>
       <tr><td><kbd>Delete</kbd></td><td>Remove selected drawing</td></tr>
       <tr><td><kbd>?</kbd></td><td>Toggle shortcuts dialog</td></tr>
     </table>

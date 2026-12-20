@@ -14,6 +14,7 @@ import { PlatformShell } from './shell.js';
 import { formatPrice, formatSignedPct } from './metrics.js';
 import { createDataAdapters } from './adapters/index.js';
 import { GamePlanUI } from './game-plan.js';
+import { FocusDockUI, SymbolSidePanelsUI } from './workspace-panels.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -43,6 +44,7 @@ async function boot() {
   let c7 = null;
   let alerts = null;
   let gamePlan = null;
+  let sidePanels = null;
   const shell = new PlatformShell({
     api,
     stores: { tabsStore, wlStore, scanStore, plansStore },
@@ -82,6 +84,7 @@ async function boot() {
       paintMode(); close();
       if (shell.activeView === 'settings') shell.renderSettingsView();
       if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
+      if (sidePanels) sidePanels.renderAlerts();
       toast(ok ? 'Connected to server sync' : 'Local mode — changes saved in browser only');
     };
     $('token-clear').onclick = async () => {
@@ -89,6 +92,7 @@ async function boot() {
       await api.init(); paintMode(); close();
       if (shell.activeView === 'settings') shell.renderSettingsView();
       if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
+      if (sidePanels) sidePanels.renderAlerts();
       toast('Disconnected — localStorage fallback active');
     };
   }
@@ -108,8 +112,10 @@ async function boot() {
 
   await Promise.all([tabsStore.load(), wlStore.load(), scanStore.load(), plansStore.load()]);
 
-  // ── chart ──
-  c7 = new Layout7D($('chart'), api, tabsStore);
+  // ── chart (Workspace Pro host: D+W preset, Focus Mode, Lock Layout, Swing HUD, Plan Overlays) ──
+  c7 = new Layout7D($('chart'), api, tabsStore, {
+    getPlans: () => plansStore.plans || [],
+  });
   const t0 = tabsStore.active();
 
   const tabs = new TabsUI(c7, api, onTabSwitch);
@@ -128,12 +134,26 @@ async function boot() {
     tabs.setSymbol(sym);
   };
 
-  // ── watchlist ──
-  const wl = new WatchlistUI(pickSymbol);
+  // ── watchlist + Focus/Stalk dock ──
+  let focusDock = null;
+  const wl = new WatchlistUI(pickSymbol, {
+    getActiveSymbol: () => tabsStore.active()?.symbol || null,
+    onChange: () => { focusDock?.render(); },
+  });
+  focusDock = new FocusDockUI({
+    onPick: pickSymbol,
+    getQuotes: () => wl.quotes,
+    getStats: () => wl.stats,
+    getActiveSymbol: () => tabsStore.active()?.symbol || null,
+    onResize: () => setTimeout(() => c7.resize(), 30),
+  });
   wl.render();
   wl.refreshQuotes();
   setInterval(() => wl.refreshQuotes(), 60000);
   wireWatchlistButtons(wl);
+
+  const focusDockBtn = $('btn-focus-dock');
+  if (focusDockBtn) focusDockBtn.onclick = () => focusDock.toggle();
 
   // ── game plan (live breadth, proxy tape, movers, manual trade plans) ──
   gamePlan = new GamePlanUI({
@@ -142,6 +162,7 @@ async function boot() {
     onPickSymbol: pickSymbol,
     onOpenTokenModal: () => openTokenModal(),
     onOpenAlerts: () => alerts?.open(),
+    onPlansChange: () => c7.refreshPlanOverlays(),
   });
   gamePlan.render();
   if (shell.activeView === 'game-plan') gamePlan.refresh();
@@ -163,11 +184,18 @@ async function boot() {
     pickSymbol);
   pine.wire();
 
-  // ── EOD alerts ──
+  // ── EOD alerts + right-rail Active Alerts & Symbol Details drawers ──
   alerts = new AlertsUI(() => tabsStore.active().symbol, () => c7.cursorPrice);
   alerts.onPick = pickSymbol;
-  alerts.onBadgeChange = (n) => shell.syncAlertsBadge(n);
+  alerts.onBadgeChange = (n) => { shell.syncAlertsBadge(n); sidePanels?.renderAlerts(); };
   alerts.wire();
+
+  sidePanels = new SymbolSidePanelsUI({
+    api,
+    adapters,
+    alerts,
+    onOpenTokenModal: () => openTokenModal(),
+  });
 
   // ── timeframe + indicator toggles ──
   document.querySelectorAll('#tf-bar button').forEach((b) => {
@@ -180,7 +208,7 @@ async function boot() {
   // ── tab add ──
   $('tab-add').onclick = () => tabs.add();
 
-  // ── quote chip ──
+  // ── quote chip + side panel sync ──
   async function refreshQuote() {
     const t = tabsStore.active();
     try {
@@ -195,10 +223,16 @@ async function boot() {
       }
     } catch { $('quote-chip').textContent = ''; }
   }
-  async function onTabSwitch() { await refreshQuote(); }
+  async function onTabSwitch() {
+    const sym = tabsStore.active()?.symbol;
+    wl.setActiveSymbolHighlight();
+    focusDock.render();
+    sidePanels.updateSymbol(sym);
+    await refreshQuote();
+  }
 
   // ── shortcuts ──
-  wireShortcuts({ shell, search, pine, alerts, chart: c7, tabs, activeTabId: () => tabsStore.activeId });
+  wireShortcuts({ shell, search, pine, alerts, chart: c7, tabs, wl, activeTabId: () => tabsStore.activeId });
 
   // ── resize / unload ──
   window.addEventListener('resize', () => { if (shell.activeView === 'workspace') c7.resize(); });
@@ -227,11 +261,14 @@ async function boot() {
 
   if (shell.activeView === 'settings') shell.renderSettingsView();
   window.__7d = {
-    shell, gamePlan, adapters, alerts, c7, tabs, wl, scan, search, pine, api,
+    shell, gamePlan, adapters, alerts, c7, tabs, wl, focusDock, sidePanels, scan, search, pine, api,
     stores: { tabsStore, wlStore, scanStore, plansStore },
   };
 
-  // Load initial chart bars and top quote without blocking UI responsiveness
+  // Load initial chart bars, side panels, and top quote without blocking UI responsiveness
+  wl.setActiveSymbolHighlight();
+  focusDock.render();
+  sidePanels.updateSymbol(t0.symbol);
   refreshQuote();
   setInterval(refreshQuote, 60000);
   await c7.loadTab(t0);

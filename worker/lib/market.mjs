@@ -38,25 +38,40 @@ export function cacheSet(key, val, ttlMs) {
 let yahooCookie = '';
 
 async function yahooGet(host, p) {
-    const attempt = (cookie) => fetch(`https://${host}${p}`, {
-        headers: { 'User-Agent': UA, ...(cookie ? { Cookie: cookie } : {}) },
-    });
-    let r = await attempt(yahooCookie);
-    if ((r.status === 401 || r.status === 403) && !yahooCookie) {
-        try {
-            const c = await fetch('https://fc.yahoo.com', { headers: { 'User-Agent': UA } });
-            const raw = typeof c.headers.getSetCookie === 'function' ? c.headers.getSetCookie() : [];
-            yahooCookie = raw.map((s) => s.split(';')[0]).join('; ');
-            if (yahooCookie) r = await attempt(yahooCookie);
-        } catch { /* fall through */ }
+    const hosts = host === 'query1.finance.yahoo.com'
+        ? ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']
+        : [host];
+    let lastStatus = 0;
+    for (const h of hosts) {
+        const attempt = (cookie) => fetch(`https://${h}${p}`, {
+            headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+        });
+        let r = await attempt(yahooCookie);
+        if ((r.status === 401 || r.status === 403) && !yahooCookie) {
+            try {
+                const c = await fetch('https://fc.yahoo.com', { headers: { 'User-Agent': 'Mozilla/5.0' } });
+                const raw = typeof c.headers.getSetCookie === 'function' ? c.headers.getSetCookie() : [];
+                yahooCookie = raw.map((s) => s.split(';')[0]).join('; ');
+                if (yahooCookie) r = await attempt(yahooCookie);
+            } catch { /* fall through */ }
+        }
+        if (r.ok) return r.json();
+        lastStatus = r.status;
     }
-    if (!r.ok) throw new Error(`yahoo ${r.status}`);
-    return r.json();
+    throw new Error(`yahoo ${lastStatus}`);
+}
+
+// Normalize US symbol for Yahoo Finance (e.g. BRK.B -> BRK-B; preserves indexes like ^GSPC).
+export function toYahooSymbol(symbol) {
+    const s = String(symbol || '').trim().toUpperCase();
+    if (!s || s.startsWith('^') || s.includes('=')) return s;
+    return s.replace(/\./g, '-');
 }
 
 async function yahooBars(symbol, tf) {
+    const ySym = toYahooSymbol(symbol);
     const j = await yahooGet('query1.finance.yahoo.com',
-        `/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${tf.interval}&range=${tf.range}`);
+        `/v8/finance/chart/${encodeURIComponent(ySym)}?interval=${tf.interval}&range=${tf.range}`);
     const result = j?.chart?.result?.[0];
     const t = result?.timestamp || [];
     const q = result?.indicators?.quote?.[0] || {};
@@ -115,27 +130,49 @@ function resampleDaily(bars, tfKey) {
     return out;
 }
 
-// Priority: Nasdaq official API for D/W/M (no key) → TwelveData intraday (key) → Yahoo.
+function withTimeout(promise, ms, label) {
+    return new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error(`${label}: timeout`)), ms);
+        promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+    });
+}
+
+let nasdaqBackoffUntil = 0;
+
+// Priority: Nasdaq official API for D/W/M (bounded failover) -> TwelveData intraday -> Yahoo.
+// Returns bars array (plus non-enumerable .source metadata for handlers).
 export async function getBars(symbol, tfKey, twelvedataKey = '') {
     const tf = TF_MAP[tfKey] || TF_MAP.D;
     const eod = tfKey === 'D' || tfKey === 'W' || tfKey === 'M';
     const errors = [];
-    if (eod) {
+    const tag = (bars, source) => { bars._source = source; return bars; };
+
+    if (eod && Date.now() >= nasdaqBackoffUntil) {
         try {
-            const { bars } = await nasdaqDaily(symbol);
+            const { bars } = await withTimeout(nasdaqDaily(symbol), 2500, 'nasdaq');
             if (!bars.length) throw new Error('nasdaq: empty');
-            return tfKey === 'D' ? bars : resampleDaily(bars, tfKey);
-        } catch (e) { errors.push(e.message); }
+            return tag(tfKey === 'D' ? bars : resampleDaily(bars, tfKey), 'Nasdaq EOD');
+        } catch (e) {
+            if (String(e.message).includes('timeout')) nasdaqBackoffUntil = Date.now() + 60_000;
+            errors.push(e.message);
+        }
     }
     if (!eod && twelvedataKey) {
         try {
-            return await twelveDataBars(symbol, tfKey, twelvedataKey);
+            return tag(await withTimeout(twelveDataBars(symbol, tfKey, twelvedataKey), 5000, 'twelvedata'), 'Twelve Data');
         } catch (e) { errors.push(e.message); }
     }
     try {
-        return await yahooBars(symbol, tf);
+        let yb = await withTimeout(yahooBars(symbol, tf), 6000, 'yahoo');
+        if ((tfKey === 'W' || tfKey === 'M') && yb.length >= 2) {
+            const avgGapDays = (yb[yb.length - 1].time - yb[0].time) / ((yb.length - 1) * 86_400_000);
+            if ((tfKey === 'W' && avgGapDays < 4) || (tfKey === 'M' && avgGapDays < 20)) {
+                yb = resampleDaily(yb, tfKey);
+            }
+        }
+        return tag(yb, eod ? 'Yahoo Finance EOD' : 'Yahoo Finance Intraday');
     } catch (e) { errors.push(e.message); }
-    if (twelvedataKey) return twelveDataBars(symbol, tfKey, twelvedataKey);
+    if (twelvedataKey) return tag(await twelveDataBars(symbol, tfKey, twelvedataKey), 'Twelve Data');
     throw new Error(errors.join(' | ') || 'no data');
 }
 
@@ -143,8 +180,8 @@ export function sanitizeSymbol(s) {
     return String(s || '').toUpperCase().replace(/[^A-Z0-9.\-^=]/g, '').slice(0, 12);
 }
 
-// ---------- search over the symbol universe ----------
-// universe: [{s,n,e}] ; etfSet: Set of symbols known to be ETFs (from snapshot).
+// ---------- search over the full US symbol universe ----------
+// universe: [{s,n,e,t?}] ; etfSet: Set of symbols known to be ETFs (from snapshot).
 export function searchUniverse(universe, q, limit = 12, etfSet = null) {
     const uq = String(q || '').toUpperCase().trim();
     if (!uq) return [];
@@ -162,14 +199,24 @@ export function searchUniverse(universe, q, limit = 12, etfSet = null) {
         symbol: it.s,
         name: it.n,
         exchange: it.e,
-        type: etfSet && etfSet.has(it.s) ? 'etf' : 'stock',
+        type: it.t || (etfSet && etfSet.has(it.s) ? 'etf' : 'stock'),
     }));
 }
 
-// ---------- quotes (Nasdaq daily bars; nulls when a piece is unavailable) ----------
+// ---------- quotes (Nasdaq daily bars -> Yahoo EOD fallback; nulls when unavailable) ----------
 export async function getQuote(symbol) {
-    const { bars } = await nasdaqDaily(symbol);
-    if (bars.length < 2) throw new Error('no quote');
+    let bars = null;
+    let source = 'Nasdaq EOD';
+    try {
+        const r = await withTimeout(nasdaqDaily(symbol), 3500, 'nasdaq');
+        if (r.bars?.length >= 2) bars = r.bars;
+    } catch { /* fall through to Yahoo */ }
+
+    if (!bars) {
+        bars = await withTimeout(yahooBars(symbol, { interval: '1d', range: '10d' }), 5000, 'yahoo');
+        source = 'Yahoo Finance EOD';
+    }
+    if (!bars || bars.length < 2) throw new Error('no quote');
     const last = bars[bars.length - 1], prev = bars[bars.length - 2];
     return {
         symbol,
@@ -178,5 +225,7 @@ export async function getQuote(symbol) {
         dayHigh: Number.isFinite(last.high) ? +last.high.toFixed(2) : null,
         dayLow: Number.isFinite(last.low) ? +last.low.toFixed(2) : null,
         volume: Number.isFinite(last.volume) ? last.volume : null,
+        source,
+        asOf: Number.isFinite(last.time) ? new Date(last.time).toISOString() : null,
     };
 }

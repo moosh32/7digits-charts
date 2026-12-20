@@ -3,11 +3,12 @@
 Base: same origin. All JSON. Errors: `{error: "message"}` (never invent data; unavailable → 502/503).
 
 ## Market data (public reads)
-- `GET /api/health` → `{ok:true, snapshot:{asOf,count}, kv:bool}`
-- `GET /api/bars?symbol=NVDA&timeframe=D` → `{symbol, timeframe, bars:[{time,open,high,low,close,volume}], count}` — `time` = ms epoch. timeframes: `1,5,15,30,60,D,W,M`.
-- `GET /api/search?q=nv&limit=12` → `[{symbol,name,exchange,type}]`
-- `GET /api/quote?symbol=NVDA` → `{symbol,price,changePct,dayHigh,dayLow,volume}` (nulls when unavailable)
+- `GET /api/health` → `{ok:true, snapshot:{asOf,count}, universeCount, kv:bool}`
+- `GET /api/bars?symbol=NVDA&timeframe=D` → `{symbol, timeframe, bars:[{time,open,high,low,close,volume}], count, source, asOf, delayed}` — `time` = ms epoch. timeframes: `1,5,15,30,60,D,W,M`. Works on demand for any US-listed symbol (not limited to snapshot).
+- `GET /api/search?q=nv&limit=12` → `[{symbol,name,exchange,type}]` (full Nasdaq Trader US directory: stocks, ETFs, preferreds, warrants, units, rights)
+- `GET /api/quote?symbol=NVDA` → `{symbol,price,changePct,dayHigh,dayLow,volume,source?,asOf?}` (nulls when unavailable)
 - `GET /api/quotes?symbols=NVDA,AAPL` → `{NVDA:{...}}` (max 100 symbols)
+- `GET /api/symbol-info?symbol=NVDA` (additive v1.2) → `{symbol,name,exchange,type,inSnapshot,sector,industry,price,prevClose,changePct,dayHigh,dayLow,dayOpen,volume,avgVolume20,dollarVolume,avgDollarVolume20,avgDollarVolume50,marketCap,adr20,atrPct,ema20,ema50,sma20,sma50,sma200,hi52,lo52,distHigh52Pct,relVol,source,asOf}` (nulls when unavailable; never fabricated)
 
 ## Custom scans (public run; saved scans are personal → protected)
 - `POST /api/scan/run` `{criteria:[{field,op,value,value2?}], sort?:{field,dir}, limit?:200}`

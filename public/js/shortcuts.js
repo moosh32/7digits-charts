@@ -20,6 +20,7 @@ export function wireShortcuts(ctx) {
       if (!document.getElementById('pine-modal').hidden) { ctx.pine.close(); return; }
       if (ctx.alerts.isOpen) { ctx.alerts.close(); return; }
       if (!help.hidden) { help.hidden = true; return; }
+      if (ctx.chart?.focusMode) { ctx.chart.toggleFocusMode(false); return; }
       if (ctx.shell?.activeView === 'workspace') {
         ctx.chart.deselect();
         ctx.chart.armTool('select');
@@ -37,11 +38,13 @@ export function wireShortcuts(ctx) {
     }
     if (e.key === '?') { help.hidden = !help.hidden; return; }
 
-    // Chart/tab shortcuts apply only while Workspace is active
+    // Chart/tab/watchlist shortcuts apply only while Workspace is active
     const inWorkspace = ctx.shell ? ctx.shell.activeView === 'workspace' : document.getElementById('scan-view').hidden;
     if (!inWorkspace) return;
 
     if (!e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (e.key === 'ArrowDown' && ctx.wl) { e.preventDefault(); ctx.wl.stepSymbol(1); return; }
+      if (e.key === 'ArrowUp' && ctx.wl) { e.preventDefault(); ctx.wl.stepSymbol(-1); return; }
       const key = e.key.toLowerCase();
       const tf = { d: 'D', w: 'W', m: 'M' }[key];
       if (tf) { e.preventDefault(); ctx.tabs.setTimeframe(tf); return; }

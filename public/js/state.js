@@ -88,7 +88,19 @@ export const wlStore = {
     if (doc && Array.isArray(doc.lists) && doc.lists.length) {
       this.lists = doc.lists; this.activeListId = doc.activeListId;
     } else {
-      const l = { id: uid('wl'), name: 'Main Watchlist', items: ['SPY', 'QQQ', 'NVDA', 'AAPL', 'TSLA', 'MSFT'].map((s) => ({ symbol: s, color: null })) };
+      const l = {
+        id: uid('wl'),
+        name: 'Main Watchlist',
+        items: [
+          { symbol: 'SPY', color: null, category: 'INDEX' },
+          { symbol: 'QQQ', color: null, category: 'INDEX' },
+          { symbol: 'IWM', color: null, category: 'INDEX' },
+          { symbol: 'NVDA', color: 'green', category: 'FOCUS' },
+          { symbol: 'TSLA', color: 'orange', category: 'FOCUS' },
+          { symbol: 'AAPL', color: null, category: 'TRACKING' },
+          { symbol: 'MSFT', color: null, category: 'TRACKING' },
+        ],
+      };
       this.lists = [l]; this.activeListId = l.id;
     }
     if (!this.lists.some((l) => l.id === this.activeListId)) this.activeListId = this.lists[0]?.id ?? null;

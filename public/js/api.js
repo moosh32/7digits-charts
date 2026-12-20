@@ -69,6 +69,7 @@ export const api = {
   search: (q, limit = 12) => req(`/api/search?q=${encodeURIComponent(q)}&limit=${limit}`),
   quote: (symbol, opts) => req(`/api/quote?symbol=${encodeURIComponent(symbol)}`, opts),
   wlStats: (symbols) => req(`/api/wl-stats?symbols=${symbols.map(encodeURIComponent).join(',')}`),
+  symbolInfo: (symbol) => req(`/api/symbol-info?symbol=${encodeURIComponent(symbol)}`),
   quotes: (symbols, opts) => req(`/api/quotes?symbols=${symbols.map(encodeURIComponent).join(',')}`, opts),
   health: () => req('/api/health'),
 

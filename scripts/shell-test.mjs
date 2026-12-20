@@ -25,18 +25,25 @@ ok('index.html is English LTR', html.includes('<html lang="en" dir="ltr">'));
 const requiredIds = [
   'nav-rail', 'workspace-shell', 'topbar', 'stale-banner', 'freshness-pill',
   'tabstrip', 'tabs', 'tab-link', 'tab-duplicate', 'tab-add',
-  'chart-view', 'chart', 'chart-status', 'scan-view', 'scan-builder', 'scan-results', 'shell-view',
+  'focus-dock', 'btn-focus-dock',
+  'chart-view', 'chart', 'chart-status', 'scan-view', 'scan-builder', 'scan-results', 'game-plan-view', 'shell-view',
   'watchlist-panel', 'wl-select', 'wl-items', 'wl-add-input', 'wl-backdrop',
+  'ws-alerts-drawer', 'ws-symbol-details',
   'statusbar', 'sb-mode', 'sb-data', 'sb-clock',
   'search-modal', 'pine-modal', 'help-modal', 'token-modal', 'alerts-modal', 'toast',
 ];
 const missingIds = requiredIds.filter((id) => !html.includes(`id="${id}"`));
-ok('all required shell & legacy DOM IDs present', missingIds.length === 0, missingIds.join(', '));
+ok('all required shell, Workspace Pro & legacy DOM IDs present', missingIds.length === 0, missingIds.join(', '));
 
-// 3. Zero UI emoji characters across public/index.html and public/js/*.js
+// 3. Zero UI emoji characters across public/index.html, public/js/*.js, and public/js/adapters/*.js
 const emojiRe = /[\u{1F300}-\u{1FAFF}\u2600-\u26FF\u2700-\u27BF]/u;
 const publicJsDir = new URL('../public/js/', import.meta.url);
-const uiFiles = ['../public/index.html', ...fs.readdirSync(publicJsDir).filter((f) => f.endsWith('.js')).map((f) => `../public/js/${f}`)];
+const adaptersDir = new URL('../public/js/adapters/', import.meta.url);
+const uiFiles = [
+  '../public/index.html',
+  ...fs.readdirSync(publicJsDir).filter((f) => f.endsWith('.js')).map((f) => `../public/js/${f}`),
+  ...(fs.existsSync(adaptersDir) ? fs.readdirSync(adaptersDir).filter((f) => f.endsWith('.js')).map((f) => `../public/js/adapters/${f}`) : []),
+];
 const emojiHits = [];
 for (const rel of uiFiles) {
   const txt = fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -54,7 +61,14 @@ ok('design tokens & tabular-nums present in styles.css', missingTokens.length ==
 // 5. Right watchlist layout verified in styles.css (border-left on desktop, right: 0 drawer on <=1280px)
 ok('right watchlist panel styling present', css.includes('border-left: 1px solid var(--border)') && css.includes('right: 0;'));
 
-// 6. Default screener criteria against committed snapshot matches baseline (2,340)
+// 6. Full US stock universe refreshed (>= 13,000 symbols) and mirrored to worker-assets
+const uniServer = JSON.parse(fs.readFileSync(new URL('../server/universe.json', import.meta.url), 'utf8'));
+const uniWorker = JSON.parse(fs.readFileSync(new URL('../worker-assets/data/universe.json', import.meta.url), 'utf8'));
+ok('full US searchable universe >= 13,000 symbols & synced to worker-assets',
+  Array.isArray(uniServer) && uniServer.length >= 13000 && uniServer.length === uniWorker.length,
+  `server=${uniServer?.length} worker=${uniWorker?.length}`);
+
+// 7. Default screener criteria against committed snapshot matches baseline (2,340)
 const snap = JSON.parse(fs.readFileSync(new URL('../data/scan-snapshot.json', import.meta.url), 'utf8'));
 const v = validateScanBody({
   criteria: [

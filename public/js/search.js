@@ -29,14 +29,24 @@ export class SearchUI {
 
   draw() {
     this.list.innerHTML = '';
+    const q = this.input.value.trim().toUpperCase();
     if (!this.items.length) {
-      this.list.innerHTML = '<li class="skel">No matches — type a ticker or company name.</li>';
+      if (/^[A-Z0-9.\-^=]{1,12}$/.test(q)) {
+        const li = document.createElement('li');
+        li.className = 'sel';
+        li.innerHTML = `<span class="s">${q}</span><span class="n">Open symbol on demand</span><span class="e">DIRECT</span>`;
+        li.onclick = () => { this.items = [{ symbol: q }]; this.pick(0); };
+        this.list.appendChild(li);
+      } else {
+        this.list.innerHTML = '<li class="skel">No matches — type any US ticker or company name (13,274 listed symbols).</li>';
+      }
       return;
     }
     this.items.forEach((r, i) => {
       const li = document.createElement('li');
       if (i === this.sel) li.classList.add('sel');
-      li.innerHTML = `<span class="s">${r.symbol}</span><span class="n">${r.name || ''}</span><span class="e">${r.exchange || ''}</span>`;
+      const typeTag = r.type && r.type !== 'stock' ? `<span class="sr-type">${r.type.toUpperCase()}</span>` : '';
+      li.innerHTML = `<span class="s">${r.symbol}</span><span class="n">${r.name || ''}</span>${typeTag}<span class="e">${r.exchange || ''}</span>`;
       li.onclick = () => this.pick(i);
       li.onmousemove = () => { this.sel = i; this.draw(); };
       this.list.appendChild(li);
@@ -45,11 +55,13 @@ export class SearchUI {
 
   pick(i) {
     const r = this.items[i ?? this.sel];
-    if (!r) return;
-    this.recent = [r.symbol, ...this.recent.filter((s) => s !== r.symbol)].slice(0, 8);
+    const q = this.input.value.trim().toUpperCase();
+    const sym = r?.symbol || (/^[A-Z0-9.\-^=]{1,12}$/.test(q) ? q : null);
+    if (!sym) return;
+    this.recent = [sym, ...this.recent.filter((s) => s !== sym)].slice(0, 8);
     localStorage.setItem('7d.recent', JSON.stringify(this.recent));
     this.close();
-    this.onPick && this.onPick(r.symbol);
+    this.onPick && this.onPick(sym);
   }
 
   wire() {

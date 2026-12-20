@@ -31,6 +31,7 @@ export class GamePlanUI {
     this.onPickSymbol = opts.onPickSymbol || (() => {});
     this.onOpenTokenModal = opts.onOpenTokenModal || (() => {});
     this.onOpenAlerts = opts.onOpenAlerts || (() => {});
+    this.onPlansChange = opts.onPlansChange || (() => {});
 
     this.breadthEnv = null;
     this.quotesEnv = null;
@@ -586,6 +587,7 @@ export class GamePlanUI {
         if (!confirm(`Delete manual trade plan for ${plan.symbol}?`)) return;
         await plansStore.remove(plan.id);
         this.render();
+        this.onPlansChange();
         toast(`Deleted ${plan.symbol} plan`);
       };
     });
@@ -789,6 +791,7 @@ export class GamePlanUI {
           if (isEdit) await plansStore.update(existing.id, payload);
           else await plansStore.create(payload);
           close();
+          this.onPlansChange();
           this.refresh({ enrichIndexBars: false });
           toast(isEdit ? `Updated ${payload.symbol} plan` : `Saved ${payload.symbol} plan`);
         } catch (e) {

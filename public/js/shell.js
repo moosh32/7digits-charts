@@ -269,11 +269,15 @@ export class PlatformShell {
     if (gamePlanView) gamePlanView.hidden = !isGamePlan;
     if (shellView) shellView.hidden = !isShellView;
 
-    // Watchlist panel sits on the right in Workspace; full canvas on other views
+    // Watchlist panel & Focus dock sit on the sides in Workspace; full canvas on other views
     const wlPanel = document.getElementById('watchlist-panel');
     if (wlPanel) wlPanel.classList.toggle('view-hidden', !isWorkspace);
     const wlBtn = document.getElementById('btn-wl');
     if (wlBtn) wlBtn.hidden = !isWorkspace;
+    const focusDock = document.getElementById('focus-dock');
+    if (focusDock) focusDock.classList.toggle('view-hidden', !isWorkspace);
+    const focusBtn = document.getElementById('btn-focus-dock');
+    if (focusBtn) focusBtn.hidden = !isWorkspace;
 
     const btnScan = document.getElementById('btn-scan');
     if (btnScan) btnScan.classList.toggle('active', isScreener);
@@ -437,6 +441,7 @@ export class PlatformShell {
     const f = this.freshness;
     const serverOk = !!this.api?.state?.serverOk;
     const count = this.health?.snapshot?.count;
+    const universeCount = this.health?.universeCount;
     const tabCount = this.stores?.tabsStore?.tabs?.length ?? 0;
     const wlCount = this.stores?.wlStore?.lists?.length ?? 0;
     const wlSymCount = (this.stores?.wlStore?.lists || []).reduce((n, l) => n + (l.items?.length || 0), 0);
@@ -474,7 +479,8 @@ export class PlatformShell {
               <div class="sp-row"><span class="sp-row-k">Source</span><span class="sp-row-v">Committed / Server EOD Snapshot</span></div>
               <div class="sp-row"><span class="sp-row-k">As Of (UTC)</span><span class="sp-row-v num">${escapeHtml(f.asOfIso || 'Unavailable')}</span></div>
               <div class="sp-row"><span class="sp-row-k">Age</span><span class="sp-row-v num">${escapeHtml(f.ageText)}${f.missedSessions != null ? ` (${f.missedSessions} trading session${f.missedSessions === 1 ? '' : 's'} behind)` : ''}</span></div>
-              <div class="sp-row"><span class="sp-row-k">Universe Coverage</span><span class="sp-row-v num">${Number.isFinite(count) ? count.toLocaleString('en-US') + ' symbols' : '—'}</span></div>
+              <div class="sp-row"><span class="sp-row-k">EOD Snapshot Coverage</span><span class="sp-row-v num">${Number.isFinite(count) ? count.toLocaleString('en-US') + ' symbols' : '—'}</span></div>
+              <div class="sp-row"><span class="sp-row-k">Searchable US Universe</span><span class="sp-row-v num">${Number.isFinite(universeCount) ? universeCount.toLocaleString('en-US') + ' US-listed symbols' : '—'}</span></div>
               <div class="sp-row"><span class="sp-row-k">KV Backing</span><span class="sp-row-v">${this.health?.kv ? 'Cloudflare KV' : 'Local FileStore / Snapshot'}</span></div>
             </div>
             <div class="sp-card-actions">
@@ -494,7 +500,7 @@ export class PlatformShell {
               <div class="sp-row"><span class="sp-row-k">Watchlists</span><span class="sp-row-v num">${wlCount} lists · ${wlSymCount} symbols</span></div>
               <div class="sp-row"><span class="sp-row-k">Saved Scans</span><span class="sp-row-v num">${scanCount} custom scans</span></div>
               <div class="sp-row"><span class="sp-row-k">Manual Trade Plans</span><span class="sp-row-v num">${planCount} plans${equity ? ` · $${equity.toLocaleString('en-US')} equity` : ''}</span></div>
-              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.1 compatible (docs/api-contract.md)</span></div>
+              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.2 compatible (docs/api-contract.md)</span></div>
             </div>
             <div class="sp-card-actions">
               <button type="button" class="btn-primary" id="set-token">${iconSvg('lock', { size: 14 })} Configure Sync Token</button>

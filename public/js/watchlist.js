@@ -1,12 +1,20 @@
-// watchlist.js — named lists, CRUD, 5 color tags, sort/filter, live quotes, click-to-chart.
+// watchlist.js — named lists, CRUD, 5 color tags, INDEX/LONG/SHORT/FOCUS/TRACKING
+// categories (backwards compatible with legacy lists), sort/filter, live+snapshot quotes,
+// active-symbol highlight, keyboard Up/Down stepping, click-to-chart.
 import { api } from './api.js';
 import { wlStore } from './state.js';
 import { toast } from './tabs.js';
 import { dialog, parseTickers } from './ux.js';
 import { iconSvg } from './icons.js';
+import {
+  WATCHLIST_CATEGORIES,
+  groupWatchlistRows,
+  flattenGroupedSymbols,
+  stepWatchlistSymbol,
+  normalizeCategory,
+} from './watchlist-categories.js';
 
 const COLORS = [null, 'red', 'orange', 'yellow', 'green', 'blue'];
-// user-toggleable watchlist columns (persisted in localStorage)
 const COLS_KEY = '7d.wl.cols.v1';
 const COLUMNS = [
   { k: 'chg', label: 'Chg%', title: 'Daily Change %' },
@@ -24,20 +32,41 @@ const loadCols = () => {
 const COLOR_EN = { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue' };
 
 export class WatchlistUI {
-  constructor(onPick) {
+  constructor(onPick, opts = {}) {
     this.onPick = onPick;
+    this.onChange = opts.onChange || (() => {});
+    this.getActiveSymbol = opts.getActiveSymbol || (() => null);
     this.quotes = {};
     this.stats = {};
     this.cols = loadCols();
     this.textFilter = '';
     this.tagFilter = '';
     this.sort = 'manual';
+    this.collapsedCats = new Set();
     this._qT = null;
   }
 
   async init() { await wlStore.load(); this.render(); this.refreshQuotes(); setInterval(() => this.refreshQuotes(), 60000); }
 
   active() { return wlStore.active(); }
+
+  setActiveSymbolHighlight() {
+    const cur = this.getActiveSymbol();
+    document.querySelectorAll('#wl-items .wl-row').forEach((li) => {
+      li.classList.toggle('active-row', !!cur && li.dataset.symbol === cur);
+    });
+  }
+
+  stepSymbol(delta) {
+    const ordered = flattenGroupedSymbols(this.rows());
+    const next = stepWatchlistSymbol(ordered, this.getActiveSymbol(), delta);
+    if (next && this.onPick) {
+      this.onPick(next);
+      const row = document.querySelector(`#wl-items .wl-row[data-symbol="${CSS.escape(next)}"]`);
+      row?.scrollIntoView({ block: 'nearest' });
+    }
+    return next;
+  }
 
   render() {
     const sel = document.getElementById('wl-select');
@@ -48,7 +77,7 @@ export class WatchlistUI {
       if (l.id === wlStore.activeListId) o.selected = true;
       sel.appendChild(o);
     }
-    sel.onchange = () => { wlStore.activeListId = sel.value; wlStore.save(); this.render(); this.refreshQuotes(); };
+    sel.onchange = () => { wlStore.activeListId = sel.value; wlStore.save(); this.render(); this.refreshQuotes(); this.onChange(); };
     document.getElementById('wl-filter').oninput = (e) => { this.textFilter = e.target.value.toLowerCase(); this.renderItems(); };
     document.getElementById('wl-sort').onchange = (e) => { this.sort = e.target.value; this.renderItems(); };
     document.querySelectorAll('#wl-tags .tag-filter').forEach((b) => {
@@ -57,6 +86,7 @@ export class WatchlistUI {
     });
     this.renderColPicker();
     this.renderItems();
+    this.onChange();
   }
 
   renderColPicker() {
@@ -94,12 +124,13 @@ export class WatchlistUI {
     if (this.tagFilter) items = items.filter((i) => i.color === this.tagFilter);
     if (this.textFilter) items = items.filter((i) => i.symbol.toLowerCase().includes(this.textFilter));
     const q = this.quotes;
+    const chgOf = (s) => q[s]?.changePct ?? this.stats[s]?.changePct ?? -1e9;
     if (this.sort === 'symbol') items.sort((a, b) => a.symbol.localeCompare(b.symbol));
-    else if (this.sort === 'change') items.sort((a, b) => (q[b.symbol]?.changePct ?? -1e9) - (q[a.symbol]?.changePct ?? -1e9));
+    else if (this.sort === 'change') items.sort((a, b) => chgOf(b.symbol) - chgOf(a.symbol));
     else if (this.sort === 'relVol') items.sort((a, b) => (this.stats[b.symbol]?.relVol ?? -1) - (this.stats[a.symbol]?.relVol ?? -1));
     else if (this.sort === 'atr') items.sort((a, b) => (this.stats[b.symbol]?.atrPct ?? -1) - (this.stats[a.symbol]?.atrPct ?? -1));
     else if (this.sort === 'hi52') items.sort((a, b) => (this.stats[b.symbol]?.distHigh52Pct ?? -1e9) - (this.stats[a.symbol]?.distHigh52Pct ?? -1e9));
-    else if (this.sort === 'volume') items.sort((a, b) => (q[b.symbol]?.volume ?? -1) - (q[a.symbol]?.volume ?? -1));
+    else if (this.sort === 'volume') items.sort((a, b) => (q[b.symbol]?.volume ?? this.stats[b.symbol]?.volume ?? -1) - (q[a.symbol]?.volume ?? this.stats[a.symbol]?.volume ?? -1));
     return items;
   }
 
@@ -111,28 +142,55 @@ export class WatchlistUI {
       ul.innerHTML = '<li class="wl-empty">No symbols in this watchlist.<br>Type a symbol above and press Enter.</li>';
       return;
     }
-    for (const item of rows) {
-      const li = document.createElement('li');
-      li.className = 'wl-row';
-      const q = this.quotes[item.symbol];
-      const st = this.stats[item.symbol];
-      const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : null);
-      li.innerHTML = `
-        <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${item.symbol}</span>
-        <span class="px num">${px != null ? px.toFixed(2) : '—'}</span>
-        ${this.cols.map((k) => this.cell(k, item)).join('')}
-        <button class="note-btn" title="Edit ticker note" aria-label="Edit note">${iconSvg('edit', { size: 12 })}</button>
-        <button class="rm" title="Remove symbol" aria-label="Remove">${iconSvg('close', { size: 12 })}</button>`;
-      li.title = item.note || (item.color ? `Flag: ${COLOR_EN[item.color]} (right-click to cycle)` : `${item.symbol} (right-click to flag)`);
-      if (item.note) { const n = document.createElement('span'); n.className = 'wl-note'; n.textContent = item.note; li.append(n); }
-      li.querySelector('.note-btn').onclick = (e) => { e.stopPropagation(); this.editNote(item); };
-      li.onclick = () => {
-        if (this.onPick) this.onPick(item.symbol);
-        if (isNarrowWatchlist()) closeWatchlistDrawer();
-      };
-      li.querySelector('.rm').onclick = (e) => { e.stopPropagation(); this.remove(item.symbol); };
-      li.oncontextmenu = (e) => { e.preventDefault(); this.cycleColor(item.symbol); };
-      ul.appendChild(li);
+
+    const groups = groupWatchlistRows(rows);
+    const activeSym = this.getActiveSymbol();
+
+    for (const grp of groups) {
+      if (grp.label) {
+        const hdr = document.createElement('li');
+        const key = grp.category || '__unassigned__';
+        const isCollapsed = this.collapsedCats.has(key);
+        hdr.className = 'wl-cat-head' + (isCollapsed ? ' collapsed' : '');
+        hdr.innerHTML = `<span class="wl-cat-caret">${isCollapsed ? '+' : '−'}</span><span class="wl-cat-name">${grp.label}</span><span class="wl-cat-cnt num">${grp.items.length}</span>`;
+        hdr.onclick = () => {
+          if (this.collapsedCats.has(key)) this.collapsedCats.delete(key);
+          else this.collapsedCats.add(key);
+          this.renderItems();
+        };
+        ul.appendChild(hdr);
+        if (isCollapsed) continue;
+      }
+
+      for (const item of grp.items) {
+        const li = document.createElement('li');
+        li.className = 'wl-row' + (activeSym && activeSym === item.symbol ? ' active-row' : '');
+        li.dataset.symbol = item.symbol;
+        const q = this.quotes[item.symbol];
+        const st = this.stats[item.symbol];
+        const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : null);
+        li.innerHTML = `
+          <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${item.symbol}</span>
+          <span class="px num">${px != null ? px.toFixed(2) : '—'}</span>
+          ${this.cols.map((k) => this.cell(k, item)).join('')}
+          <button class="note-btn" title="Category & note for ${item.symbol}" aria-label="Edit category and note">${iconSvg('edit', { size: 12 })}</button>
+          <button class="rm" title="Remove symbol" aria-label="Remove">${iconSvg('close', { size: 12 })}</button>`;
+        const tipParts = [item.symbol];
+        if (item.category) tipParts.push(`Category: ${item.category}`);
+        if (item.color) tipParts.push(`Flag: ${COLOR_EN[item.color]}`);
+        if (item.note) tipParts.push(item.note);
+        tipParts.push('Right-click to cycle flag');
+        li.title = tipParts.join(' · ');
+        if (item.note) { const n = document.createElement('span'); n.className = 'wl-note'; n.textContent = item.note; li.append(n); }
+        li.querySelector('.note-btn').onclick = (e) => { e.stopPropagation(); this.editItem(item); };
+        li.onclick = () => {
+          if (this.onPick) this.onPick(item.symbol);
+          if (isNarrowWatchlist()) closeWatchlistDrawer();
+        };
+        li.querySelector('.rm').onclick = (e) => { e.stopPropagation(); this.remove(item.symbol); };
+        li.oncontextmenu = (e) => { e.preventDefault(); this.cycleColor(item.symbol); };
+        ul.appendChild(li);
+      }
     }
   }
 
@@ -140,22 +198,47 @@ export class WatchlistUI {
     const l = this.active();
     if (!l || !l.items.length) return;
     try {
-      const syms = l.items.map((i) => i.symbol);
+      // Collect symbols from all watchlists so Focus/Stalk dock also has fresh quotes
+      const syms = [...new Set(wlStore.lists.flatMap((x) => (x.items || []).map((i) => i.symbol)))].slice(0, 100);
       const [qs, st] = await Promise.all([
         api.quotes(syms, { timeoutMs: 2500 }).catch(() => ({})),
         api.wlStats(syms).catch(() => ({})),
       ]);
       this.quotes = qs || {}; this.stats = st || {};
       this.renderItems();
+      this.onChange();
     } catch { /* keep last */ }
   }
 
-  editNote(item) {
-    dialog('Note for ' + item.symbol, (box, close) => {
-      const input = document.createElement('textarea'); input.className = 'ux-text'; input.maxLength = 500; input.value = item.note || ''; input.placeholder = 'Entry trigger, stop level, key notes...';
-      const save = document.createElement('button'); save.className = 'btn-primary'; save.textContent = 'Save Note';
-      save.onclick = async () => { item.note = input.value.trim(); await wlStore.save(); this.renderItems(); close(); };
-      const foot = document.createElement('div'); foot.className = 'modal-foot'; foot.append(save); box.append(input, foot);
+  editItem(item) {
+    dialog(`${item.symbol} — Category & Note`, (box, close) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'wl-edit-body';
+      const curCat = normalizeCategory(item.category) || '';
+      wrap.innerHTML = `
+        <label class="wl-edit-lbl">Category
+          <select id="wle-cat">
+            <option value="">None (Unassigned)</option>
+            ${WATCHLIST_CATEGORIES.map((c) => `<option value="${c}"${curCat === c ? ' selected' : ''}>${c}</option>`).join('')}
+          </select>
+        </label>
+        <label class="wl-edit-lbl">Note
+          <textarea id="wle-note" class="ux-text" style="width:100%;margin:0" maxlength="500" placeholder="Entry trigger, stop level, key notes..."></textarea>
+        </label>
+      `;
+      wrap.querySelector('#wle-note').value = item.note || '';
+      const save = document.createElement('button'); save.className = 'btn-primary'; save.textContent = 'Save';
+      save.onclick = async () => {
+        const cat = normalizeCategory(wrap.querySelector('#wle-cat').value);
+        if (cat) item.category = cat; else delete item.category;
+        item.note = wrap.querySelector('#wle-note').value.trim();
+        await wlStore.save();
+        this.renderItems();
+        this.onChange();
+        close();
+      };
+      const foot = document.createElement('div'); foot.className = 'modal-foot'; foot.append(save);
+      box.append(wrap, foot);
     });
   }
 
@@ -199,16 +282,17 @@ export class WatchlistUI {
     l.items.push({ symbol, color: null });
     await wlStore.save();
     try {
-      const [qs, st] = await Promise.all([api.quotes([symbol]), api.wlStats([symbol]).catch(() => ({}))]);
-      this.quotes = { ...this.quotes, ...qs }; this.stats = { ...this.stats, ...(st || {}) };
+      const [qs, st] = await Promise.all([api.quotes([symbol], { timeoutMs: 2500 }).catch(() => ({})), api.wlStats([symbol]).catch(() => ({}))]);
+      this.quotes = { ...this.quotes, ...(qs || {}) }; this.stats = { ...this.stats, ...(st || {}) };
     } catch { /* */ }
     this.renderItems();
+    this.onChange();
   }
 
   async remove(symbol) {
     const l = this.active(); if (!l) return;
     l.items = l.items.filter((i) => i.symbol !== symbol);
-    await wlStore.save(); this.renderItems();
+    await wlStore.save(); this.renderItems(); this.onChange();
   }
 
   async cycleColor(symbol) {
@@ -216,7 +300,7 @@ export class WatchlistUI {
     const item = l.items.find((i) => i.symbol === symbol); if (!item) return;
     const i = COLORS.indexOf(item.color);
     item.color = COLORS[(i + 1) % COLORS.length];
-    await wlStore.save(); this.renderItems();
+    await wlStore.save(); this.renderItems(); this.onChange();
   }
 
   async createList() {
@@ -250,18 +334,15 @@ export function wireWatchlistButtons(ui) {
   document.getElementById('btn-wl').onclick = () => toggleWatchlist();
   document.getElementById('wl-close').onclick = () => closeWatchlistDrawer();
   document.getElementById('wl-backdrop').onclick = () => closeWatchlistDrawer();
-  // Esc closes the drawer on narrow screens
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && isNarrowWatchlist() &&
         document.getElementById('watchlist-panel').classList.contains('open')) {
       closeWatchlistDrawer();
     }
   });
-  // leaving narrow mode resets drawer state
   narrowWatchlistMQ().addEventListener('change', (e) => { if (!e.matches) closeWatchlistDrawer(); });
 }
 
-// ── <=1280px drawer behavior (wide screens keep the collapse toggle) ──
 export const narrowWatchlistMQ = () => window.matchMedia('(max-width: 1280px)');
 export const isNarrowWatchlist = () => narrowWatchlistMQ().matches;
 

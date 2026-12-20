@@ -30,6 +30,8 @@ export class QuotesAdapter {
     let hasLive = false;
     let hasSnapshot = false;
     let snapshotAsOf = null;
+    let liveAsOf = null;
+    const liveSources = new Set();
     const nowIso = new Date().toISOString();
 
     for (const sym of clean) {
@@ -39,6 +41,10 @@ export class QuotesAdapter {
 
       if (lq && typeof lq.price === 'number') {
         hasLive = true;
+        const lqSrc = lq.source || 'Nasdaq Daily Quote';
+        const lqAsOf = lq.asOf || nowIso;
+        liveSources.add(lqSrc);
+        if (!liveAsOf || lqAsOf > liveAsOf) liveAsOf = lqAsOf;
         merged[sym] = {
           symbol: sym,
           name: st?.name || sym,
@@ -54,8 +60,8 @@ export class QuotesAdapter {
           distHigh52Pct: st?.distHigh52Pct ?? null,
           newHigh52: Boolean(st?.newHigh52),
           extendedHours: false,
-          source: 'Nasdaq Daily Quote',
-          asOf: nowIso,
+          source: lqSrc,
+          asOf: lqAsOf,
           delayed: true,
         };
       } else if (st && typeof st.price === 'number') {
@@ -86,15 +92,16 @@ export class QuotesAdapter {
       return errorEnvelope('Quotes / EOD Snapshot', 'No quotes or snapshot stats returned.');
     }
 
+    const liveLabel = liveSources.size === 1 ? [...liveSources][0] : 'Live EOD Quotes';
     const source = hasLive && hasSnapshot
-      ? 'Nasdaq Quote + EOD Snapshot'
+      ? `${liveLabel} + EOD Snapshot`
       : hasLive
-        ? 'Nasdaq Daily Quote'
+        ? liveLabel
         : 'EOD Snapshot';
 
     return makeEnvelope({
       data: merged,
-      asOf: hasLive ? nowIso : snapshotAsOf,
+      asOf: hasLive ? (liveAsOf || nowIso) : snapshotAsOf,
       source,
       delayed: true,
       delayMinutes: hasLive ? 15 : null,
@@ -125,12 +132,12 @@ export class BarsAdapter {
         return errorEnvelope('Bars API (/api/bars)', `No bars returned for ${symbol} (${timeframe}).`);
       }
       const last = bars[bars.length - 1];
-      const asOf = typeof last?.time === 'number' ? new Date(last.time).toISOString() : null;
+      const asOf = res.asOf || (typeof last?.time === 'number' ? new Date(last.time).toISOString() : null);
       return makeEnvelope({
         data: { symbol: res.symbol || symbol, timeframe: res.timeframe || timeframe, bars, count: bars.length },
         asOf,
-        source: ['D', 'W', 'M'].includes(timeframe) ? 'Nasdaq / Yahoo EOD Bars' : 'Yahoo / TwelveData Intraday',
-        delayed: true,
+        source: res.source || (['D', 'W', 'M'].includes(timeframe) ? 'Nasdaq / Yahoo EOD Bars' : 'Yahoo / TwelveData Intraday'),
+        delayed: res.delayed ?? true,
         delayMinutes: ['D', 'W', 'M'].includes(timeframe) ? null : 15,
         status: 'live',
       });

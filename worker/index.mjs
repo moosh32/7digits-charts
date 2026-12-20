@@ -107,6 +107,8 @@ export default {
 
             if (method === 'GET' && pathname === '/api/wl-stats')
                 return json(...toTuple(H.hWatchlistStats({ symbols: qp('symbols') }, deps)));
+            if (method === 'GET' && pathname === '/api/symbol-info')
+                return json(...toTuple(H.hSymbolInfo({ symbol: qp('symbol') }, deps)));
 
             // ----- scans -----
             if (method === 'POST' && pathname === '/api/scan/run') {
