@@ -40,7 +40,7 @@ async function fetchRetry(url, opts = {}, ms = 30000, tries = 3) {
 // symbol and go straight to the Yahoo fallback for the rest of the build.
 let nasdaqFails = 0, nasdaqDead = false;
 
-// Yahoo chart API fallback for daily bars (6y). Symbol dots become dashes.
+// Yahoo chart API fallback for daily bars (4y). Symbol dots become dashes.
 async function yahooDaily(symbol, etfFirst = false) {
     const ys = symbol.replace(/\./g, '-');
     for (let i = 0; i < 3; i++) {
@@ -48,7 +48,7 @@ async function yahooDaily(symbol, etfFirst = false) {
             // rotate hosts — Yahoo throttles per host/IP (~100 req/min observed)
             const host = (symbol.charCodeAt(0) + i) % 2 ? 'query1' : 'query2';
             const r = await fetchT(
-                `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=6y&interval=1d&includePrePost=false`,
+                `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=4y&interval=1d&includePrePost=false`,
                 { headers: { 'User-Agent': UA, 'Accept': 'application/json' } }, 20000);
             if (r.status === 429) { await sleep(5000); continue; }
             if (!r.ok) return { bars: [], etf: etfFirst };
@@ -277,7 +277,7 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
     log(`scan snapshot: SPY bars ${spyBars.length}, spyPerf63 ${spyPerf63?.toFixed(2)}, fetching bars…`);
     const feats = {};
     let done = 0;
-    const results = await pool(uni, 32, async (u) => {
+    const results = await pool(uni, 48, async (u) => {
         const { bars, etf } = await nasdaqDaily(u.s);
         if (++done % 500 === 0) log(`scan snapshot: ${done}/${uni.length}…`);
         if (!bars.length) return null;
@@ -297,7 +297,9 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
     // failing the whole refresh — stocks must not wait on ETFs.
     let etfFeats = {};
     let eok = 0;
-    try {
+    if (nasdaqDead && prev?.etfFeats && Object.keys(prev.etfFeats).length) {
+        log('scan snapshot: Nasdaq down — keeping previous ETF feats, skipping ETF bar refresh');
+    } else try {
         log('scan snapshot: fetching ETF universe…');
         const keepEtf = new Set(Object.keys(prev?.etfFeats || {}));
         const etfUniFull = (await fetchEtfUniverse(keepEtf)).filter((u) => !feats[u.s]);
