@@ -237,7 +237,7 @@ export function computeFeatures(sym, name, bars, meta = {}) {
         mvol: rets.length > 2 ? std(rets) * 100 : null,
         wvol: (() => { const w = rets.slice(-5); return w.length > 2 ? std(w) * 100 : null; })(),
         sma20: sma(C, 20), sma50: sma(C, 50), sma200: sma(C, 200),
-        ema5: ema(C, 5), ema6: ema(C, 6), ema7: ema(C, 7), ema20: ema(C, 20), ema50: ema(C, 50), ema60: ema(C, 60), ema65: ema(C, 65),
+        ema5: ema(C, 5), ema6: ema(C, 6), ema7: ema(C, 7), ema20: ema(C, 20), ema21: ema(C, 21), ema50: ema(C, 50), ema60: ema(C, 60), ema65: ema(C, 65),
         hi5: n >= 5 ? hi(H, 5) : null, lo5: n >= 5 ? lo(L, 5) : null,
         hi10: n >= 10 ? hi(H, 10) : null, lo10: n >= 10 ? lo(L, 10) : null,
         hi20: n >= 20 ? hi(H, 20) : null, lo20: n >= 20 ? lo(L, 20) : null,

@@ -113,6 +113,9 @@ export const api = {
     return req(`/api/themes/summary?${p.toString()}`);
   },
   earnings: () => req('/api/earnings'),
+  macroCalendar: () => req('/api/calendar/macro'),
+  holidays: () => req('/api/calendar/holidays'),
+  marketEnv: () => req('/api/market-env'),
   snapshotExclusions: () => req('/api/snapshot/exclusions'),
 
   // ── watchlists v2 ──

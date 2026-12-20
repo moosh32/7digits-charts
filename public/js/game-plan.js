@@ -493,6 +493,32 @@ export class GamePlanUI {
   }
 
   _renderCalendarPanel(title, scopeNote, env) {
+    if (env?.ok && env.status === 'live' && env.data?.kind === 'macro') {
+      const { date, isToday, items, totalEvents, highImpactCount } = env.data;
+      const dateLabel = date ? (isToday ? `Today (${date})` : `Next session (${date})`) : 'No releases scheduled';
+      return `
+        <section class="gp-card gp-side-card">
+          <div class="gp-card-head">
+            <div class="gp-card-title-wrap">
+              <h2>${esc(title)} <span class="gp-count num">${items.length}</span></h2>
+              <span class="gp-sub-note">${esc(dateLabel)} · ${esc(env.source)} · ${highImpactCount || 0} high / ${totalEvents || 0} total</span>
+            </div>
+            <span class="source-pill state-fresh">Live</span>
+          </div>
+          ${!items.length ? `<div class="gp-empty">No US high/medium releases scheduled for ${esc(date || 'today')}.</div>` : `
+            <div class="gp-alert-list">
+              ${items.slice(0, 12).map((ev) => `
+                <div class="gp-alert-row" title="${esc(`${ev.eventName} · Prev: ${ev.previous ?? '—'} · Cons: ${ev.consensus ?? '—'} · Actual: ${ev.actual ?? '—'}`)}">
+                  <b class="al-sym num">${esc(ev.time || 'TBD')}</b>
+                  <span class="al-desc"><span class="cal-imp imp-${esc(ev.impact)}" aria-label="${esc(ev.impact)} impact"></span> ${esc(ev.eventName)}</span>
+                  <span class="al-st num">${esc(ev.actual ?? ev.consensus ?? ev.previous ?? '—')}</span>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </section>
+      `;
+    }
     if (env?.ok && env.status === 'live' && env.data?.items) {
       const { date, isToday, items, uniqueSymbols } = env.data;
       const wlSyms = new Set((wlStore.lists || []).flatMap((l) => (l.items || []).map((it) => it.symbol)));

@@ -270,11 +270,47 @@ export class CalendarAdapter {
     }
   }
 
-  async getMacroToday() {
-    return pendingEnvelope(
-      'Macroeconomic calendar feed (planned: FRED / TradingEconomics / Finnhub)',
-      'No macroeconomic release calendar provider is wired in the repository yet. Once connected, US high & medium impact releases will appear chronologically in ET.',
-    );
+  async getMacroToday(now = new Date()) {
+    if (!this.api || typeof this.api.macroCalendar !== 'function') {
+      return pendingEnvelope(
+        'Macroeconomic calendar feed (planned: FRED / TradingEconomics / Finnhub)',
+        'No macroeconomic release calendar provider is wired in the repository yet. Once connected, US high & medium impact releases will appear chronologically in ET.',
+      );
+    }
+    try {
+      const doc = await this.api.macroCalendar();
+      if (!doc?.available || !doc.byDate) {
+        return pendingEnvelope(
+          doc?.source || 'Nasdaq Economic Calendar',
+          doc?.reason || 'Macro calendar snapshot not available yet.',
+        );
+      }
+      const todayStr = now.toISOString().slice(0, 10);
+      const allDates = Object.keys(doc.byDate).sort();
+      const targetDate = doc.byDate[todayStr]?.length ? todayStr : allDates.find((d) => d >= todayStr) || null;
+      const raw = targetDate ? (doc.byDate[targetDate] || []) : [];
+      const usItems = raw.filter((e) => e.country === 'United States' && (e.impact === 'high' || e.impact === 'medium'));
+      const items = usItems.length ? usItems : raw.filter((e) => e.country === 'United States');
+      return makeEnvelope({
+        data: {
+          kind: 'macro',
+          date: targetDate,
+          isToday: targetDate === todayStr,
+          items,
+          totalEvents: doc.totalEvents,
+          highImpactCount: doc.highImpactCount,
+        },
+        asOf: doc.asOf,
+        source: doc.source || 'Nasdaq Economic Calendar',
+        delayed: false,
+        status: 'live',
+      });
+    } catch (e) {
+      return pendingEnvelope(
+        'Nasdaq Economic Calendar (/api/calendar/macro)',
+        e?.message || 'Unable to reach macro calendar endpoint.',
+      );
+    }
   }
 }
 

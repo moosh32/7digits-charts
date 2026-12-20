@@ -754,7 +754,7 @@ export function runScanner(id, opts = {}) {
     const snap = getSnapshot();
     if (!snap) return { error: 'snapshot not ready' };
     const limit = opts.limit == null ? 500 : Math.max(1, Math.min(5000, Math.floor(Number(opts.limit)) || 500));
-    const cacheKey = `${id}@${snap.asOf}@${limit}`;
+    const cacheKey = `${id}@${snap.asOf}@${snap.builtAt || ''}@${limit}`;
     const hit = resultsCache.get(cacheKey);
     if (hit && Date.now() < hit.exp) return hit.out;
     const rows = [];

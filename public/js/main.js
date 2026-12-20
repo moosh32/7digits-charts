@@ -15,6 +15,8 @@ import { formatPrice, formatSignedPct } from './metrics.js';
 import { createDataAdapters } from './adapters/index.js';
 import { GamePlanUI } from './game-plan.js';
 import { ThemesUI } from './themes.js';
+import { CalendarUI } from './calendar.js';
+import { MarketEnvUI } from './market-env.js';
 import { FocusDockUI, SymbolSidePanelsUI } from './workspace-panels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -46,6 +48,8 @@ async function boot() {
   let alerts = null;
   let gamePlan = null;
   let themes = null;
+  let calendar = null;
+  let marketEnv = null;
   let scan = null;
   let sidePanels = null;
   const shell = new PlatformShell({
@@ -55,6 +59,8 @@ async function boot() {
       if (viewId === 'workspace' && c7) setTimeout(() => c7.resize(), 30);
       if (viewId === 'game-plan' && gamePlan) gamePlan.refresh();
       if (viewId === 'themes' && themes) themes.refresh();
+      if (viewId === 'calendar' && calendar) calendar.refresh();
+      if (viewId === 'market-env' && marketEnv) marketEnv.refresh();
       if (viewId === 'screener' && scan) scan.ensureLoaded();
     },
     onOpenTokenModal: () => openTokenModal(),
@@ -185,6 +191,22 @@ async function boot() {
   themes.render();
   if (shell.activeView === 'themes') themes.refresh();
 
+  // ── calendar (live Earnings, Macro, Holidays — Reference Screen 5) ──
+  calendar = new CalendarUI({
+    api,
+    onPickSymbol: pickSymbol,
+  });
+  calendar.render();
+  if (shell.activeView === 'calendar') calendar.refresh();
+
+  // ── market environment (live Regime, Breadth, Index Dist Days, Yields — Reference Screen 2) ──
+  marketEnv = new MarketEnvUI({
+    api,
+    onPickSymbol: pickSymbol,
+  });
+  marketEnv.render();
+  if (shell.activeView === 'market-env') marketEnv.refresh();
+
   // ── screener pro ──
   scan = new ScanUI(pickSymbol, wl, {
     onOpenInWorkspace: (title, rows, firstSymbol) => {
@@ -297,7 +319,7 @@ async function boot() {
 
   if (shell.activeView === 'settings') shell.renderSettingsView();
   window.__7d = {
-    shell, gamePlan, themes, adapters, alerts, c7, tabs, wl, focusDock, sidePanels, scan, search, pine, api,
+    shell, gamePlan, themes, calendar, marketEnv, adapters, alerts, c7, tabs, wl, focusDock, sidePanels, scan, search, pine, api,
     stores: { tabsStore, wlStore, scanStore, plansStore },
   };
 

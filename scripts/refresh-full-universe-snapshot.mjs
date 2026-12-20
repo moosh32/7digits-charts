@@ -44,7 +44,7 @@ async function fetchYahooDaily(symbol) {
     const host = (symbol.charCodeAt(0) + i) % 2 ? 'query1' : 'query2';
     try {
       const r = await fetch(
-        `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=4y&interval=1d&includePrePost=false`,
+        `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=6y&interval=1d&includePrePost=false`,
         { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) },
       );
       if (!r.ok) {
@@ -83,9 +83,13 @@ async function pool(items, conc, fn) {
   return out;
 }
 
-// 3. Build SPY date-aligned map for RS alignment (trimmed to <= snapshot date or latest session)
-console.log('Fetching SPY daily bars for RS alignment...');
-const spyRes = await fetchYahooDaily('SPY');
+// 3. Build SPY date-aligned map for RS alignment & persist SPY/QQQ/IWM trailing 120 bars for Market Environment
+console.log('Fetching SPY, QQQ, IWM daily bars (6Y range)...');
+const [spyRes, qqqRes, iwmRes] = await Promise.all([
+  fetchYahooDaily('SPY'),
+  fetchYahooDaily('QQQ'),
+  fetchYahooDaily('IWM'),
+]);
 const spyBars = spyRes.bars;
 if (!spyBars.length) throw new Error('SPY bars failed');
 const spyMap = new Map();
@@ -94,17 +98,29 @@ const spyPerf63 = spyBars.length > 64 ? ((spyBars[spyBars.length - 1].close / sp
 const sessionAsOf = new Date(spyBars[spyBars.length - 1].time).toISOString();
 console.log(`SPY bars: ${spyBars.length}, latest bar: ${sessionAsOf}, spyPerf63: ${spyPerf63?.toFixed(2)}%`);
 
-// 4. Preserve ALL existing snapshot feats (enriched with real Nasdaq sector/industry/mcap)
-//    AND fetch EVERY missing listed common stock (NO price/mcap cuts!) so we keep single-session consistency?
-//    Even better: fetch ALL 5,794 listed common stocks if fast — wait, let's check missing first OR all 5,794!
-//    At conc=32, 65ms/req => 5,794 / 32 * 0.065 = ~12 seconds! Let's actually refresh ALL 5,794 for TRUE single-snapshot asOf consistency (DeepSeek's point)!
+const indexBarsDoc = {
+  source: 'Yahoo Finance EOD Chart API',
+  asOf: sessionAsOf,
+  builtAt: new Date().toISOString(),
+  symbols: {
+    SPY: spyBars.slice(-120),
+    QQQ: qqqRes.bars.slice(-120),
+    IWM: iwmRes.bars.slice(-120),
+  },
+};
+const idxTxt = JSON.stringify(indexBarsDoc);
+fs.writeFileSync(path.join(DATA_DIR, 'index-bars.json'), idxTxt);
+fs.writeFileSync(path.join(WORKER_DATA_DIR, 'index-bars.json'), idxTxt);
+console.log(`Saved index-bars.json (${Math.round(idxTxt.length / 1024)} KB: SPY=${indexBarsDoc.symbols.SPY.length}, QQQ=${indexBarsDoc.symbols.QQQ.length}, IWM=${indexBarsDoc.symbols.IWM.length})`);
+
+// 4. Refresh FULL listed common-stock universe (NO price/mcap cuts!) for single-snapshot asOf consistency
 const metaBySym = sectorMeta.bySymbol || {};
 const feats = {};
 const exclusions = {};
 let done = 0;
 let freshCount = 0;
 
-console.log(`Refreshing FULL listed common-stock universe (${listedStocks.length} symbols, NO price/mcap cuts)...`);
+console.log(`Refreshing FULL listed common-stock universe (${listedStocks.length} symbols, 6Y range, NO price/mcap cuts)...`);
 const tStart = Date.now();
 await pool(listedStocks, 28, async (u) => {
   const res = await fetchYahooDaily(u.s);
@@ -138,16 +154,20 @@ await pool(listedStocks, 28, async (u) => {
   freshCount++;
 });
 
-// Keep any prior non-listed-stock symbols only if they aren't already in exclusions/feats?
-// Wait: Israel wants full listed common stocks cleanly counted; check how many oldSnap.feats were NOT in listedStocks!
 const listedStockSet = new Set(listedStocks.map((u) => u.s));
 const extraOldStocks = Object.keys(oldSnap.feats || {}).filter((s) => !listedStockSet.has(s));
 console.log(`Old snapshot symbols outside listedStocks (e.g. preferred/unit/ADR/delisted): ${extraOldStocks.length}`);
 
 // 5. ETFs: keep all existing ETFs + fetch ALL missing listed ETFs (NO price cut!)
+//    Also ensure SPY, QQQ, IWM carry fresh 6Y features (including ema21, perf1260).
 const etfFeats = {};
 for (const [sym, f] of Object.entries(oldSnap.etfFeats || {})) {
   etfFeats[sym] = { ...f };
+}
+for (const [sym, r] of [['SPY', spyRes], ['QQQ', qqqRes], ['IWM', iwmRes]]) {
+  if (r.bars.length >= 2) {
+    etfFeats[sym] = computeFeatures(sym, oldSnap.etfFeats?.[sym]?.name || sym, r.bars, { etf: true, minBars: 2 });
+  }
 }
 const missingEtfs = listedEtfs.filter((u) => !etfFeats[u.s] && !feats[u.s]);
 console.log(`Fetching ${missingEtfs.length} missing listed ETFs (keeping ${Object.keys(etfFeats).length} existing ETFs)...`);
@@ -174,7 +194,6 @@ await pool(missingEtfs, 24, async (u) => {
 });
 console.log(`ETFs done: ${eFresh} newly added, ${Object.keys(etfFeats).length} total ETFs`);
 
-// Also check how many stocks in `feats` had fetch_error vs no_bars
 let fetchErrors = 0;
 for (const e of Object.values(exclusions)) {
   if (String(e.reason).startsWith('fetch_error')) fetchErrors++;
@@ -196,6 +215,7 @@ const newSnap = {
   } : null,
   asOf: sessionAsOf,
   builtAt: new Date().toISOString(),
+  historyRange: '6y',
   metadataSource: sectorMeta.source,
   metadataAsOf: sectorMeta.asOf,
   spyPerf63,
@@ -205,9 +225,11 @@ const newSnap = {
   etfFeats,
 };
 
-// 6. Measure sector/industry coverage on new snapshot
+// 6. Measure sector/industry & 5Y history coverage on new snapshot
 const newStockKeys = Object.keys(feats);
 const withSec = newStockKeys.filter((s) => feats[s].sector && feats[s].industry).length;
+const with5y = newStockKeys.filter((s) => feats[s].perf1260 != null).length;
+const withEma21 = newStockKeys.filter((s) => feats[s].ema21 != null).length;
 const sub2 = newStockKeys.filter((s) => feats[s].price < 2).length;
 const sub30m = newStockKeys.filter((s) => (feats[s].mcap || 0) > 0 && feats[s].mcap < 30_000_000).length;
 const noMcap = newStockKeys.filter((s) => !feats[s].mcap).length;
@@ -232,6 +254,7 @@ const report = {
   oldAsOf: oldSnap.asOf,
   newAsOf: newSnap.asOf,
   builtAt: newSnap.builtAt,
+  historyRange: '6y',
   universeId: newSnap.universeId,
   refreshStatus: newSnap.refreshStatus,
   sizeMB: Number(mb),
@@ -241,6 +264,9 @@ const report = {
   newStocks: newStockKeys.length,
   oldEtfs: oldEtfCount,
   newEtfs: Object.keys(etfFeats).length,
+  withPerf1260: with5y,
+  withEma21,
+  lead5yCount: comparison.find((x) => x.id === 'lead5y')?.new ?? 0,
   sectorIndustryCovered: withSec,
   sectorIndustryPct: Number(((withSec / newStockKeys.length) * 100).toFixed(1)),
   unlockedByRemovingHardCuts: {
@@ -253,6 +279,6 @@ const report = {
   exclusionsSummary: exclSummary,
   scannerComparison: comparison,
 };
-fs.writeFileSync(path.join(DATA_DIR, 'ticket5-universe-report.json'), JSON.stringify(report, null, 2));
-console.log('\n=== FULL UNIVERSE REPORT ===');
-console.log(JSON.stringify({ ...report, scannerComparison: `${comparison.length} scanners saved to data/ticket5-universe-report.json` }, null, 2));
+fs.writeFileSync(path.join(DATA_DIR, 'ticket6-snapshot-report.json'), JSON.stringify(report, null, 2));
+console.log('\n=== FULL UNIVERSE 6Y REPORT ===');
+console.log(JSON.stringify({ ...report, scannerComparison: `${comparison.length} scanners saved to data/ticket6-snapshot-report.json` }, null, 2));

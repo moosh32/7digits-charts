@@ -10,8 +10,8 @@ export const VIEWS = [
   { id: 'workspace', label: 'Workspace', short: 'Charts', icon: 'workspace', shortcut: 'Alt+2', group: 'primary', live: true },
   { id: 'screener', label: 'Screener', short: 'Scan', icon: 'screener', shortcut: 'Alt+3', group: 'primary', live: true },
   { id: 'themes', label: 'Industry & Themes', short: 'Themes', icon: 'themes', shortcut: 'Alt+4', group: 'primary', live: true },
-  { id: 'calendar', label: 'Calendar', short: 'Calendar', icon: 'calendar', shortcut: 'Alt+5', group: 'primary', live: false },
-  { id: 'market-env', label: 'Market Environment', short: 'Macro', icon: 'marketEnv', shortcut: 'Alt+6', group: 'primary', live: false },
+  { id: 'calendar', label: 'Calendar', short: 'Calendar', icon: 'calendar', shortcut: 'Alt+5', group: 'primary', live: true },
+  { id: 'market-env', label: 'Market Environment', short: 'Macro', icon: 'marketEnv', shortcut: 'Alt+6', group: 'primary', live: true },
   { id: 'settings', label: 'Settings', short: 'Settings', icon: 'settings', shortcut: 'Alt+7', group: 'utility', live: true },
 ];
 
@@ -238,7 +238,9 @@ export class PlatformShell {
     const isScreener = viewId === 'screener';
     const isGamePlan = viewId === 'game-plan';
     const isThemes = viewId === 'themes';
-    const isShellView = !isWorkspace && !isScreener && !isGamePlan && !isThemes;
+    const isCalendar = viewId === 'calendar';
+    const isMarketEnv = viewId === 'market-env';
+    const isShellView = !isWorkspace && !isScreener && !isGamePlan && !isThemes && !isCalendar && !isMarketEnv;
 
     document.body.dataset.view = viewId;
 
@@ -265,11 +267,15 @@ export class PlatformShell {
     const scanView = document.getElementById('scan-view');
     const gamePlanView = document.getElementById('game-plan-view');
     const themesView = document.getElementById('themes-view');
+    const calendarView = document.getElementById('calendar-view');
+    const marketEnvView = document.getElementById('market-env-view');
     const shellView = document.getElementById('shell-view');
     if (chartView) chartView.hidden = !isWorkspace;
     if (scanView) scanView.hidden = !isScreener;
     if (gamePlanView) gamePlanView.hidden = !isGamePlan;
     if (themesView) themesView.hidden = !isThemes;
+    if (calendarView) calendarView.hidden = !isCalendar;
+    if (marketEnvView) marketEnvView.hidden = !isMarketEnv;
     if (shellView) shellView.hidden = !isShellView;
 
     // Watchlist panel & Focus dock sit on the sides in Workspace; full canvas on other views

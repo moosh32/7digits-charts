@@ -13,6 +13,12 @@ function maClass(val) {
   return 'pending';
 }
 
+function idxDistTip(idx) {
+  if (!idx || idx.distributionDays25 == null) return `${idx?.symbol || 'Index'}: pending`;
+  const dates = idx.distributionDates?.length ? ` (${idx.distributionDates.map((d) => d.slice(5)).join(', ')})` : '';
+  return `${idx.symbol}: ${idx.distributionDays25} dist days${dates}`;
+}
+
 function pctTone(pct) {
   if (typeof pct !== 'number') return '';
   if (pct >= 55) return 'up';
@@ -165,7 +171,7 @@ export function renderMarketHealthStrip(breadthEnv, opts = {}) {
         ${renderIndexCell(b.indices?.QQQ)}
         ${renderIndexCell(b.indices?.IWM)}
 
-        <div class="mh-cell mh-cell-dist" title="${esc(distAvailable ? 'Trailing 25-session O’Neil distribution days (-0.2%+ on higher volume)' : distReason)}">
+        <div class="mh-cell mh-cell-dist" title="${esc(distAvailable ? `${idxDistTip(b.indices?.SPY)} · ${idxDistTip(b.indices?.QQQ)}` : distReason)}">
           <span class="mh-k">Distribution Days (25)</span>
           ${distAvailable ? `
             <div class="mh-v num">
@@ -173,7 +179,7 @@ export function renderMarketHealthStrip(breadthEnv, opts = {}) {
               <span class="mh-dot">·</span>
               <span>QQQ <b class="${qqqDist >= 5 ? 'dn' : qqqDist >= 3 ? 'warn' : 'up'}">${qqqDist ?? '—'}</b></span>
             </div>
-            <span class="mh-sub">Daily bars</span>
+            <span class="mh-sub">${esc(b.indices?.SPY?.source || 'Daily bars')}</span>
           ` : `
             <div class="mh-v"><span class="pending-chip">Pending</span></div>
             <span class="mh-sub">Needs 25d SPY/QQQ bars</span>

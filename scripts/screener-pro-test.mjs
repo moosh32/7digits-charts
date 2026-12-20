@@ -29,7 +29,7 @@ const ok = (name, cond, detail = '') => {
 
 const snap = JSON.parse(fs.readFileSync(new URL('../data/scan-snapshot.json', import.meta.url), 'utf8'));
 const uni = JSON.parse(fs.readFileSync(new URL('../server/universe.json', import.meta.url), 'utf8'));
-const report = JSON.parse(fs.readFileSync(new URL('../data/ticket5-universe-report.json', import.meta.url), 'utf8'));
+const report = JSON.parse(fs.readFileSync(new URL('../data/ticket6-snapshot-report.json', import.meta.url), 'utf8'));
 setSnapshotProvider(() => snap);
 
 // 1. Required fields documented & present

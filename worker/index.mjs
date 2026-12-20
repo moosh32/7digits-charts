@@ -77,10 +77,14 @@ export default {
         let deps;
         try {
             await ensureSnapshot(env, origin, ctx);
-            const [universe, sectorMeta, earnings] = await Promise.all([
+            const [universe, sectorMeta, earnings, macroCalendar, holidays, treasury, indexBars] = await Promise.all([
                 getUniverse(env, origin),
                 getAssetJson(env, origin, '/data/sector-metadata.json', null),
                 getAssetJson(env, origin, '/data/earnings.json', null),
+                getAssetJson(env, origin, '/data/macro-calendar.json', null),
+                getAssetJson(env, origin, '/data/market-holidays.json', null),
+                getAssetJson(env, origin, '/data/treasury-yields.json', null),
+                getAssetJson(env, origin, '/data/index-bars.json', null),
             ]);
             deps = {
                 env,
@@ -90,6 +94,10 @@ export default {
                 universe,
                 sectorMeta,
                 earnings,
+                macroCalendar,
+                holidays,
+                treasury,
+                indexBars,
                 twelvedataKey: (env.TWELVEDATA_KEY || '').trim(),
                 startRefresh: () => {
                     ctx.waitUntil((async () => {
@@ -127,6 +135,8 @@ export default {
                 return json(...toTuple(H.hWatchlistStats({ symbols: qp('symbols') }, deps)));
             if (method === 'GET' && pathname === '/api/symbol-info')
                 return json(...toTuple(H.hSymbolInfo({ symbol: qp('symbol') }, deps)));
+            if (method === 'GET' && pathname === '/api/market-env')
+                return json(...toTuple(await H.hMarketEnv(deps)));
             if (method === 'GET' && pathname === '/api/themes/summary')
                 return json(...toTuple(H.hThemesSummary({
                     mode: qp('mode'), horizon: qp('horizon'), rankBy: qp('rankBy'),
@@ -134,6 +144,10 @@ export default {
                 }, deps)));
             if (method === 'GET' && pathname === '/api/earnings')
                 return json(...toTuple(H.hEarningsGet(deps)));
+            if (method === 'GET' && pathname === '/api/calendar/macro')
+                return json(...toTuple(H.hMacroCalendarGet(deps)));
+            if (method === 'GET' && pathname === '/api/calendar/holidays')
+                return json(...toTuple(H.hHolidaysGet(deps)));
             if (method === 'GET' && pathname === '/api/snapshot/exclusions')
                 return json(...toTuple(H.hExclusionsGet(deps)));
 

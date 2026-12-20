@@ -26,7 +26,7 @@ const requiredIds = [
   'nav-rail', 'workspace-shell', 'topbar', 'stale-banner', 'freshness-pill',
   'tabstrip', 'tabs', 'tab-link', 'tab-duplicate', 'tab-add',
   'focus-dock', 'btn-focus-dock',
-  'chart-view', 'chart', 'chart-status', 'scan-view', 'scan-builder', 'scan-results', 'themes-view', 'game-plan-view', 'shell-view',
+  'chart-view', 'chart', 'chart-status', 'scan-view', 'scan-builder', 'scan-results', 'themes-view', 'calendar-view', 'market-env-view', 'game-plan-view', 'shell-view',
   'watchlist-panel', 'wl-select', 'wl-items', 'wl-add-input', 'wl-backdrop',
   'ws-alerts-drawer', 'ws-symbol-details',
   'statusbar', 'sb-mode', 'sb-data', 'sb-clock',

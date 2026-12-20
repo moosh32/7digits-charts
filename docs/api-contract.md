@@ -56,6 +56,13 @@ Base: same origin. All JSON. Errors: `{error: "message"}` (never invent data; un
 - `GET /api/snapshot/exclusions` → `{universeId, refreshStatus, partialInfo, asOf, summary:{total,byReason,byType}, items:[{symbol,reason,type,bars?}]}` (explicit named exclusion reasons; zero price/mcap hard cuts).
 - `POST /api/scan/run` responses now also carry `universeId`, `rsVersion`, `refreshStatus`, `partialInfo`, `metadataSource`, `exclusionsSummary`, and per-row `nextEarnings`.
 
+## Calendar & Market Environment (public, additive v1.5)
+- `GET /api/calendar/macro` → `{available, source, asOf, windowStart, windowEnd, dateAlignmentNote, impactRule, totalEvents, usEvents, highImpactCount, byDate}` (real `Nasdaq Economic Calendar`, ET release date normalized).
+- `GET /api/calendar/holidays` → `{available, source, sourceUrl, asOf, count, items:[{date,holiday,status,earlyClose,closed}], upcoming}` (real `Nasdaq Stock Market Holiday Schedule` 2026–2027).
+- `GET /api/market-env` → `{asOf, universeId, refreshStatus, source, breadth:{...aboveEma10/20/21/50/200, indices:{SPY,QQQ,IWM w/ dist%, 21E ATR ext, 25D O'Neil distributionDays + dates}}, regime:{status,tone,score,ruleVersion,rules:[...]}, sectors, treasury, historyStatus}`.
+- `GET /api/earnings` now enriches rows additively with `rsRating`, `sector`, `industry`, `price`, `changePct` when present in the snapshot.
+- `GET /api/breadth/summary` now enriches `SPY/QQQ/IWM` with `ema21`, `extension21Atr`, and `distributionDays25` when `data/index-bars.json` is present.
+
 ## Auth & storage
 - Single user (Israel). All personal/mutating endpoints (`/api/watchlists*`, `/api/tabs`, `/api/scans/custom*`, `/api/plans*`, `POST /api/breadth`) require `Authorization: Bearer <API_SECRET>`. If `API_SECRET` is unset → 503; the client then falls back to localStorage-only mode.
 - Storage abstraction: `Store {get,set,del}`. `KVStore` over Cloudflare KV binding `SEVEND_KV` when present; otherwise `FileStore` (JSON files, atomic write) for the express/dev target. Same code path selects automatically.
