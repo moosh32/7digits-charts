@@ -244,6 +244,10 @@ export class SymbolSidePanelsUI {
     const sectorLine = (info?.sector || info?.industry)
       ? [info.sector, info.industry].filter(Boolean).join(' · ')
       : 'Sector / Industry: source pending';
+    const er = info?.nextEarnings;
+    const erLine = er
+      ? `ER ${er.date}${er.timing && er.timing !== 'TBD' ? ' ' + er.timing : ''}${er.daysUntil != null ? ` (${er.daysUntil === 0 ? 'today' : er.daysUntil + 'd'})` : ''}`
+      : null;
 
     box.innerHTML = `
       <div class="ws-side-head">
@@ -256,7 +260,7 @@ export class SymbolSidePanelsUI {
           <div class="sd-id-meta">
             <div class="sd-sym-line"><b>${esc(sym)}</b> <span class="sd-exch">${esc(exchange)}</span></div>
             <div class="sd-name" title="${esc(info?.name || sym)}">${esc(loading ? 'Loading...' : (info?.name || sym))}</div>
-            <div class="sd-sector ${info?.sector || info?.industry ? '' : 'pending'}">${esc(sectorLine)}</div>
+            <div class="sd-sector ${info?.sector || info?.industry ? '' : 'pending'}" title="${esc(info?.metadataSource ? `Source: ${info.metadataSource}` : 'Classification source pending')}">${esc(sectorLine)}</div>
           </div>
         </div>
 
@@ -268,14 +272,15 @@ export class SymbolSidePanelsUI {
 
         <div class="sd-provenance num">
           <span>${esc(src)}${asOf ? ` · ${formatSnapshotDate(asOf)}` : ''}</span>
-          ${info && !info.inSnapshot ? '<span class="sd-ext-tag">Outside EOD snapshot</span>' : ''}
+          ${info && !info.inSnapshot ? `<span class="sd-ext-tag" title="${esc(info.exclusionReason || 'Outside EOD snapshot')}">Outside snapshot${info.exclusionReason ? ': ' + esc(info.exclusionReason) : ''}</span>` : ''}
+          ${erLine ? `<span class="sd-er-tag${er.isNear ? ' near' : ''}" title="${esc(`Source: ${er.source}${er.epsForecast ? ' · EPS est ' + er.epsForecast : ''}`)}">${esc(erLine)}</span>` : ''}
         </div>
 
         <div class="sd-metrics num">
           <div class="sd-kv"><span>52w High</span><b>${info?.hi52 != null ? formatPrice(info.hi52) : '—'}</b></div>
           <div class="sd-kv"><span>Off High</span><b class="${info?.distHigh52Pct != null && info.distHigh52Pct >= -5 ? 'up' : ''}">${info?.distHigh52Pct != null ? info.distHigh52Pct.toFixed(1) + '%' : '—'}</b></div>
           <div class="sd-kv"><span>Rel Vol</span><b>${info?.relVol != null ? info.relVol.toFixed(1) + 'x' : '—'}</b></div>
-          <div class="sd-kv"><span>ATR %</span><b>${info?.atrPct != null ? info.atrPct.toFixed(2) + '%' : '—'}</b></div>
+          <div class="sd-kv"><span>APTR %</span><b>${info?.atrPct != null ? info.atrPct.toFixed(2) + '%' : '—'}</b></div>
           <div class="sd-kv"><span>$ Vol 50d</span><b>${info?.avgDollarVolume50 != null ? '$' + formatCompact(info.avgDollarVolume50) : '—'}</b></div>
           <div class="sd-kv"><span>Mkt Cap</span><b>${info?.marketCap ? '$' + formatCompact(info.marketCap) : '—'}</b></div>
         </div>

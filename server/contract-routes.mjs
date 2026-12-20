@@ -16,6 +16,11 @@ import { getSnapshot, refreshSnapshot } from './scans/snapshot.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UNIVERSE = JSON.parse(fs.readFileSync(new URL('./universe.json', import.meta.url), 'utf8'));
+const readJsonSafe = (rel) => {
+    try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', rel), 'utf8')); } catch { return null; }
+};
+const SECTOR_META = readJsonSafe('sector-metadata.json');
+const EARNINGS_DATA = readJsonSafe('earnings.json');
 const STORE_DIR = process.env.STORE_DIR || path.join(__dirname, '..', 'data', 'store');
 
 const store = makeStore({ STORE_DIR });
@@ -29,6 +34,8 @@ const deps = {
         return { asOf: s?.asOf || null, count: s ? Object.keys(s.feats || {}).length : 0 };
     },
     universe: UNIVERSE,
+    sectorMeta: SECTOR_META,
+    earnings: EARNINGS_DATA,
     twelvedataKey: (process.env.TWELVEDATA_KEY || '').trim(),
     // Express runs the real rebuild synchronously (node has no worker CPU limits).
     startRefresh: async () => {
@@ -52,10 +59,13 @@ const authMw = (req, res, next) => {
 
 const send = (res, r) => res.status(r.status).json(r.body);
 
-// ----- public snapshot reads (watchlist stats, symbol details, breadth summary) -----
+// ----- public snapshot reads (watchlist stats, symbol details, themes, earnings, exclusions, breadth summary) -----
 router.get('/api/wl-stats', (req, res) => send(res, H.hWatchlistStats({ symbols: req.query.symbols }, deps)));
 router.get('/api/symbol-info', (req, res) => send(res, H.hSymbolInfo({ symbol: req.query.symbol }, deps)));
 router.get('/api/breadth/summary', async (req, res) => send(res, await H.hBreadthSummary(deps)));
+router.get('/api/themes/summary', (req, res) => send(res, H.hThemesSummary(req.query, deps)));
+router.get('/api/earnings', (req, res) => send(res, H.hEarningsGet(deps)));
+router.get('/api/snapshot/exclusions', (req, res) => send(res, H.hExclusionsGet(deps)));
 
 // ----- custom scans: run is public, saved scans are protected -----
 router.post('/api/scan/run', async (req, res) => send(res, H.hCustomScanRun(req.body, deps)));

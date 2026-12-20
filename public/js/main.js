@@ -14,6 +14,7 @@ import { PlatformShell } from './shell.js';
 import { formatPrice, formatSignedPct } from './metrics.js';
 import { createDataAdapters } from './adapters/index.js';
 import { GamePlanUI } from './game-plan.js';
+import { ThemesUI } from './themes.js';
 import { FocusDockUI, SymbolSidePanelsUI } from './workspace-panels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -44,6 +45,7 @@ async function boot() {
   let c7 = null;
   let alerts = null;
   let gamePlan = null;
+  let themes = null;
   let scan = null;
   let sidePanels = null;
   const shell = new PlatformShell({
@@ -52,6 +54,7 @@ async function boot() {
     onViewChange: (viewId) => {
       if (viewId === 'workspace' && c7) setTimeout(() => c7.resize(), 30);
       if (viewId === 'game-plan' && gamePlan) gamePlan.refresh();
+      if (viewId === 'themes' && themes) themes.refresh();
       if (viewId === 'screener' && scan) scan.ensureLoaded();
     },
     onOpenTokenModal: () => openTokenModal(),
@@ -169,6 +172,19 @@ async function boot() {
   gamePlan.render();
   if (shell.activeView === 'game-plan') gamePlan.refresh();
 
+  // ── industry & themes (live Reference Screen 4) ──
+  themes = new ThemesUI({
+    api,
+    adapters,
+    onPickSymbol: pickSymbol,
+    onOpenInWorkspace: (title, rows, firstSymbol) => {
+      focusDock.setScanResults(title, rows);
+      pickSymbol(firstSymbol || rows[0]?.symbol);
+    },
+  });
+  themes.render();
+  if (shell.activeView === 'themes') themes.refresh();
+
   // ── screener pro ──
   scan = new ScanUI(pickSymbol, wl, {
     onOpenInWorkspace: (title, rows, firstSymbol) => {
@@ -281,7 +297,7 @@ async function boot() {
 
   if (shell.activeView === 'settings') shell.renderSettingsView();
   window.__7d = {
-    shell, gamePlan, adapters, alerts, c7, tabs, wl, focusDock, sidePanels, scan, search, pine, api,
+    shell, gamePlan, themes, adapters, alerts, c7, tabs, wl, focusDock, sidePanels, scan, search, pine, api,
     stores: { tabsStore, wlStore, scanStore, plansStore },
   };
 

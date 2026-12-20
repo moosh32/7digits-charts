@@ -764,6 +764,7 @@ export function runScanner(id, opts = {}) {
     const scannedCount = Object.keys(source).length;
     for (const sym of Object.keys(source)) {
         const f = source[sym];
+        if (!f || f.price == null) continue;
         let r;
         try { r = def.run(f); } catch { continue; }
         if (r && r.pass) {
@@ -772,9 +773,9 @@ export function runScanner(id, opts = {}) {
                 s: f.s,
                 name: f.name,
                 price: +f.price.toFixed(2),
-                chg: +f.chg.toFixed(2),
-                dvolM: +(f.dvol20 / M).toFixed(1),
-                relVol: +f.relVol.toFixed(1),
+                chg: f.chg != null ? +f.chg.toFixed(2) : null,
+                dvolM: f.dvol20 != null ? +(f.dvol20 / M).toFixed(1) : null,
+                relVol: f.relVol != null ? +f.relVol.toFixed(1) : null,
                 detail: r.detail,
                 sort: r.sort,
                 // Additive Screener Pro fields (shared table, RS badge, heatmap, CSV)

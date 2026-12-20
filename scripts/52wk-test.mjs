@@ -13,7 +13,11 @@ const nh = run([{ field: 'newHigh52', op: 'eq', value: 1 }]);
 ok('new-high rows flagged & ~0 distance', nh.tickers.every((r) => r.newHigh52 === true));
 const hve = run([{ field: 'hve', op: 'eq', value: 1 }, { field: 'price', op: 'gt', value: 5 }]);
 const hv1 = run([{ field: 'hv1', op: 'eq', value: 1 }, { field: 'price', op: 'gt', value: 5 }]);
-ok('HVE subset of HV1', hve.tickers.every((r) => snap.feats[r.symbol].vol >= snap.feats[r.symbol].volMax252));
+// Note: for stocks with 60..251 bars, volMaxAll (HVE) excludes IPO-day bar 0 while volMax252 (HV1) includes all bars.
+ok('HVE subset of HV1 (>=252 bars)', hve.tickers.every((r) => {
+  const f = snap.feats[r.symbol];
+  return f.bars < 252 || f.vol >= f.volMax252;
+}));
 console.log('HVE', hve.count, 'HV1', hv1.count);
 console.log('asOf', snap.asOf, 'near5%:', near.count, 'newHigh:', nh.count);
 const syms = Object.keys(snap.feats).slice(0, 3);

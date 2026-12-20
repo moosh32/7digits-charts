@@ -19,6 +19,7 @@ import {
   rsColorTier,
   formatRuleChip,
   formatFilterExpression,
+  describeQueryPlainEnglish,
   summarizeResults,
   buildHeatmapGroups,
   buildProvenanceCsv,
@@ -63,16 +64,13 @@ export class ScanUI {
     this.watchlist = watchlist;
     this.onOpenInWorkspace = opts.onOpenInWorkspace || null;
 
-    // Default baseline matches Ticket 1-3 regression baseline (2,340 matches on Dec 16 snapshot)
+    // Israel's standing rule & addendum: DEFAULT = FULL SCANNED UNIVERSE with ZERO hidden filters.
     this.assetType = 'stocks'; // 'stocks' | 'etfs'
-    this.criteria = [
-      { field: 'dollarVolume', op: 'gt', value: 10_000_000 },
-      { field: 'price', op: 'gt', value: 5 },
-    ];
+    this.criteria = [];
     this.orGroups = [];
     this.sort = { field: 'dollarVolume', dir: 'desc' };
-    this.activePresetId = 'liquid-base';
-    this.activeScreenName = 'Liquid Universe';
+    this.activePresetId = 'full-universe';
+    this.activeScreenName = 'Full Universe';
     this.activePrebuilt = null;
 
     this.viewMode = 'table'; // 'table' | 'heatmap'
@@ -279,24 +277,18 @@ export class ScanUI {
   }
 
   _bindToolbarEvents(root) {
-    // Asset toggle (Stocks / ETFs)
+    // Asset toggle (Stocks / ETFs) — both default to FULL unfiltered universe
     root.querySelectorAll('[data-asset]').forEach((b) => {
       b.onclick = () => {
         if (this.assetType === b.dataset.asset && !this.activePrebuilt) return;
         this.assetType = b.dataset.asset;
         this.activePrebuilt = null;
-        if (this.assetType === 'etfs') {
-          this.activePresetId = null;
-          this.activeScreenName = 'All Liquid ETFs';
-          this.criteria = [
-            { field: 'dollarVolume', op: 'gt', value: 10_000_000 },
-            { field: 'price', op: 'gt', value: 5 },
-          ];
-          this.orGroups = [];
-        } else {
-          this.activePresetId = 'liquid-base';
-          this.activeScreenName = 'Liquid Universe';
-        }
+        if (this.colSet === 'prebuilt') this.colSet = 'overview';
+        this.criteria = [];
+        this.orGroups = [];
+        this.quickDistFilter = null;
+        this.activePresetId = this.assetType === 'stocks' ? 'full-universe' : null;
+        this.activeScreenName = this.assetType === 'etfs' ? 'All ETFs' : 'Full Universe';
         this.runCurrentScan();
       };
     });
@@ -332,6 +324,7 @@ export class ScanUI {
         const p = QUICK_PRESETS.find((x) => x.id === b.dataset.preset);
         if (!p) return;
         this.activePrebuilt = null;
+        if (this.colSet === 'prebuilt') this.colSet = 'overview';
         this.activePresetId = p.id;
         this.activeScreenName = p.label;
         this.assetType = p.assetType || 'stocks';
@@ -364,7 +357,12 @@ export class ScanUI {
     if (exitPb) {
       exitPb.onclick = () => {
         this.activePrebuilt = null;
-        this.activeScreenName = 'Custom Screen';
+        if (this.colSet === 'prebuilt') this.colSet = 'overview';
+        this.activePresetId = this.assetType === 'stocks' ? 'full-universe' : null;
+        this.activeScreenName = this.assetType === 'etfs' ? 'All ETFs' : 'Full Universe';
+        this.criteria = [];
+        this.orGroups = [];
+        this.quickDistFilter = null;
         this.runCurrentScan();
       };
     }
@@ -646,6 +644,7 @@ export class ScanUI {
 
   loadSavedScreen(s) {
     this.activePrebuilt = null;
+    if (this.colSet === 'prebuilt') this.colSet = 'overview';
     this.activePresetId = null;
     this.activeScreenName = s.name;
     this.assetType = s.assetType || 'stocks';
@@ -674,6 +673,16 @@ export class ScanUI {
         prebuilt: false,
         name: this.activeScreenName,
         filterExpr: formatFilterExpression(this.criteria, this.orGroups),
+      };
+      this._lastMeta = {
+        universeId: r.universeId,
+        rsVersion: r.rsVersion,
+        refreshStatus: r.refreshStatus,
+        partialInfo: r.partialInfo,
+        exclusionsSummary: r.exclusionsSummary,
+        universeTotal: r.universeTotal,
+        metadataSource: r.metadataSource,
+        earningsSource: r.earningsSource,
       };
     } catch (e) {
       if (seq !== this._runSeq) return;
@@ -709,6 +718,31 @@ export class ScanUI {
         dollarVolume: x.dollarVolume ?? (x.dvolM != null ? Math.round(x.dvolM * 1e6) : null),
         relVolume: x.relVolume ?? x.relVol,
       }));
+      const indCounts = new Map();
+      let classified = 0;
+      for (const t of tickers) {
+        if (t.industry) {
+          classified++;
+          indCounts.set(t.industry, (indCounts.get(t.industry) || 0) + 1);
+        }
+      }
+      const industries = classified > 0
+        ? {
+            items: [...indCounts.entries()]
+              .map(([name, count]) => ({ name, count }))
+              .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+              .slice(0, 12),
+            classified,
+            pending: false,
+            reason: null,
+          }
+        : {
+            items: [],
+            classified: 0,
+            pending: true,
+            reason: 'No industry metadata present for these symbols.',
+          };
+      const meta = this._lastMeta || {};
       this.lastResult = {
         prebuilt: true,
         id: o.id,
@@ -719,16 +753,17 @@ export class ScanUI {
         source: o.source || 'EOD Snapshot',
         assetType: o.assetType || 'stocks',
         scannedCount: o.scannedCount ?? null,
-        universeTotal: null,
+        universeTotal: o.universeTotal ?? meta.universeTotal ?? null,
+        universeId: o.universeId || meta.universeId || 'us-full-eod-v6',
+        rsVersion: o.rsVersion || meta.rsVersion || 'rs-v1-20-40-20-20',
+        refreshStatus: o.refreshStatus || meta.refreshStatus || 'full',
+        partialInfo: o.partialInfo || meta.partialInfo || null,
+        exclusionsSummary: o.exclusionsSummary || meta.exclusionsSummary || null,
+        metadataSource: o.metadataSource || meta.metadataSource || null,
         count: o.count,
         tickers,
         filterExpr: `Prebuilt: ${o.name}`,
-        industries: {
-          items: [],
-          classified: 0,
-          pending: true,
-          reason: 'Sector / industry classification is not present in the EOD snapshot.',
-        },
+        industries,
       };
     } catch (e) {
       if (seq !== this._runSeq) return;
@@ -804,10 +839,35 @@ export class ScanUI {
     const scannedStr = r.scannedCount != null ? r.scannedCount.toLocaleString('en-US') : '—';
     const listedStr = r.universeTotal != null ? ` of ${r.universeTotal.toLocaleString('en-US')} US listed` : '';
     const dateStr = r.asOf ? formatSnapshotDate(r.asOf) : 'No date';
+    const universeId = r.universeId || 'us-full-eod-v6';
+    const rsVersion = r.rsVersion || 'rs-v1-20-40-20-20';
+    const isPartial = r.refreshStatus === 'partial';
+    const exclSummary = r.exclusionsSummary || null;
+    const exclCount = exclSummary
+      ? (r.assetType === 'etfs'
+          ? (exclSummary.byType?.etf ?? 0)
+          : r.assetType === 'stocks'
+            ? (exclSummary.byType?.stock ?? exclSummary.total ?? 0)
+            : (exclSummary.total ?? 0))
+      : 0;
+    const querySummary = r.prebuilt
+      ? `Prebuilt scanner "${r.name}" running across all ${scannedStr} scanned ${assetWord} (unrestricted universe).`
+      : describeQueryPlainEnglish(this.criteria, this.orGroups, r.assetType || this.assetType);
 
     box.innerHTML = `
       <div class="sc-results-shell">
-        <!-- Row 3a: Column Preset Tabs + Custom Column Picker -->
+        <!-- Row 3a: Plain-English Boolean Query Summary + Universe/RS Provenance -->
+        <div class="sc-query-summary">
+          <span class="sc-qs-text" title="${esc(querySummary)}">${esc(querySummary)}</span>
+          <span class="sc-qs-badges num">
+            <span class="sc-meta-pill" title="Canonical scanned-universe ID">${esc(universeId)}</span>
+            <span class="sc-meta-pill ${isPartial ? 'warn' : 'ok'}" title="${isPartial ? 'Partial refresh — some symbols kept from prior snapshot or pending' : 'Full universe refresh completed'}">${isPartial ? 'PARTIAL' : 'FULL'}</span>
+            <span class="sc-meta-pill" title="Relative Strength Rating formula version">${esc(rsVersion)}</span>
+            ${exclCount > 0 ? `<button type="button" class="sc-excl-btn" id="sc-excl-btn" title="View named data-exclusion reasons for symbols outside the scanned snapshot">${exclCount} excluded</button>` : ''}
+          </span>
+        </div>
+
+        <!-- Row 3b: Column Preset Tabs + Custom Column Picker -->
         <div class="sc-colbar">
           <div class="sc-col-tabs" role="tablist">
             ${Object.entries(COLUMN_SETS).map(([id, def]) => `
@@ -820,11 +880,11 @@ export class ScanUI {
           </button>
           <span class="tb-spacer"></span>
           <span class="sc-universe-stat num" title="Source: ${esc(r.source || 'EOD Snapshot')} · ${esc(r.asOf || '')}">
-            <b>${displayRows.length.toLocaleString('en-US')}</b>${displayRows.length !== r.count ? ` (${r.count.toLocaleString('en-US')} matched)` : ''} of ${scannedStr} scanned ${assetWord}${listedStr} · ${esc(r.source || 'EOD Snapshot')} ${esc(dateStr)}
+            <b>${displayRows.length.toLocaleString('en-US')}</b>${displayRows.length !== r.count ? ` (${r.count.toLocaleString('en-US')} matched)` : ''} of ${scannedStr} scanned ${assetWord}${listedStr ? ` (${r.universeTotal.toLocaleString('en-US')} US listed${exclCount ? ` · ${exclCount} excluded` : ''})` : ''} · ${esc(r.source || 'EOD Snapshot')} ${esc(dateStr)}
           </span>
         </div>
 
-        <!-- Row 3b: Top Industries (honest pending) + Real Distribution Summary Strip -->
+        <!-- Row 3c: Top Industries + Real Distribution Summary Strip -->
         <div class="sc-summary-strip">
           <span class="sc-sum-lbl">Top industries</span>
           ${summary.industriesPending ? `
@@ -849,12 +909,15 @@ export class ScanUI {
 
         <!-- Provenance Footer -->
         <div class="sc-footer num">
-          <span>Source: ${esc(r.source || 'EOD Snapshot')} (${esc(dateStr)}) · Full ${assetWord} universe scanned (${scannedStr}${listedStr ? ', ' + listedStr.trim() : ''}) · Filters: ${esc(r.filterExpr || 'None')}</span>
+          <span>Source: ${esc(r.source || 'EOD Snapshot')} (${esc(dateStr)})${r.metadataSource ? ` + ${esc(r.metadataSource)}` : ''}${r.earningsSource ? ` + ${esc(r.earningsSource)}` : ''} · ${esc(universeId)} (${scannedStr}${listedStr ? ', ' + listedStr.trim() : ''}) · ${esc(rsVersion)} · Filters: ${esc(r.filterExpr || 'None (full universe)')}</span>
         </div>
       </div>
     `;
 
-    // Bind column set tabs, picker, and summary strip chips
+    // Bind column set tabs, picker, exclusions button, and summary strip chips
+    const exclBtn = box.querySelector('#sc-excl-btn');
+    if (exclBtn) exclBtn.onclick = () => this.openExclusionsModal();
+
     box.querySelectorAll('[data-colset]').forEach((b) => {
       b.onclick = () => {
         this.colSet = b.dataset.colset;
@@ -1000,32 +1063,94 @@ export class ScanUI {
     if (k === 'price') return `<div class="sc-vt-td ${align}">${v != null ? formatPrice(v) : '—'}</div>`;
     if (k === 'changePct' || k === 'gapPct' || k === 'perf5' || k === 'perf21' || k === 'perf63' || k === 'priceVsEma20Pct' || k === 'priceVsSma50Pct' || k === 'priceVsSma200Pct') {
       if (v == null) return `<div class="sc-vt-td ${align} muted">—</div>`;
-      const cls = v > 0 ? 'up' : v < 0 ? 'dn' : '';
+      // Muted semantic palette (Gemini point): baseline neutral/soft, only outliers pop loudly
+      const loudThresh = k === 'perf63' ? 15 : k === 'perf21' ? 8 : (k === 'priceVsSma50Pct' || k === 'priceVsSma200Pct') ? 10 : 4;
+      const softThresh = k === 'perf63' ? 5 : k === 'perf21' ? 3 : 1;
+      const cls = v >= loudThresh ? 'loud-up' : v <= -loudThresh ? 'loud-dn' : v >= softThresh ? 'soft-up' : v <= -softThresh ? 'soft-dn' : 'neutral';
       return `<div class="sc-vt-td ${align} ${cls}">${v >= 0 ? '+' : ''}${v.toFixed(2)}%</div>`;
     }
     if (k === 'volume') return `<div class="sc-vt-td ${align}">${v != null ? formatCompact(v) : '—'}</div>`;
     if (k === 'dollarVolume' || k === 'marketCap') return `<div class="sc-vt-td ${align}">${v != null ? '$' + formatCompact(v) : '—'}</div>`;
     if (k === 'relVolume') {
       if (v == null) return `<div class="sc-vt-td ${align} muted">—</div>`;
-      const cls = v >= 2 ? 'rvol-hot' : '';
+      const cls = v >= 2 ? 'rvol-hot' : 'neutral';
       return `<div class="sc-vt-td ${align} ${cls}">${v.toFixed(2)}x</div>`;
     }
     if (k === 'atrPct' || k === 'adrPct') return `<div class="sc-vt-td ${align}">${v != null ? v.toFixed(2) + '%' : '—'}</div>`;
     if (k === 'rsRating') {
       const tier = rsColorTier(v);
-      return `<div class="sc-vt-td ${align}"><span class="rs-val rs-${tier}" title="${v == null ? 'Pending: requires >=63 trading sessions' : 'RS Rating ' + v + ' of 99'}">${v != null ? v : '—'}</span></div>`;
+      const rsVer = this.lastResult?.rsVersion || 'rs-v1-20-40-20-20';
+      return `<div class="sc-vt-td ${align}"><span class="rs-val rs-${tier}" title="${v == null ? 'Pending: requires >=63 trading sessions' : `RS Rating ${v} of 99 (${rsVer})`}">${v != null ? v : '—'}</span></div>`;
+    }
+    if (k === 'nextEarnings') {
+      if (!v || !v.date) return `<div class="sc-vt-td ${align} muted">—</div>`;
+      const lbl = v.daysUntil === 0 ? 'ER Today' : v.daysUntil === 1 ? 'ER 1d' : (v.daysUntil >= 0 && v.daysUntil <= 14) ? `ER ${v.daysUntil}d` : `ER ${String(v.date).slice(5)}`;
+      const tip = `Earnings: ${v.date} (${v.timing || 'TBD'})${v.epsForecast ? ` · Est EPS ${v.epsForecast}` : ''} · Source: ${v.source || 'Nasdaq Earnings Calendar'}`;
+      return `<div class="sc-vt-td ${align}"><span class="er-pill${v.isNear ? ' near' : ''}" title="${esc(tip)}">${esc(lbl)}</span></div>`;
     }
     if (k === 'distHigh52Pct') {
       if (v == null) return `<div class="sc-vt-td ${align} muted">—</div>`;
-      return `<div class="sc-vt-td ${align} ${x.newHigh52 ? 'up' : ''}">${v.toFixed(1)}%${x.newHigh52 ? '<span class="nh-badge" title="New 52-week High">NH</span>' : ''}</div>`;
+      return `<div class="sc-vt-td ${align} ${x.newHigh52 ? 'loud-up' : 'neutral'}">${v.toFixed(1)}%${x.newHigh52 ? '<span class="nh-badge" title="New 52-week High">NH</span>' : ''}</div>`;
     }
     if (k === 'industry' || k === 'sector') {
       return v
         ? `<div class="sc-vt-td sc-trunc" title="${esc(v)}">${esc(v)}</div>`
-        : `<div class="sc-vt-td sc-pending-cell" title="Classification metadata not present in current EOD snapshot">Pending</div>`;
+        : `<div class="sc-vt-td sc-pending-cell" title="No classification returned by Nasdaq Screener API for this symbol">Pending</div>`;
     }
     if (k === 'detail') return `<div class="sc-vt-td sc-trunc muted" title="${esc(v || '')}">${esc(v || '—')}</div>`;
     return `<div class="sc-vt-td ${align}">${esc(v ?? '—')}</div>`;
+  }
+
+  async openExclusionsModal() {
+    dialog('Universe Exclusion Breakdown', async (box, close) => {
+      const body = document.createElement('div');
+      body.className = 'sc-excl-modal';
+      body.innerHTML = '<div class="skel">Loading exclusion audit log...</div>';
+      const foot = document.createElement('div');
+      foot.className = 'modal-foot';
+      const done = document.createElement('button');
+      done.className = 'btn-ghost';
+      done.textContent = 'Close';
+      done.onclick = close;
+      foot.append(done);
+      box.append(body, foot);
+
+      try {
+        const d = await api.snapshotExclusions();
+        const reasons = Object.entries(d.summary?.byReason || {});
+        const types = Object.entries(d.summary?.byType || {});
+        const items = d.items || [];
+        body.innerHTML = `
+          <div class="sc-rule-desc num">
+            Canonical Universe: <b>${esc(d.universeId)}</b> · Status: <b>${esc((d.refreshStatus || 'full').toUpperCase())}</b> · Snapshot: ${esc(d.asOf ? formatSnapshotDate(d.asOf) : '—')}<br>
+            Symbols are excluded <b>only</b> for named data reasons (never price or market-cap cuts).
+          </div>
+          <div class="sc-excl-grid">
+            <div class="sc-excl-card"><span class="sc-excl-k">Total Excluded</span><span class="sc-excl-v num">${d.summary?.total ?? items.length}</span></div>
+            ${reasons.map(([k, v]) => `<div class="sc-excl-card"><span class="sc-excl-k">${esc(k.replace(/_/g, ' '))}</span><span class="sc-excl-v num">${v}</span></div>`).join('')}
+            ${types.map(([k, v]) => `<div class="sc-excl-card"><span class="sc-excl-k">Type: ${esc(k)}</span><span class="sc-excl-v num">${v}</span></div>`).join('')}
+          </div>
+          <div class="sc-excl-table">
+            <table class="num">
+              <thead><tr><th>Symbol</th><th>Type</th><th>Reason</th><th>Bars</th><th>Detail</th></tr></thead>
+              <tbody>
+                ${!items.length ? '<tr><td colspan="5" class="muted">Zero exclusions recorded.</td></tr>' : items.map((it) => `
+                  <tr>
+                    <td><b>${esc(it.symbol)}</b></td>
+                    <td>${esc(it.type || 'stock')}</td>
+                    <td>${esc(it.reason || 'unknown')}</td>
+                    <td>${it.bars ?? '—'}</td>
+                    <td class="muted">${esc(it.detail || '—')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } catch (e) {
+        body.innerHTML = `<div class="err">Failed to load exclusions: ${esc(e?.message || 'error')}</div>`;
+      }
+    });
   }
 
   // ── Heatmap View (honest RS-tier grouping when sector/industry is pending) ──

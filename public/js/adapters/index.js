@@ -230,13 +230,44 @@ export class AlertsAdapter {
   }
 }
 
-// ── 5. Calendar Adapter (Earnings & Macro — explicit pending states; zero fabricated events) ──
+// ── 5. Calendar Adapter (Earnings wired to real Nasdaq calendar; Macro stays honest pending) ──
 export class CalendarAdapter {
-  async getReportsToday() {
-    return pendingEnvelope(
-      'Earnings calendar feed (planned: FMP / Polygon / Nasdaq Earnings API)',
-      'No earnings calendar provider is wired in the repository yet. Once connected, reports will filter to your watchlists and RS 80+ leaders.',
-    );
+  constructor(api = null) {
+    this.api = api;
+  }
+
+  async getReportsToday(now = new Date()) {
+    if (!this.api || typeof this.api.earnings !== 'function') {
+      return pendingEnvelope(
+        'Earnings calendar feed (planned: FMP / Polygon / Nasdaq Earnings API)',
+        'No earnings calendar provider is wired in the repository yet. Once connected, reports will filter to your watchlists and RS 80+ leaders.',
+      );
+    }
+    try {
+      const doc = await this.api.earnings();
+      if (!doc?.available || !doc.byDate) {
+        return pendingEnvelope(
+          doc?.source || 'Nasdaq Earnings Calendar',
+          doc?.reason || 'Earnings snapshot not available yet.',
+        );
+      }
+      const todayStr = now.toISOString().slice(0, 10);
+      const allDates = Object.keys(doc.byDate).sort();
+      const targetDate = doc.byDate[todayStr]?.length ? todayStr : allDates.find((d) => d >= todayStr) || null;
+      const items = targetDate ? (doc.byDate[targetDate] || []) : [];
+      return makeEnvelope({
+        data: { date: targetDate, isToday: targetDate === todayStr, items, windowStart: doc.windowStart, windowEnd: doc.windowEnd, uniqueSymbols: doc.uniqueSymbols },
+        asOf: doc.asOf,
+        source: doc.source || 'Nasdaq Earnings Calendar',
+        delayed: false,
+        status: 'live',
+      });
+    } catch (e) {
+      return pendingEnvelope(
+        'Nasdaq Earnings Calendar (/api/earnings)',
+        e?.message || 'Unable to reach earnings calendar endpoint.',
+      );
+    }
   }
 
   async getMacroToday() {
@@ -252,6 +283,6 @@ export function createDataAdapters(api) {
   const bars = new BarsAdapter(api);
   const breadth = new BreadthAdapter(api, bars);
   const alerts = new AlertsAdapter(api);
-  const calendar = new CalendarAdapter();
+  const calendar = new CalendarAdapter(api);
   return { quotes, bars, breadth, alerts, calendar };
 }

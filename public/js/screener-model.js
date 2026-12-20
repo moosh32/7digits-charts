@@ -35,12 +35,22 @@ export const QUICK_CHIP_FIELDS = [
   { field: 'gapPct', op: 'gte', value: 4, label: 'Gap %' },
 ];
 
-// Quick Presets (full stock universe; every liquidity/price rule is an explicit removable chip)
+// Quick Presets (default = FULL scanned universe with ZERO hidden price/liquidity/mcap filters;
+// every preset that filters displays its exact conditions as visible removable chips.)
 export const QUICK_PRESETS = [
   {
+    id: 'full-universe',
+    label: 'Full Universe',
+    note: 'Default: all scanned stocks with zero hidden price, liquidity, or market-cap cuts',
+    assetType: 'stocks',
+    criteria: [],
+    orGroups: [],
+    sort: { field: 'dollarVolume', dir: 'desc' },
+  },
+  {
     id: 'liquid-base',
-    label: 'Liquid Universe',
-    note: 'EOD $10M+ dollar volume & $5+ price (default baseline)',
+    label: 'Liquid ($10M/$5+)',
+    note: 'Explicit removable chips: Dollar Vol > $10M and Price > $5',
     assetType: 'stocks',
     criteria: [
       { field: 'dollarVolume', op: 'gt', value: 10_000_000 },
@@ -123,32 +133,33 @@ export const QUICK_PRESETS = [
 
 // All table columns with formatting and alignment
 export const ALL_COLUMNS = [
-  { key: 'price', label: 'Price', align: 'right', width: 78, title: FIELD_DEFS.price.desc },
-  { key: 'changePct', label: 'Change %', align: 'right', width: 84, title: FIELD_DEFS.changePct.desc },
-  { key: 'industry', label: 'Industry', align: 'left', width: 150, title: 'Industry classification (source pending in current EOD snapshot)' },
-  { key: 'volume', label: 'Volume', align: 'right', width: 84, title: FIELD_DEFS.volume.desc },
-  { key: 'dollarVolume', label: '$ Vol', align: 'right', width: 86, title: FIELD_DEFS.dollarVolume.desc },
-  { key: 'relVolume', label: 'Rel Vol', align: 'right', width: 74, title: FIELD_DEFS.relVolume.desc },
-  { key: 'marketCap', label: 'Market Cap', align: 'right', width: 92, title: FIELD_DEFS.marketCap.desc },
-  { key: 'rsRating', label: 'RS Rating', align: 'right', width: 78, title: FIELD_DEFS.rsRating.desc },
-  { key: 'atrPct', label: 'APTR %', align: 'right', width: 74, title: FIELD_DEFS.atrPct.desc },
-  { key: 'adrPct', label: 'ADR %', align: 'right', width: 72, title: FIELD_DEFS.adrPct.desc },
-  { key: 'gapPct', label: 'Gap %', align: 'right', width: 74, title: FIELD_DEFS.gapPct.desc },
-  { key: 'distHigh52Pct', label: '52w High', align: 'right', width: 86, title: FIELD_DEFS.distHigh52Pct.desc },
-  { key: 'priceVsEma20Pct', label: 'vs 20E', align: 'right', width: 74, title: FIELD_DEFS.priceVsEma20Pct.desc },
-  { key: 'priceVsSma50Pct', label: 'vs 50D', align: 'right', width: 74, title: FIELD_DEFS.priceVsSma50Pct.desc },
-  { key: 'priceVsSma200Pct', label: 'vs 200D', align: 'right', width: 78, title: FIELD_DEFS.priceVsSma200Pct.desc },
-  { key: 'perf5', label: '1W %', align: 'right', width: 74, title: FIELD_DEFS.perf5.desc },
-  { key: 'perf21', label: '1M %', align: 'right', width: 74, title: FIELD_DEFS.perf21.desc },
-  { key: 'perf63', label: '3M %', align: 'right', width: 74, title: FIELD_DEFS.perf63.desc },
-  { key: 'sector', label: 'Sector', align: 'left', width: 120, title: 'Sector classification (source pending in current EOD snapshot)' },
+  { key: 'price', label: 'Price', align: 'right', width: 76, title: FIELD_DEFS.price.desc },
+  { key: 'changePct', label: 'Change %', align: 'right', width: 82, title: FIELD_DEFS.changePct.desc },
+  { key: 'industry', label: 'Industry', align: 'left', width: 148, title: 'Industry classification from Nasdaq Screener API' },
+  { key: 'volume', label: 'Volume', align: 'right', width: 80, title: FIELD_DEFS.volume.desc },
+  { key: 'dollarVolume', label: '$ Vol', align: 'right', width: 84, title: FIELD_DEFS.dollarVolume.desc },
+  { key: 'relVolume', label: 'Rel Vol', align: 'right', width: 70, title: FIELD_DEFS.relVolume.desc },
+  { key: 'marketCap', label: 'Market Cap', align: 'right', width: 88, title: FIELD_DEFS.marketCap.desc },
+  { key: 'rsRating', label: 'RS Rating', align: 'right', width: 74, title: FIELD_DEFS.rsRating.desc },
+  { key: 'nextEarnings', label: 'Earnings', align: 'right', width: 86, title: 'Upcoming earnings report date from Nasdaq Earnings Calendar' },
+  { key: 'sector', label: 'Sector', align: 'left', width: 112, title: 'Sector classification from Nasdaq Screener API' },
+  { key: 'atrPct', label: 'APTR %', align: 'right', width: 72, title: FIELD_DEFS.atrPct.desc },
+  { key: 'adrPct', label: 'ADR %', align: 'right', width: 70, title: FIELD_DEFS.adrPct.desc },
+  { key: 'gapPct', label: 'Gap %', align: 'right', width: 72, title: FIELD_DEFS.gapPct.desc },
+  { key: 'distHigh52Pct', label: '52w High', align: 'right', width: 84, title: FIELD_DEFS.distHigh52Pct.desc },
+  { key: 'priceVsEma20Pct', label: 'vs 20E', align: 'right', width: 72, title: FIELD_DEFS.priceVsEma20Pct.desc },
+  { key: 'priceVsSma50Pct', label: 'vs 50D', align: 'right', width: 72, title: FIELD_DEFS.priceVsSma50Pct.desc },
+  { key: 'priceVsSma200Pct', label: 'vs 200D', align: 'right', width: 76, title: FIELD_DEFS.priceVsSma200Pct.desc },
+  { key: 'perf5', label: '1W %', align: 'right', width: 72, title: FIELD_DEFS.perf5.desc },
+  { key: 'perf21', label: '1M %', align: 'right', width: 72, title: FIELD_DEFS.perf21.desc },
+  { key: 'perf63', label: '3M %', align: 'right', width: 72, title: FIELD_DEFS.perf63.desc },
   { key: 'detail', label: 'Setup Detail', align: 'left', width: 210, title: 'Prebuilt scanner match diagnostics' },
 ];
 
 export const COLUMN_SETS = {
   overview: {
     label: 'Overview',
-    cols: ['price', 'changePct', 'volume', 'dollarVolume', 'relVolume', 'atrPct', 'marketCap', 'rsRating', 'distHigh52Pct'],
+    cols: ['price', 'changePct', 'industry', 'relVolume', 'dollarVolume', 'atrPct', 'rsRating', 'nextEarnings', 'sector'],
   },
   performance: {
     label: 'Performance',
@@ -204,6 +215,22 @@ export function formatFilterExpression(criteria = [], orGroups = []) {
     if (g.length) parts.push(`(${g.map(formatRuleChip).join(' OR ')})`);
   }
   return parts.length ? parts.join(' AND ') : 'None (full universe)';
+}
+
+// Plain-English boolean query summary (DeepSeek review point)
+export function describeQueryPlainEnglish(criteria = [], orGroups = [], assetType = 'stocks') {
+  const noun = assetType === 'etfs' ? 'ETFs' : assetType === 'all' ? 'symbols' : 'stocks';
+  if ((!criteria || !criteria.length) && (!orGroups || !orGroups.length)) {
+    return `Showing all scanned ${noun} — zero filters applied (price & liquidity are unrestricted).`;
+  }
+  const clauses = [];
+  if (criteria?.length) {
+    clauses.push(`all of [${criteria.map(formatRuleChip).join(' AND ')}]`);
+  }
+  for (const g of orGroups || []) {
+    if (g?.length) clauses.push(`any of (${g.map(formatRuleChip).join(' OR ')})`);
+  }
+  return `Matching ${noun} where ${clauses.join(' AND ')}.`;
 }
 
 // Compute real data-backed summary metrics over matched rows (never invents industries)

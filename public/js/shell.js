@@ -9,7 +9,7 @@ export const VIEWS = [
   { id: 'game-plan', label: 'Game Plan', short: 'Plan', icon: 'gamePlan', shortcut: 'Alt+1', group: 'primary', live: true },
   { id: 'workspace', label: 'Workspace', short: 'Charts', icon: 'workspace', shortcut: 'Alt+2', group: 'primary', live: true },
   { id: 'screener', label: 'Screener', short: 'Scan', icon: 'screener', shortcut: 'Alt+3', group: 'primary', live: true },
-  { id: 'themes', label: 'Industry & Themes', short: 'Themes', icon: 'themes', shortcut: 'Alt+4', group: 'primary', live: false },
+  { id: 'themes', label: 'Industry & Themes', short: 'Themes', icon: 'themes', shortcut: 'Alt+4', group: 'primary', live: true },
   { id: 'calendar', label: 'Calendar', short: 'Calendar', icon: 'calendar', shortcut: 'Alt+5', group: 'primary', live: false },
   { id: 'market-env', label: 'Market Environment', short: 'Macro', icon: 'marketEnv', shortcut: 'Alt+6', group: 'primary', live: false },
   { id: 'settings', label: 'Settings', short: 'Settings', icon: 'settings', shortcut: 'Alt+7', group: 'utility', live: true },
@@ -237,7 +237,8 @@ export class PlatformShell {
     const isWorkspace = viewId === 'workspace';
     const isScreener = viewId === 'screener';
     const isGamePlan = viewId === 'game-plan';
-    const isShellView = !isWorkspace && !isScreener && !isGamePlan;
+    const isThemes = viewId === 'themes';
+    const isShellView = !isWorkspace && !isScreener && !isGamePlan && !isThemes;
 
     document.body.dataset.view = viewId;
 
@@ -263,10 +264,12 @@ export class PlatformShell {
     const chartView = document.getElementById('chart-view');
     const scanView = document.getElementById('scan-view');
     const gamePlanView = document.getElementById('game-plan-view');
+    const themesView = document.getElementById('themes-view');
     const shellView = document.getElementById('shell-view');
     if (chartView) chartView.hidden = !isWorkspace;
     if (scanView) scanView.hidden = !isScreener;
     if (gamePlanView) gamePlanView.hidden = !isGamePlan;
+    if (themesView) themesView.hidden = !isThemes;
     if (shellView) shellView.hidden = !isShellView;
 
     // Watchlist panel & Focus dock sit on the sides in Workspace; full canvas on other views
@@ -441,6 +444,12 @@ export class PlatformShell {
     const f = this.freshness;
     const serverOk = !!this.api?.state?.serverOk;
     const count = this.health?.snapshot?.count;
+    const etfCount = this.health?.snapshot?.etfCount;
+    const universeId = this.health?.snapshot?.universeId || 'us-eod-legacy';
+    const refreshStatus = this.health?.snapshot?.refreshStatus || 'full';
+    const exclTotal = this.health?.snapshot?.exclusionsTotal ?? 0;
+    const metaSource = this.health?.snapshot?.metadataSource || 'Pending';
+    const earningsCount = this.health?.earningsCount ?? 0;
     const universeCount = this.health?.universeCount;
     const tabCount = this.stores?.tabsStore?.tabs?.length ?? 0;
     const wlCount = this.stores?.wlStore?.lists?.length ?? 0;
@@ -476,12 +485,12 @@ export class PlatformShell {
               <span class="freshness-badge state-${f.status}">${escapeHtml(f.label)}</span>
             </div>
             <div class="sp-rows">
-              <div class="sp-row"><span class="sp-row-k">Source</span><span class="sp-row-v">Committed / Server EOD Snapshot</span></div>
+              <div class="sp-row"><span class="sp-row-k">Canonical Universe</span><span class="sp-row-v num">${escapeHtml(universeId)} · ${escapeHtml(refreshStatus.toUpperCase())}</span></div>
               <div class="sp-row"><span class="sp-row-k">As Of (UTC)</span><span class="sp-row-v num">${escapeHtml(f.asOfIso || 'Unavailable')}</span></div>
               <div class="sp-row"><span class="sp-row-k">Age</span><span class="sp-row-v num">${escapeHtml(f.ageText)}${f.missedSessions != null ? ` (${f.missedSessions} trading session${f.missedSessions === 1 ? '' : 's'} behind)` : ''}</span></div>
-              <div class="sp-row"><span class="sp-row-k">EOD Snapshot Coverage</span><span class="sp-row-v num">${Number.isFinite(count) ? count.toLocaleString('en-US') + ' symbols' : '—'}</span></div>
+              <div class="sp-row"><span class="sp-row-k">Scanned Snapshot</span><span class="sp-row-v num">${Number.isFinite(count) ? count.toLocaleString('en-US') + ' stocks' : '—'}${Number.isFinite(etfCount) && etfCount ? ' · ' + etfCount.toLocaleString('en-US') + ' ETFs' : ''} (${exclTotal} excluded)</span></div>
               <div class="sp-row"><span class="sp-row-k">Searchable US Universe</span><span class="sp-row-v num">${Number.isFinite(universeCount) ? universeCount.toLocaleString('en-US') + ' US-listed symbols' : '—'}</span></div>
-              <div class="sp-row"><span class="sp-row-k">KV Backing</span><span class="sp-row-v">${this.health?.kv ? 'Cloudflare KV' : 'Local FileStore / Snapshot'}</span></div>
+              <div class="sp-row"><span class="sp-row-k">Sector / Earnings</span><span class="sp-row-v num">${escapeHtml(metaSource)} · ${earningsCount} upcoming ER</span></div>
             </div>
             <div class="sp-card-actions">
               <button type="button" class="btn-ghost" id="set-recheck">${iconSvg('refresh', { size: 14 })} Re-check Health</button>
@@ -500,7 +509,7 @@ export class PlatformShell {
               <div class="sp-row"><span class="sp-row-k">Watchlists</span><span class="sp-row-v num">${wlCount} lists · ${wlSymCount} symbols</span></div>
               <div class="sp-row"><span class="sp-row-k">Saved Scans</span><span class="sp-row-v num">${scanCount} custom scans</span></div>
               <div class="sp-row"><span class="sp-row-k">Manual Trade Plans</span><span class="sp-row-v num">${planCount} plans${equity ? ` · $${equity.toLocaleString('en-US')} equity` : ''}</span></div>
-              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.3 compatible (docs/api-contract.md)</span></div>
+              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.4 compatible (docs/api-contract.md)</span></div>
             </div>
             <div class="sp-card-actions">
               <button type="button" class="btn-primary" id="set-token">${iconSvg('lock', { size: 14 })} Configure Sync Token</button>

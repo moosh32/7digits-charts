@@ -19,12 +19,13 @@
 //   If N === 1 (single eligible symbol), returns 50.
 
 export const RS_FORMULA_DOC = Object.freeze({
+  version: 'rs-v1-20-40-20-20',
   name: 'RS Rating (1–99)',
   weightsFull: { perf21: 0.20, perf63: 0.40, perf126: 0.20, perf252: 0.20 },
   weightsMid: { perf21: 0.25, perf63: 0.50, perf126: 0.25 },
   weightsShort: { perf21: 0.35, perf63: 0.65 },
   minHistorySessions: 63,
-  description: 'Weighted multi-period performance percentile (20% 1M + 40% 3M + 20% 6M + 20% 12M) ranked 1–99 across the full scanned universe; symbols with <63 sessions are marked pending.',
+  description: 'rs-v1-20-40-20-20: Weighted multi-period performance percentile (20% 1M + 40% 3M + 20% 6M + 20% 12M) ranked 1–99 across the full scanned universe; symbols with <63 sessions are marked pending.',
 });
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);

@@ -12,6 +12,7 @@ import {
     listCustomScans, saveCustomScan, updateCustomScan, deleteCustomScan, getCustomScan,
 } from './custom-scan.mjs';
 import { computeSnapshotBreadth, computeBreadthHistoryMetrics } from './breadth-engine.mjs';
+import { buildThemeSummary, buildGroupSummary, getEarningsProximity } from './themes-engine.mjs';
 
 const COLORS = new Set(['red', 'orange', 'yellow', 'green', 'blue']);
 const CATEGORIES = new Set(['INDEX', 'LONG', 'SHORT', 'FOCUS', 'TRACKING']);
@@ -24,12 +25,22 @@ const BREATH_KEY = 'breadth';
 
 export function hHealth(deps) {
     const snap = deps.snapshotStatus();
+    const full = deps.getSnapshot?.();
     return {
         status: 200,
         body: {
             ok: true,
-            snapshot: { asOf: snap.asOf, count: snap.count },
+            snapshot: {
+                asOf: snap.asOf,
+                count: snap.count,
+                etfCount: full?.etfFeats ? Object.keys(full.etfFeats).length : 0,
+                universeId: full?.universeId || 'us-eod-legacy',
+                refreshStatus: full?.refreshStatus || 'full',
+                metadataSource: full?.metadataSource || null,
+                exclusionsTotal: full?.exclusionsSummary?.total || 0,
+            },
             universeCount: Array.isArray(deps.universe) ? deps.universe.length : 0,
+            earningsCount: deps.earnings?.uniqueSymbols || 0,
             kv: !!deps.env?.SEVEND_KV,
         },
     };
@@ -118,16 +129,19 @@ export function hWatchlistStats(params, deps) {
     return { status: 200, body: watchlistStats(deps.getSnapshot(), symbols) };
 }
 
-// Unified Symbol Details (full US universe + snapshot fundamentals/technicals; never fabricates sector/industry).
+// Unified Symbol Details (full US universe + real sector/industry + earnings proximity).
 export function hSymbolInfo(params, deps) {
     const symbol = sanitizeSymbol(params.symbol);
     if (!symbol) return { status: 400, body: { error: 'symbol required' } };
     const snap = deps.getSnapshot();
     const uniItem = Array.isArray(deps.universe) ? deps.universe.find((u) => u.s === symbol) : null;
     const f = snap?.feats?.[symbol] || snap?.etfFeats?.[symbol] || null;
+    const meta = deps.sectorMeta?.bySymbol?.[symbol] || null;
     const inSnapshot = !!f;
     const isEtf = Boolean(snap?.etfFeats?.[symbol] || uniItem?.t === 'etf');
     const r2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(2) : null);
+    const excl = snap?.exclusions?.[symbol] || null;
+    const nextEarnings = deps.earnings ? getEarningsProximity(symbol, deps.earnings) : null;
 
     return {
         status: 200,
@@ -137,8 +151,15 @@ export function hSymbolInfo(params, deps) {
             exchange: uniItem?.e || null,
             type: uniItem?.t || (isEtf ? 'etf' : 'stock'),
             inSnapshot,
-            sector: f?.sector || null,
-            industry: f?.industry || null,
+            exclusionReason: excl ? excl.reason : null,
+            universeId: snap?.universeId || 'us-eod-legacy',
+            sector: f?.sector || meta?.sector || null,
+            industry: f?.industry || meta?.industry || null,
+            country: meta?.country || null,
+            ipoYear: meta?.ipoYear || null,
+            metadataSource: (f?.sector || meta?.sector) ? (snap?.metadataSource || deps.sectorMeta?.source || 'Nasdaq Screener API') : null,
+            metadataAsOf: (f?.sector || meta?.sector) ? (snap?.metadataAsOf || deps.sectorMeta?.asOf || null) : null,
+            nextEarnings,
             price: r2(f?.price),
             prevClose: r2(f?.prevClose),
             changePct: r2(f?.chg),
@@ -150,7 +171,7 @@ export function hSymbolInfo(params, deps) {
             dollarVolume: (f?.vol != null && f?.price != null) ? Math.round(f.vol * f.price) : null,
             avgDollarVolume20: f?.dvol20 ?? null,
             avgDollarVolume50: f?.dvol50 ?? null,
-            marketCap: f?.mcap || null,
+            marketCap: f?.mcap || meta?.mcap || null,
             adr20: r2(f?.adr20),
             atrPct: r2(f?.atrPct),
             ema20: r2(f?.ema20),
@@ -164,6 +185,47 @@ export function hSymbolInfo(params, deps) {
             relVol: f?.relVol != null ? +f.relVol.toFixed(2) : null,
             source: inSnapshot ? 'EOD Snapshot' : (uniItem ? 'Nasdaq Trader Directory' : 'Unlisted / On-Demand'),
             asOf: inSnapshot ? (snap?.asOf || null) : null,
+        },
+    };
+}
+
+// ---------- Industry, Themes, Earnings & Exclusions (public, additive v1.4) ----------
+
+export function hThemesSummary(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const mode = String(params.mode || 'themes').toLowerCase();
+    const horizon = params.horizon || '1M';
+    const rankBy = params.rankBy || (mode === 'themes' ? 'return' : 'rs');
+    const includeMembers = params.members === '1' || params.members === 'true';
+    const minMembers = params.minMembers != null ? Math.max(1, Number(params.minMembers) || 1) : undefined;
+    if (mode === 'sector' || mode === 'industry') {
+        return { status: 200, body: buildGroupSummary(snap, { mode, horizon, rankBy, minMembers, includeMembers }) };
+    }
+    return { status: 200, body: buildThemeSummary(snap, null, { horizon, rankBy }) };
+}
+
+export function hEarningsGet(deps) {
+    const doc = deps.earnings;
+    if (!doc) {
+        return { status: 200, body: { available: false, source: 'Nasdaq Earnings Calendar', asOf: null, byDate: {}, bySymbol: {}, reason: 'Earnings snapshot not generated yet.' } };
+    }
+    return { status: 200, body: { available: true, ...doc } };
+}
+
+export function hExclusionsGet(deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const entries = Object.entries(snap.exclusions || {}).map(([symbol, info]) => ({ symbol, ...info }));
+    return {
+        status: 200,
+        body: {
+            universeId: snap.universeId || 'us-eod-legacy',
+            refreshStatus: snap.refreshStatus || 'full',
+            partialInfo: snap.partialInfo || null,
+            asOf: snap.asOf,
+            summary: snap.exclusionsSummary || { total: entries.length, byReason: {}, byType: {} },
+            items: entries.slice(0, 500),
         },
     };
 }
@@ -190,6 +252,7 @@ export function hCustomScanRun(body, deps) {
             orGroups: v.orGroups,
             assetType: v.assetType,
             universe: deps.universe,
+            earnings: deps.earnings || null,
         });
         if (out.error) return { status: 503, body: out };
         return { status: 200, body: out };
@@ -238,6 +301,7 @@ export async function hCustomRunSaved(id, body, deps) {
         orGroups: scan.orGroups || [],
         assetType: scan.assetType || 'stocks',
         universe: deps.universe,
+        earnings: deps.earnings || null,
     });
     if (out.error) return { status: 503, body: out };
     return { status: 200, body: out };

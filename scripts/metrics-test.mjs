@@ -89,10 +89,14 @@ ok('Friday EOD viewed Sunday stays fresh', fridayOnSunday.status === 'fresh' && 
 const oneSessionBehind = assessDataFreshness('2026-12-17T21:30:00Z', new Date('2026-12-18T23:00:00Z'));
 ok('1 missed session -> aging', oneSessionBehind.status === 'aging' && oneSessionBehind.missedSessions === 1);
 
-// Real committed snapshot (2026-12-16) evaluated on 2026-12-20 -> MUST flag stale
+// Dec 16 snapshot evaluated on 2026-12-20 -> MUST flag stale
+const dec16Check = assessDataFreshness('2026-12-16T18:02:45.128Z', new Date('2026-12-20T14:23:00Z'));
+ok('Dec 16 snapshot flagged stale on Dec 20', dec16Check.status === 'stale' && dec16Check.stale === true && dec16Check.missedSessions === 2, JSON.stringify(dec16Check));
+
+// Committed v6 snapshot (Dec 18 Friday EOD) evaluated on Sunday Dec 20 -> fresh
 const snap = JSON.parse(fs.readFileSync(new URL('../data/scan-snapshot.json', import.meta.url), 'utf8'));
-const dec16Check = assessDataFreshness(snap.asOf, new Date('2026-12-20T14:23:00Z'));
-ok('committed Dec 16 snapshot flagged stale on Dec 20', dec16Check.status === 'stale' && dec16Check.stale === true && dec16Check.missedSessions === 2, JSON.stringify(dec16Check));
+const dec18Check = assessDataFreshness(snap.asOf, new Date('2026-12-20T14:23:00Z'));
+ok('committed Dec 18 v6 snapshot is fresh on Sunday Dec 20', dec18Check.status === 'fresh' && dec18Check.stale === false && dec18Check.missedSessions === 0, JSON.stringify(dec18Check));
 
 // Missing & invalid timestamps
 const missing = assessDataFreshness(null);

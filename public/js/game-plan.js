@@ -493,6 +493,35 @@ export class GamePlanUI {
   }
 
   _renderCalendarPanel(title, scopeNote, env) {
+    if (env?.ok && env.status === 'live' && env.data?.items) {
+      const { date, isToday, items, uniqueSymbols } = env.data;
+      const wlSyms = new Set((wlStore.lists || []).flatMap((l) => (l.items || []).map((it) => it.symbol)));
+      const sorted = [...items].sort((a, b) => (wlSyms.has(b.symbol) - wlSyms.has(a.symbol)) || ((b.marketCap || 0) - (a.marketCap || 0)));
+      const display = sorted.slice(0, 12);
+      const dateLabel = date ? (isToday ? `Today (${date})` : `Next session (${date})`) : 'No reports scheduled';
+      return `
+        <section class="gp-card gp-side-card">
+          <div class="gp-card-head">
+            <div class="gp-card-title-wrap">
+              <h2>${esc(title)} <span class="gp-count num">${items.length}</span></h2>
+              <span class="gp-sub-note">${esc(dateLabel)} · ${esc(env.source)} · ${uniqueSymbols || 0} upcoming</span>
+            </div>
+            <span class="source-pill state-fresh">Live</span>
+          </div>
+          ${!display.length ? `<div class="gp-empty">No earnings reports listed for ${esc(date || 'today')}.</div>` : `
+            <div class="gp-alert-list">
+              ${display.map((ev) => `
+                <div class="gp-alert-row gp-click-row" data-symbol="${esc(ev.symbol)}" title="${esc(`${ev.symbol} — ${ev.name}${ev.epsForecast ? ' · EPS est ' + ev.epsForecast : ''}`)}">
+                  <b class="al-sym">${esc(ev.symbol)}${wlSyms.has(ev.symbol) ? ' <span class="gp-wl-dot" title="In your watchlist">WL</span>' : ''}</b>
+                  <span class="al-desc">${esc(ev.name)}</span>
+                  <span class="al-st num">${esc(ev.time && ev.time !== 'TBD' ? ev.time : ev.date.slice(5))}</span>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </section>
+      `;
+    }
     return `
       <section class="gp-card gp-side-card">
         <div class="gp-card-head">

@@ -3,6 +3,7 @@
 // Backwards compatible with frozen API contract v1; additive v1.3 adds OR blocks,
 // Stocks/ETFs toggle, RS Rating (1–99), APTR/ADR/EMA20/1W/1M/3M/6M/1Y fields, and provenance.
 import { getRsRating, RS_FORMULA_DOC } from './rs-rating.mjs';
+import { getEarningsProximity } from './themes-engine.mjs';
 
 const pctAbove = (price, base) =>
     (price != null && base != null && base !== 0) ? (price / base - 1) * 100 : null;
@@ -216,8 +217,9 @@ export function selectUniverseFeats(snap, assetType = 'stocks') {
     return snap.feats || {};
 }
 
-function rowOf(f, snap, uFeats) {
+function rowOf(f, snap, uFeats, earningsDoc) {
     const rs = FIELDS.rs63vsSpy(f, snap);
+    const nextEarnings = earningsDoc ? getEarningsProximity(f.s, earningsDoc) : null;
     return {
         symbol: f.s,
         name: f.name,
@@ -250,6 +252,7 @@ function rowOf(f, snap, uFeats) {
         rsRating: getRsRating(uFeats, f.s),
         rs63vsSpy: r2(rs),
         marketCap: (f.mcap != null && f.mcap > 0) ? f.mcap : null,
+        nextEarnings,
     };
 }
 
@@ -305,7 +308,7 @@ function countUniverseTotal(universe, assetType) {
     if (!Array.isArray(universe) || !universe.length) return null;
     if (assetType === 'all') return universe.length;
     if (assetType === 'etfs') return universe.filter((u) => u.t === 'etf').length;
-    return universe.filter((u) => u.t !== 'etf').length;
+    return universe.filter((u) => u.t === 'stock' || (!u.t)).length;
 }
 
 // Runs validated criteria (+ optional OR groups) over the full snapshot universe.
@@ -315,6 +318,7 @@ export function runCustomScan(snap, criteria, sort, limit, opts = {}) {
     if (!snap) return { error: 'snapshot not ready' };
     const assetType = ASSET_TYPES.has(opts.assetType) ? opts.assetType : 'stocks';
     const orGroups = Array.isArray(opts.orGroups) ? opts.orGroups : [];
+    const earningsDoc = opts.earnings || null;
     const uFeats = selectUniverseFeats(snap, assetType);
     const keys = Object.keys(uFeats);
     const rows = [];
@@ -322,7 +326,7 @@ export function runCustomScan(snap, criteria, sort, limit, opts = {}) {
     for (const sym of keys) {
         const f = uFeats[sym];
         if (evaluateScanRules(f, snap, uFeats, criteria || [], orGroups)) {
-            rows.push({ f, row: rowOf(f, snap, uFeats) });
+            rows.push({ f, row: rowOf(f, snap, uFeats, earningsDoc) });
         }
     }
     if (sort) {
@@ -353,6 +357,15 @@ export function runCustomScan(snap, criteria, sort, limit, opts = {}) {
         scannedCount: keys.length,
         universeTotal,
         assetType,
+        universeId: snap.universeId || 'us-eod-legacy',
+        rsVersion: RS_FORMULA_DOC.version,
+        refreshStatus: snap.refreshStatus || 'full',
+        partialInfo: snap.partialInfo || null,
+        metadataSource: snap.metadataSource || null,
+        metadataAsOf: snap.metadataAsOf || null,
+        exclusionsSummary: snap.exclusionsSummary || null,
+        earningsSource: earningsDoc?.source || null,
+        earningsAsOf: earningsDoc?.asOf || null,
         source: 'EOD Snapshot',
         industries,
         ms: Date.now() - t0,

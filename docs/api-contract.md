@@ -50,6 +50,12 @@ Base: same origin. All JSON. Errors: `{error: "message"}` (never invent data; un
 - `DELETE /api/plans/:id` → `{ok:true}`
 - Directions: `long, short`. Statuses: `watching, triggered, invalidated, closed`.
 
+## Industry, Themes, Earnings & Exclusions (public, additive v1.4)
+- `GET /api/themes/summary?mode=themes|sector|industry&horizon=1D|1W|1M|3M|6M|1Y&rankBy=return|vsRsp|rs&members=1&minMembers=3` → ranked groups or editable curated ETF themes vs `RSP`/`SPY`, breadth inside group (`aboveEma20Pct`, `aboveSma50Pct`, `advancers`, `decliners`), leaders, `coveragePct`, `universeId`, `metadataSource`, `asOf`.
+- `GET /api/earnings` → `{available, source, asOf, windowStart, windowEnd, uniqueSymbols, bySymbol, byDate}` (real `Nasdaq Earnings Calendar`, zero invented dates).
+- `GET /api/snapshot/exclusions` → `{universeId, refreshStatus, partialInfo, asOf, summary:{total,byReason,byType}, items:[{symbol,reason,type,bars?}]}` (explicit named exclusion reasons; zero price/mcap hard cuts).
+- `POST /api/scan/run` responses now also carry `universeId`, `rsVersion`, `refreshStatus`, `partialInfo`, `metadataSource`, `exclusionsSummary`, and per-row `nextEarnings`.
+
 ## Auth & storage
 - Single user (Israel). All personal/mutating endpoints (`/api/watchlists*`, `/api/tabs`, `/api/scans/custom*`, `/api/plans*`, `POST /api/breadth`) require `Authorization: Bearer <API_SECRET>`. If `API_SECRET` is unset → 503; the client then falls back to localStorage-only mode.
 - Storage abstraction: `Store {get,set,del}`. `KVStore` over Cloudflare KV binding `SEVEND_KV` when present; otherwise `FileStore` (JSON files, atomic write) for the express/dev target. Same code path selects automatically.

@@ -26,14 +26,14 @@ const requiredIds = [
   'nav-rail', 'workspace-shell', 'topbar', 'stale-banner', 'freshness-pill',
   'tabstrip', 'tabs', 'tab-link', 'tab-duplicate', 'tab-add',
   'focus-dock', 'btn-focus-dock',
-  'chart-view', 'chart', 'chart-status', 'scan-view', 'scan-builder', 'scan-results', 'game-plan-view', 'shell-view',
+  'chart-view', 'chart', 'chart-status', 'scan-view', 'scan-builder', 'scan-results', 'themes-view', 'game-plan-view', 'shell-view',
   'watchlist-panel', 'wl-select', 'wl-items', 'wl-add-input', 'wl-backdrop',
   'ws-alerts-drawer', 'ws-symbol-details',
   'statusbar', 'sb-mode', 'sb-data', 'sb-clock',
   'search-modal', 'pine-modal', 'help-modal', 'token-modal', 'alerts-modal', 'toast',
 ];
 const missingIds = requiredIds.filter((id) => !html.includes(`id="${id}"`));
-ok('all required shell, Workspace Pro & legacy DOM IDs present', missingIds.length === 0, missingIds.join(', '));
+ok('all required shell, Workspace Pro, Themes & legacy DOM IDs present', missingIds.length === 0, missingIds.join(', '));
 
 // 3. Zero UI emoji characters across public/index.html, public/js/*.js, and public/js/adapters/*.js
 const emojiRe = /[\u{1F300}-\u{1FAFF}\u2600-\u26FF\u2700-\u27BF]/u;
@@ -68,8 +68,12 @@ ok('full US searchable universe >= 13,000 symbols & synced to worker-assets',
   Array.isArray(uniServer) && uniServer.length >= 13000 && uniServer.length === uniWorker.length,
   `server=${uniServer?.length} worker=${uniWorker?.length}`);
 
-// 7. Default screener criteria against committed snapshot matches baseline (2,340)
+// 7. Full-universe v6 snapshot invariants: default [] scans ALL 5,771 stocks; explicit liquid chips filter down cleanly
 const snap = JSON.parse(fs.readFileSync(new URL('../data/scan-snapshot.json', import.meta.url), 'utf8'));
+const resAll = runCustomScan(snap, [], { field: 'dollarVolume', dir: 'desc' }, 100, { assetType: 'stocks', universe: uniServer });
+ok('default empty screener returns full v6 stock universe (5,771 of 5,794 listed)',
+  resAll.universeId === 'us-full-eod-v6' && resAll.scannedCount === 5771 && resAll.count === 5771 && resAll.tickers.length === 100,
+  `id=${resAll.universeId} scanned=${resAll.scannedCount} count=${resAll.count}`);
 const v = validateScanBody({
   criteria: [
     { field: 'dollarVolume', op: 'gt', value: 10000000 },
@@ -77,8 +81,10 @@ const v = validateScanBody({
   ],
   sort: { field: 'dollarVolume', dir: 'desc' },
 });
-const res = runCustomScan(snap, v.criteria, v.sort, 100);
-ok('default screener returns 2,340 matches on Dec 16 snapshot', res.count === 2340 && res.tickers.length === 100, `count=${res.count}`);
+const resLiq = runCustomScan(snap, v.criteria, v.sort, 100);
+ok('explicit liquid filter ($10M/$5+) narrows cleanly (> 2,000 and < full universe)',
+  resLiq.count > 2000 && resLiq.count < resAll.count && resLiq.tickers.length === 100,
+  `liquid=${resLiq.count} all=${resAll.count}`);
 
 console.log(`\nShell tests: ${passed} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

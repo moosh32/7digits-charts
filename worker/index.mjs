@@ -38,6 +38,21 @@ async function getUniverse(env, origin) {
     return universeCache;
 }
 
+const assetJsonCache = new Map();
+async function getAssetJson(env, origin, relPath, fallback = null) {
+    const hit = assetJsonCache.get(relPath);
+    if (hit && Date.now() - hit.at < UNIVERSE_TTL) return hit.data;
+    try {
+        const r = await env.ASSETS.fetch(new Request(new URL(relPath, origin)));
+        if (!r.ok) throw new Error(`${relPath} ${r.status}`);
+        const j = await r.json();
+        assetJsonCache.set(relPath, { data: j, at: Date.now() });
+        return j;
+    } catch {
+        return hit?.data ?? fallback;
+    }
+}
+
 async function readJson(request) {
     try {
         return await request.json();
@@ -62,18 +77,21 @@ export default {
         let deps;
         try {
             await ensureSnapshot(env, origin, ctx);
+            const [universe, sectorMeta, earnings] = await Promise.all([
+                getUniverse(env, origin),
+                getAssetJson(env, origin, '/data/sector-metadata.json', null),
+                getAssetJson(env, origin, '/data/earnings.json', null),
+            ]);
             deps = {
                 env,
                 store: makeStore(env),
                 getSnapshot: peekSnapshot,
                 snapshotStatus,
-                universe: await getUniverse(env, origin),
+                universe,
+                sectorMeta,
+                earnings,
                 twelvedataKey: (env.TWELVEDATA_KEY || '').trim(),
                 startRefresh: () => {
-                    // A full rebuild (4,400+ symbols) exceeds worker CPU limits;
-                    // run it best-effort in the background and persist to KV.
-                    // The reliable rebuild path is the node target (express /
-                    // scripts), whose output is published as the static asset.
                     ctx.waitUntil((async () => {
                         const { buildSnapshot } = await import('./lib/scan-engine.mjs');
                         const snap = await buildSnapshot(peekSnapshot(), () => {});
@@ -109,6 +127,15 @@ export default {
                 return json(...toTuple(H.hWatchlistStats({ symbols: qp('symbols') }, deps)));
             if (method === 'GET' && pathname === '/api/symbol-info')
                 return json(...toTuple(H.hSymbolInfo({ symbol: qp('symbol') }, deps)));
+            if (method === 'GET' && pathname === '/api/themes/summary')
+                return json(...toTuple(H.hThemesSummary({
+                    mode: qp('mode'), horizon: qp('horizon'), rankBy: qp('rankBy'),
+                    members: qp('members'), minMembers: qp('minMembers'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/earnings')
+                return json(...toTuple(H.hEarningsGet(deps)));
+            if (method === 'GET' && pathname === '/api/snapshot/exclusions')
+                return json(...toTuple(H.hExclusionsGet(deps)));
 
             // ----- scans -----
             if (method === 'POST' && pathname === '/api/scan/run') {

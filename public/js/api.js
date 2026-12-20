@@ -102,6 +102,19 @@ export const api = {
   scanDelete: (id) => req(`/api/scans/custom/${id}`, { method: 'DELETE' }),
   scanRunSaved: (id, limit) => req(`/api/scans/custom/${id}/run`, { method: 'POST', body: { limit } }),
 
+  // ── themes, earnings & exclusions (Ticket 5, additive v1.4) ──
+  themesSummary: (opts = {}) => {
+    const p = new URLSearchParams();
+    if (opts.mode) p.set('mode', opts.mode);
+    if (opts.horizon) p.set('horizon', opts.horizon);
+    if (opts.rankBy) p.set('rankBy', opts.rankBy);
+    if (opts.members) p.set('members', '1');
+    if (opts.minMembers != null) p.set('minMembers', String(opts.minMembers));
+    return req(`/api/themes/summary?${p.toString()}`);
+  },
+  earnings: () => req('/api/earnings'),
+  snapshotExclusions: () => req('/api/snapshot/exclusions'),
+
   // ── watchlists v2 ──
   wlList: () => req('/api/watchlists'),
   wlCreate: (name) => req('/api/watchlists', { method: 'POST', body: { name } }),
