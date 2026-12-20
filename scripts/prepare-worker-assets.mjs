@@ -1,53 +1,78 @@
-// One-off / periodic: prepare worker-assets/ for the Cloudflare worker.
-//  - copies data/scan-snapshot.json -> worker-assets/data/scan-snapshot.json
-//  - copies server/universe.json   -> worker-assets/data/universe.json
-//  - injects top-level spyPerf63 (needed for the rs63vsSpy custom-scan field)
-//    by fetching SPY daily bars once, and bumps the snapshot version to
-//    SNAP_VERSION so the express loader accepts it without a full rebuild.
-// Run: node scripts/prepare-worker-assets.mjs
+// prepare-worker-assets.mjs — Mirror all platform data assets into worker-assets/data/
+// (and dist/data/ when dist/ exists), verifying Cloudflare's 25 MiB single-asset limit.
+// Fails loudly (exit 1) if any required asset is missing, invalid JSON, or > 25 MiB.
+// Usage: node scripts/prepare-worker-assets.mjs [--copy-dist]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SNAP_VERSION, nasdaqDaily } from '../worker/lib/scan-engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
-const SRC_SNAP = path.join(ROOT, 'data', 'scan-snapshot.json');
+const DATA_DIR = path.join(ROOT, 'data');
 const DST_DIR = path.join(ROOT, 'worker-assets', 'data');
-const DST_SNAP = path.join(DST_DIR, 'scan-snapshot.json');
-const DST_UNI = path.join(DST_DIR, 'universe.json');
+const DIST_DATA_DIR = path.join(ROOT, 'dist', 'data');
+const COPY_DIST = process.argv.includes('--copy-dist');
+
+const CF_MAX_ASSET_BYTES = 25 * 1024 * 1024; // 26,214,400 bytes (Cloudflare Workers static asset limit)
+const CF_WARN_ASSET_BYTES = 22 * 1024 * 1024; // Warn early at 22 MiB
+
+const ASSET_MAP = [
+  { name: 'scan-snapshot.json', src: path.join(DATA_DIR, 'scan-snapshot.json'), required: true },
+  { name: 'universe.json', src: path.join(ROOT, 'server', 'universe.json'), required: true },
+  { name: 'sector-metadata.json', src: path.join(DATA_DIR, 'sector-metadata.json'), required: true },
+  { name: 'earnings.json', src: path.join(DATA_DIR, 'earnings.json'), required: true },
+  { name: 'macro-calendar.json', src: path.join(DATA_DIR, 'macro-calendar.json'), required: true },
+  { name: 'market-holidays.json', src: path.join(DATA_DIR, 'market-holidays.json'), required: true },
+  { name: 'treasury-yields.json', src: path.join(DATA_DIR, 'treasury-yields.json'), required: true },
+  { name: 'index-bars.json', src: path.join(DATA_DIR, 'index-bars.json'), required: true },
+  { name: 'breadth-history.json', src: path.join(DATA_DIR, 'breadth-history.json'), required: false },
+];
 
 fs.mkdirSync(DST_DIR, { recursive: true });
+if (COPY_DIST) fs.mkdirSync(DIST_DATA_DIR, { recursive: true });
 
-const snap = JSON.parse(fs.readFileSync(SRC_SNAP, 'utf8'));
-console.log(`snapshot: ${Object.keys(snap.feats || {}).length} feats, v${snap.v}, spyPerf63=${snap.spyPerf63}`);
+let failed = false;
+const report = [];
 
-if (snap.spyPerf63 == null) {
-    try {
-        const { bars } = await nasdaqDaily('SPY');
-        if (bars.length > 64) {
-            const a = bars[bars.length - 1].close, b = bars[bars.length - 64].close;
-            if (b > 0) {
-                snap.spyPerf63 = (a / b - 1) * 100;
-                console.log(`injected spyPerf63=${snap.spyPerf63.toFixed(2)}`);
-            }
-        }
-    } catch (e) {
-        console.warn('SPY fetch failed, leaving spyPerf63 unset:', e.message);
+for (const item of ASSET_MAP) {
+  if (!fs.existsSync(item.src)) {
+    if (item.required) {
+      console.error(`ERROR missing required asset: ${item.name} (${item.src})`);
+      failed = true;
+    } else {
+      console.log(`SKIP optional asset not yet present: ${item.name}`);
     }
+    continue;
+  }
+  const raw = fs.readFileSync(item.src, 'utf8');
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch (e) {
+    console.error(`ERROR invalid JSON in ${item.name}: ${e.message}`);
+    failed = true;
+    continue;
+  }
+  const bytes = Buffer.byteLength(raw, 'utf8');
+  if (bytes === 0 || (parsed && typeof parsed === 'object' && Object.keys(parsed).length === 0)) {
+    console.error(`ERROR empty JSON payload in ${item.name}`);
+    failed = true;
+    continue;
+  }
+  if (bytes > CF_MAX_ASSET_BYTES) {
+    console.error(`ERROR ${item.name} exceeds Cloudflare 25 MiB limit (${(bytes / 1048576).toFixed(2)} MiB)`);
+    failed = true;
+    continue;
+  }
+  const headroomMB = ((CF_MAX_ASSET_BYTES - bytes) / 1048576).toFixed(2);
+  const warn = bytes >= CF_WARN_ASSET_BYTES ? ' [WARN >22 MiB]' : '';
+  const dst = path.join(DST_DIR, item.name);
+  fs.writeFileSync(dst, raw);
+  if (COPY_DIST) fs.writeFileSync(path.join(DIST_DATA_DIR, item.name), raw);
+  report.push({ name: item.name, bytes, mib: +(bytes / 1048576).toFixed(3), headroomMiB: +headroomMB });
+  console.log(`OK ${item.name.padEnd(22)} ${(bytes / 1048576).toFixed(3).padStart(6)} MiB  (headroom ${headroomMB} MiB)${warn}`);
 }
 
-if (snap.spyPerf63 != null) {
-    snap.v = SNAP_VERSION;
-    // write back so the express loader accepts it without triggering a rebuild
-    fs.writeFileSync(SRC_SNAP, JSON.stringify(snap));
-    console.log(`bumped ${SRC_SNAP} to v${SNAP_VERSION}`);
-} else {
-    console.warn('spyPerf63 unavailable — keeping version, rs63vsSpy will be null until a full rebuild');
+if (failed) {
+  console.error('prepare-worker-assets FAILED');
+  process.exit(1);
 }
-
-fs.writeFileSync(DST_SNAP, JSON.stringify(snap));
-console.log('wrote', DST_SNAP, `${(fs.statSync(DST_SNAP).size / 1048576).toFixed(1)}MB`);
-
-fs.copyFileSync(path.join(ROOT, 'server', 'universe.json'), DST_UNI);
-console.log('wrote', DST_UNI, `${(fs.statSync(DST_UNI).size / 1024).toFixed(0)}KB`);
+console.log(`Prepared ${report.length} assets in worker-assets/data/${COPY_DIST ? ' and dist/data/' : ''}`);

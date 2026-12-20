@@ -63,6 +63,12 @@ Base: same origin. All JSON. Errors: `{error: "message"}` (never invent data; un
 - `GET /api/earnings` now enriches rows additively with `rsRating`, `sector`, `industry`, `price`, `changePct` when present in the snapshot.
 - `GET /api/breadth/summary` now enriches `SPY/QQQ/IWM` with `ema21`, `extension21Atr`, and `distributionDays25` when `data/index-bars.json` is present.
 
+## EOD Alerts & Snapshot Refresh (protected, additive v1.6)
+- `GET /api/alerts`, `POST /api/alerts`, `PUT /api/alerts/:id`, `DELETE /api/alerts/:id` → CRUD over daily-evaluated alerts (`price_up`, `price_down`, `chg_up`, `chg_down`, `rel_vol`, `ema_touch`; evaluated once per snapshot refresh or manual check, never real-time).
+- `GET /api/alerts/history`, `DELETE /api/alerts/history` → fired alert history (`max 300`).
+- `POST /api/alerts/evaluate` `{force?:bool}` → `{lastRunAt, trigger, snapshotAsOf, cadence, checked, skipped, fired, force, discord, events}` (Discord webhook hook `worker/lib/discord-hook.mjs` reads `DISCORD_WEBHOOK_URL` from server env only and stays disabled unless `DISCORD_ALERTS_ENABLED === 'true'`).
+- `POST /api/snapshot/refresh` → Express rebuilds synchronously (`200`); Worker triggers background rebuild (`202`).
+
 ## Auth & storage
 - Single user (Israel). All personal/mutating endpoints (`/api/watchlists*`, `/api/tabs`, `/api/scans/custom*`, `/api/plans*`, `POST /api/breadth`) require `Authorization: Bearer <API_SECRET>`. If `API_SECRET` is unset → 503; the client then falls back to localStorage-only mode.
 - Storage abstraction: `Store {get,set,del}`. `KVStore` over Cloudflare KV binding `SEVEND_KV` when present; otherwise `FileStore` (JSON files, atomic write) for the express/dev target. Same code path selects automatically.

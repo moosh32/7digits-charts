@@ -4,9 +4,11 @@
 import { api } from './api.js';
 import { toast } from './tabs.js';
 import { iconSvg } from './icons.js';
+import { extractHlineAlertsFromDrawings } from '../../worker/lib/alerts.mjs';
 
 const $ = (id) => document.getElementById(id);
 const LS_SEEN = '7d.alerts.seen';
+const LS_NOTIFY = '7d.alerts.notify.v1';
 const TYPE_EN = {
   price_up: 'Price crosses above', price_down: 'Price crosses below',
   chg_up: 'Daily gain %', chg_down: 'Daily drop %',
@@ -21,9 +23,10 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const fmtDate = (iso) => (iso ? String(iso).replace('T', ' ').slice(0, 16) + 'Z' : '');
 
 export class AlertsUI {
-  constructor(getSymbol, getCursorPrice) {
+  constructor(getSymbol, getCursorPrice, opts = {}) {
     this.getSymbol = getSymbol;
     this.getCursorPrice = getCursorPrice;
+    this.getDrawings = opts.getDrawings || null;
     this.alerts = [];
     this.events = [];
     this.state = null;
@@ -39,6 +42,10 @@ export class AlertsUI {
     $('al-type').onchange = () => this.syncForm();
     $('al-add').onclick = () => this.create();
     $('al-run').onclick = () => this.runNow();
+    const notifyBtn = $('al-notify-btn');
+    if (notifyBtn) notifyBtn.onclick = () => this.toggleDesktopNotifications();
+    const linesBtn = $('al-from-lines');
+    if (linesBtn) linesBtn.onclick = () => this.createFromChartLines();
     $('al-clear-hist').onclick = async () => {
       try { await api.alertsHistoryClear(); } catch { /* */ }
       await this.reload(); this.render();
@@ -47,8 +54,72 @@ export class AlertsUI {
       b.onclick = () => { this.tab = b.dataset.tab; this.render(); };
     });
     $('al-value').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.create(); });
+    this._syncNotifyButton();
     this.poll();
     setInterval(() => this.poll(), 5 * 60 * 1000);
+  }
+
+  _notifyOptedIn() {
+    try { return localStorage.getItem(LS_NOTIFY) === '1'; } catch { return false; }
+  }
+  _syncNotifyButton() {
+    const btn = $('al-notify-btn');
+    if (!btn) return;
+    if (typeof Notification === 'undefined') {
+      btn.textContent = 'Desktop Alerts: N/A';
+      btn.disabled = true;
+      return;
+    }
+    const on = this._notifyOptedIn() && Notification.permission === 'granted';
+    btn.textContent = `Desktop Alerts: ${on ? 'On' : Notification.permission === 'denied' ? 'Blocked' : 'Off'}`;
+    btn.classList.toggle('is-on', on);
+  }
+  // Requests browser permission ONLY inside an explicit user click.
+  async toggleDesktopNotifications() {
+    if (typeof Notification === 'undefined') { toast('Browser does not support desktop notifications'); return; }
+    if (this._notifyOptedIn() && Notification.permission === 'granted') {
+      try { localStorage.setItem(LS_NOTIFY, '0'); } catch { /* */ }
+      this._syncNotifyButton();
+      toast('Desktop alerts disabled');
+      return;
+    }
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm === 'granted') {
+      try { localStorage.setItem(LS_NOTIFY, '1'); } catch { /* */ }
+      toast('Desktop alerts enabled for newly fired EOD alerts');
+    } else {
+      try { localStorage.setItem(LS_NOTIFY, '0'); } catch { /* */ }
+      toast(perm === 'denied' ? 'Browser notifications blocked in site settings' : 'Notification permission dismissed');
+    }
+    this._syncNotifyButton();
+  }
+  _maybeDesktopNotify(events) {
+    if (!events?.length || !this._notifyOptedIn()) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    try {
+      const title = `7-DIGITS: ${events.length} EOD Alert${events.length === 1 ? '' : 's'} Fired`;
+      const body = events.slice(0, 3).map((e) => e.label).join('\n');
+      new Notification(title, { body });
+    } catch { /* ignore notification errors in restricted contexts */ }
+  }
+
+  async createFromChartLines() {
+    if (!api.state.serverOk) { toast('Alerts require server sync bearer token'); return; }
+    const sym = this.getSymbol();
+    const doc = this.getDrawings ? this.getDrawings() : null;
+    let cur = null;
+    try { cur = (await api.quote(sym)).price; } catch { /* optional */ }
+    const specs = extractHlineAlertsFromDrawings(sym, doc, cur);
+    if (!specs.length) {
+      toast('No horizontal lines found on the active chart (draw one with H). Trendline-slope alerts are pending.');
+      return;
+    }
+    let created = 0;
+    for (const s of specs.slice(0, 5)) {
+      try { await api.alertCreate(s); created++; } catch { /* skip invalid */ }
+    }
+    await this.reload(); this.render();
+    toast(`Created ${created} alert${created === 1 ? '' : 's'} from ${sym} horizontal chart line(s)`);
   }
 
   get isOpen() { return !$('alerts-modal').hidden; }
@@ -60,7 +131,7 @@ export class AlertsUI {
     if (t === 'ema_touch') { if (!['20', '50'].includes(v.value)) v.value = '20'; }
   }
 
-  // prefill = { symbol, type, value }
+  // prefill = { symbol, type, value, note }
   async open(prefill = null, tab = 'active') {
     if (!api.state.serverOk) { toast('EOD alerts require server sync (click "Local Mode" to set bearer token)'); return; }
     this.tab = tab;
@@ -68,8 +139,9 @@ export class AlertsUI {
     $('al-symbol').value = (prefill?.symbol || this.getSymbol() || '').toUpperCase();
     if (prefill?.type) $('al-type').value = prefill.type;
     $('al-value').value = prefill?.value != null ? String(prefill.value) : '';
-    $('al-note').value = '';
+    $('al-note').value = prefill?.note || '';
     this.syncForm();
+    this._syncNotifyButton();
     await this.reload();
     this.render();
     this.markSeen();
@@ -115,6 +187,7 @@ export class AlertsUI {
     try {
       const r = await api.alertsEvaluate();
       toast(r.fired ? `${r.fired} alert${r.fired === 1 ? '' : 's'} fired` : `Checked ${r.checked} alerts — none fired (snapshot ${String(r.snapshotAsOf || '').slice(0, 10)})`);
+      if (r.fired && r.events?.length) this._maybeDesktopNotify(r.events);
       await this.reload(); this.render();
       if (r.fired) { this.tab = 'history'; this.render(); this.markSeen(); }
     } catch { toast('Alert evaluation failed'); }
@@ -199,6 +272,7 @@ export class AlertsUI {
     this.paintBadge();
     if (un.length && !this.isOpen) {
       toast(`Alert: ${un[0].label}${un.length > 1 ? ` (+${un.length - 1} more)` : ''}`);
+      this._maybeDesktopNotify(un);
     }
   }
 }

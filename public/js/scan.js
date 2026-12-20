@@ -27,7 +27,9 @@ import {
 
 const LS_COLS = '7d.scan.cols.v1';
 const LS_COLSET = '7d.scan.colset.v1';
-const ROW_H = 34;
+const LS_DENSITY = '7d.scan.density.v1';
+const ROW_H_COMFORTABLE = 34;
+const ROW_H_COMPACT = 26;
 const OVERSCAN = 12;
 const FLAG_CYCLE = ['green', 'yellow', 'orange', 'red', 'blue', null];
 
@@ -58,6 +60,14 @@ function loadColSet() {
   return 'overview';
 }
 
+function loadDensity() {
+  try {
+    const v = localStorage.getItem(LS_DENSITY);
+    if (v === 'compact' || v === 'comfortable') return v;
+  } catch { /* ignore */ }
+  return 'comfortable';
+}
+
 export class ScanUI {
   constructor(onPick, watchlist, opts = {}) {
     this.onPick = onPick;
@@ -76,6 +86,7 @@ export class ScanUI {
     this.viewMode = 'table'; // 'table' | 'heatmap'
     this.colSet = loadColSet();
     this.customCols = loadCustomCols();
+    this.density = loadDensity();
     this.textQuery = '';
     this.quickDistFilter = null; // null | 'rs80' | 'newHigh' | 'up4' | 'relVol2' | 'aptr4' | { industry }
 
@@ -878,6 +889,9 @@ export class ScanUI {
           <button type="button" class="sc-btn sc-col-picker-btn" id="sc-col-picker" title="Choose visible table columns">
             <span>Columns</span>${iconSvg('chevronDown', { size: 12 })}
           </button>
+          <button type="button" class="sc-btn" id="sc-density-btn" title="Toggle table row density (${this.density === 'compact' ? 'Compact 26px' : 'Comfortable 34px'})">
+            ${this.density === 'compact' ? 'Compact' : 'Comfortable'}
+          </button>
           <span class="tb-spacer"></span>
           <span class="sc-universe-stat num" title="Source: ${esc(r.source || 'EOD Snapshot')} · ${esc(r.asOf || '')}">
             <b>${displayRows.length.toLocaleString('en-US')}</b>${displayRows.length !== r.count ? ` (${r.count.toLocaleString('en-US')} matched)` : ''} of ${scannedStr} scanned ${assetWord}${listedStr ? ` (${r.universeTotal.toLocaleString('en-US')} US listed${exclCount ? ` · ${exclCount} excluded` : ''})` : ''} · ${esc(r.source || 'EOD Snapshot')} ${esc(dateStr)}
@@ -914,7 +928,7 @@ export class ScanUI {
       </div>
     `;
 
-    // Bind column set tabs, picker, exclusions button, and summary strip chips
+    // Bind column set tabs, picker, density toggle, exclusions button, and summary strip chips
     const exclBtn = box.querySelector('#sc-excl-btn');
     if (exclBtn) exclBtn.onclick = () => this.openExclusionsModal();
 
@@ -927,6 +941,14 @@ export class ScanUI {
     });
     const colPick = box.querySelector('#sc-col-picker');
     if (colPick) colPick.onclick = () => this.openColumnPicker();
+    const densBtn = box.querySelector('#sc-density-btn');
+    if (densBtn) {
+      densBtn.onclick = () => {
+        this.density = this.density === 'compact' ? 'comfortable' : 'compact';
+        try { localStorage.setItem(LS_DENSITY, this.density); } catch { /* */ }
+        this._renderResultsArea();
+      };
+    }
 
     box.querySelectorAll('[data-dist]').forEach((b) => {
       b.onclick = () => {
@@ -959,6 +981,7 @@ export class ScanUI {
 
   // ── Virtualized Sortable Table (60fps windowing over thousands of rows) ──
   _renderVirtualizedTable(stage, rows, colKeys) {
+    const rowH = this.density === 'compact' ? ROW_H_COMPACT : ROW_H_COMFORTABLE;
     const colDefs = colKeys.map((k) => ALL_COLUMNS.find((c) => c.key === k)).filter(Boolean);
     const gridTemplate = `32px minmax(175px, 1.4fr) ${colDefs.map((c) => `minmax(${c.width}px, ${c.key === 'detail' ? '1.8fr' : '0.8fr'})`).join(' ')}`;
 
@@ -968,7 +991,7 @@ export class ScanUI {
     };
 
     stage.innerHTML = `
-      <div class="sc-vt-wrap">
+      <div class="sc-vt-wrap${this.density === 'compact' ? ' is-compact' : ''}">
         <div class="sc-vt-head" style="grid-template-columns:${gridTemplate}">
           <div class="sc-vt-th sc-th-flag" title="Flag / add to active watchlist">${iconSvg('flag', { size: 12 })}</div>
           <div class="sc-vt-th sortable${this.sort?.field === 'symbol' ? ' sorted' : ''}" data-sort="symbol">Symbol${sortArrow('symbol')}</div>
@@ -979,7 +1002,7 @@ export class ScanUI {
           `).join('')}
         </div>
         <div class="sc-vt-viewport" id="sc-vt-viewport">
-          <div class="sc-vt-spacer" id="sc-vt-spacer" style="height:${rows.length * ROW_H}px">
+          <div class="sc-vt-spacer" id="sc-vt-spacer" style="height:${rows.length * rowH}px">
             <div class="sc-vt-slice" id="sc-vt-slice"></div>
           </div>
         </div>
@@ -1008,9 +1031,9 @@ export class ScanUI {
       const wlMap = this._watchlistMap();
       const scrollTop = viewport.scrollTop;
       const vh = viewport.clientHeight || 560;
-      const start = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
-      const end = Math.min(rows.length, Math.ceil((scrollTop + vh) / ROW_H) + OVERSCAN);
-      slice.style.transform = `translateY(${start * ROW_H}px)`;
+      const start = Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN);
+      const end = Math.min(rows.length, Math.ceil((scrollTop + vh) / rowH) + OVERSCAN);
+      slice.style.transform = `translateY(${start * rowH}px)`;
 
       const parts = [];
       for (let i = start; i < end; i++) {
@@ -1018,7 +1041,7 @@ export class ScanUI {
         const wlItem = wlMap.get(x.symbol);
         const monogram = String(x.symbol || '?').replace(/[^A-Z0-9]/g, '').slice(0, 2);
         parts.push(`
-          <div class="sc-vt-row" data-sym="${esc(x.symbol)}" style="grid-template-columns:${gridTemplate};height:${ROW_H}px">
+          <div class="sc-vt-row" data-sym="${esc(x.symbol)}" style="grid-template-columns:${gridTemplate};height:${rowH}px">
             <button type="button" class="sc-flag-btn${wlItem ? ' in-wl' : ''}" data-flag-sym="${esc(x.symbol)}"
               title="${wlItem ? `In watchlist (${wlItem.color || 'no flag'}) — click to cycle color flag` : 'Add to active watchlist with green flag'}">
               ${wlItem?.color ? `<span class="dot ${wlItem.color}"></span>` : iconSvg('flag', { size: 12 })}

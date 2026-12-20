@@ -19,6 +19,7 @@ const SUITES = [
   { name: 'shell', file: 'shell-test.mjs' },
   { name: '52wk', file: '52wk-test.mjs' },
   { name: 'alerts', file: 'alerts-test.mjs' },
+  { name: 'ticket7', file: 'ticket7-test.mjs' },
 ];
 
 let passed = 0;

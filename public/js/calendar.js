@@ -61,7 +61,11 @@ export class CalendarUI {
 
     this.tab = 'earnings'; // 'earnings' | 'macro' | 'holidays'
     this.view = 'week'; // 'week' | 'month'
-    this.anchorDate = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const wd = now.getUTCDay();
+    const todayIso = now.toISOString().slice(0, 10);
+    // Weekend auto-advance: Sat (+2) / Sun (+1) opens directly on the upcoming trading week.
+    this.anchorDate = wd === 6 ? addDaysIso(todayIso, 2) : wd === 0 ? addDaysIso(todayIso, 1) : todayIso;
     // Earnings filters
     this.timing = 'all'; // 'all' | 'BMO' | 'AMC' | 'TBD'
     this.wlOnly = false;

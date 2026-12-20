@@ -19,6 +19,7 @@ import {
 import { wlStore, plansStore } from './state.js';
 import { dialog } from './ux.js';
 import { toast } from './tabs.js';
+import { planToAlertSpecs } from '../../worker/lib/alerts.mjs';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -415,6 +416,7 @@ export class GamePlanUI {
                         <span class="chk-pill ${chkTotal && chkDone === chkTotal ? 'done' : ''}">${chkTotal ? `${chkDone}/${chkTotal}` : '—'}</span>
                       </td>
                       <td class="act-col">
+                        <button type="button" class="icon-btn" data-alert-plan="${esc(p.id)}" title="Create EOD alert from entry/stop/target" aria-label="Create plan alert">${iconSvg('bell', { size: 13 })}</button>
                         <button type="button" class="icon-btn" data-edit-plan="${esc(p.id)}" title="Edit plan" aria-label="Edit plan">${iconSvg('edit', { size: 13 })}</button>
                         <button type="button" class="icon-btn danger" data-del-plan="${esc(p.id)}" title="Delete plan" aria-label="Delete plan">${iconSvg('trash', { size: 13 })}</button>
                       </td>
@@ -625,6 +627,14 @@ export class GamePlanUI {
     // New / Edit / Delete plan
     const newPlanBtn = root.querySelector('#gp-new-plan');
     if (newPlanBtn) newPlanBtn.onclick = () => this.openPlanModal(null, '');
+
+    root.querySelectorAll('[data-alert-plan]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const plan = plansStore.plans.find((p) => p.id === btn.dataset.alertPlan);
+        if (plan) this.openPlanAlertModal(plan);
+      };
+    });
 
     root.querySelectorAll('[data-edit-plan]').forEach((btn) => {
       btn.onclick = (e) => {
@@ -852,6 +862,55 @@ export class GamePlanUI {
         } catch (e) {
           toast(e?.message || 'Failed to save plan');
         }
+      };
+    });
+  }
+
+  openPlanAlertModal(plan) {
+    const specs = planToAlertSpecs(plan);
+    dialog(`Create EOD Alerts — ${plan.symbol} (${plan.direction.toUpperCase()})`, (box, close) => {
+      const body = document.createElement('div');
+      body.className = 'sc-rule-modal';
+      const serverOk = Boolean(this.api?.state?.serverOk);
+      body.innerHTML = `
+        <div class="sc-rule-desc">
+          Select levels from this manual plan to create server-side EOD alerts (evaluated once daily after snapshot refresh — <b>not real-time</b>).
+          ${!serverOk ? '<br><b style="color:var(--warn)">Local Mode:</b> Configure Server Sync bearer token to save server-side alerts.' : ''}
+        </div>
+        <div class="sc-col-picker-grid">
+          ${specs.map((s) => `
+            <label class="sc-col-opt">
+              <input type="checkbox" value="${esc(s.key)}" checked>
+              <span>${esc(s.label)}</span>
+            </label>
+          `).join('')}
+        </div>
+      `;
+      const foot = document.createElement('div');
+      foot.className = 'modal-foot';
+      const createBtn = document.createElement('button');
+      createBtn.className = 'btn-primary';
+      createBtn.textContent = 'Create Selected Alerts';
+      createBtn.disabled = !serverOk;
+      const cancelBtn = document.createElement('button');
+      cancelBtn.className = 'btn-ghost';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.onclick = close;
+      foot.append(createBtn, cancelBtn);
+      box.append(body, foot);
+
+      createBtn.onclick = async () => {
+        const picked = new Set([...body.querySelectorAll('input:checked')].map((i) => i.value));
+        let created = 0;
+        for (const s of specs) {
+          if (!picked.has(s.key)) continue;
+          try {
+            await this.api.alertCreate({ symbol: s.symbol, type: s.type, value: s.value, note: s.note });
+            created++;
+          } catch { /* skip invalid */ }
+        }
+        close();
+        toast(created ? `Created ${created} EOD alert${created === 1 ? '' : 's'} for ${plan.symbol}` : 'No alerts created');
       };
     });
   }

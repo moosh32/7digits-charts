@@ -222,8 +222,11 @@ async function boot() {
     if (!showing) setTimeout(() => c7.resize(), 30);
   };
 
-  // ── search / pine ──
-  const search = new SearchUI(pickSymbol);
+  // ── search / command palette (Cmd+K / Ctrl+K) / pine ──
+  const search = new SearchUI(pickSymbol, {
+    onSelectView: (viewId) => shell.setView(viewId),
+    onLoadScreen: (s) => { shell.setView('screener'); scan.loadSavedScreen(s); },
+  });
   search.wire();
   const pine = new PineUI(c7, () => tabsStore.active(), () => tabsStore.save(),
     () => scan.lastResult,
@@ -231,7 +234,9 @@ async function boot() {
   pine.wire();
 
   // ── EOD alerts + right-rail Active Alerts & Symbol Details drawers ──
-  alerts = new AlertsUI(() => tabsStore.active().symbol, () => c7.cursorPrice);
+  alerts = new AlertsUI(() => tabsStore.active().symbol, () => c7.cursorPrice, {
+    getDrawings: () => c7.panes?.[0]?.chart?.serializeDrawings?.() || null,
+  });
   alerts.onPick = pickSymbol;
   alerts.onBadgeChange = (n) => { shell.syncAlertsBadge(n); sidePanels?.renderAlerts(); };
   alerts.wire();

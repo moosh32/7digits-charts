@@ -309,10 +309,13 @@
       <button data-tab="active" class="active">Alerts</button>
       <button data-tab="history">History</button>
       <span class="tb-spacer"></span>
+      <button id="al-from-lines" class="btn-ghost" title="Create alerts from horizontal lines drawn on the active chart">From Chart Lines</button>
+      <button id="al-notify-btn" class="btn-ghost" title="Opt in to browser desktop notifications for newly fired alerts">Desktop Alerts: Off</button>
       <button id="al-clear-hist" class="btn-ghost" hidden>Clear History</button>
-      <button id="al-run" class="btn-ghost" title="Evaluate alerts against current snapshot now">Check Now</button>
+      <button id="al-run" class="btn-ghost" title="Evaluate alerts against current EOD snapshot now">Check Now</button>
     </div>
     <div id="al-status" class="al-status num"></div>
+    <div class="al-delivery-note">Cadence: Once daily after EOD snapshot refresh (or manual check) — <b>not real-time</b>. Trendline-slope alerts pending (horizontal lines supported). Discord hook ready (server env only, disabled by default).</div>
     <div id="al-active" class="al-list"></div>
     <div id="al-history" class="al-list" hidden></div>
   </div>
