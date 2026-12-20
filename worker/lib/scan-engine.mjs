@@ -41,17 +41,42 @@ async function fetchRetry(url, opts = {}, ms = 30000, tries = 3) {
 let nasdaqFails = 0, nasdaqDead = false;
 
 // Yahoo chart API fallback for daily bars (4y). Symbol dots become dashes.
+// Yahoo now requires cookie+crumb from datacenter IPs (GitHub runners get
+// 429/empty without it). Fetch once, reuse for the whole build.
+let yahooAuth = null, yahooAuthPromise = null, yahooLogged = false;
+async function getYahooAuth() {
+    if (yahooAuth) return yahooAuth;
+    if (!yahooAuthPromise) yahooAuthPromise = (async () => {
+        let cookie = '', crumb = '';
+        try {
+            const r = await fetchT('https://fc.yahoo.com', { headers: { 'User-Agent': UA }, redirect: 'manual' }, 15000);
+            cookie = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+        } catch { /* continue without */ }
+        try {
+            const r = await fetchT('https://query1.finance.yahoo.com/v1/test/getcrumb',
+                { headers: { 'User-Agent': UA, 'Cookie': cookie } }, 15000);
+            if (r.ok) crumb = (await r.text()).trim();
+        } catch { /* continue without */ }
+        yahooAuth = { cookie, crumb };
+        return yahooAuth;
+    })();
+    return yahooAuthPromise;
+}
+
 async function yahooDaily(symbol, etfFirst = false) {
     const ys = symbol.replace(/\./g, '-');
+    const { cookie, crumb } = await getYahooAuth();
     for (let i = 0; i < 3; i++) {
         try {
-            // rotate hosts — Yahoo throttles per host/IP (~100 req/min observed)
             const host = (symbol.charCodeAt(0) + i) % 2 ? 'query1' : 'query2';
             const r = await fetchT(
-                `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=4y&interval=1d&includePrePost=false`,
-                { headers: { 'User-Agent': UA, 'Accept': 'application/json' } }, 20000);
-            if (r.status === 429) { await sleep(5000); continue; }
-            if (!r.ok) return { bars: [], etf: etfFirst };
+                `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=4y&interval=1d&includePrePost=false${crumb ? '&crumb=' + encodeURIComponent(crumb) : ''}`,
+                { headers: { 'User-Agent': UA, 'Accept': 'application/json', ...(cookie ? { 'Cookie': cookie } : {}) } }, 20000);
+            if (!r.ok) {
+                if (!yahooLogged) { yahooLogged = true; console.log(`yahoo fallback first failure: ${symbol} HTTP ${r.status} crumb=${crumb ? 'yes' : 'no'}`); }
+                if (r.status === 429 || r.status === 401) { await sleep(5000); continue; }
+                return { bars: [], etf: etfFirst };
+            }
             const res = (await r.json())?.chart?.result?.[0];
             const ts = res?.timestamp || [];
             const q = res?.indicators?.quote?.[0] || {};
@@ -64,7 +89,10 @@ async function yahooDaily(symbol, etfFirst = false) {
             }
             const etf = etfFirst || res?.meta?.instrumentType === 'ETF';
             return { bars, etf };
-        } catch { await sleep(1000); }
+        } catch (e) {
+            if (!yahooLogged) { yahooLogged = true; console.log(`yahoo fallback first failure: ${symbol} ${e.message}`); }
+            await sleep(1000);
+        }
     }
     return { bars: [], etf: etfFirst };
 }
@@ -277,7 +305,7 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
     log(`scan snapshot: SPY bars ${spyBars.length}, spyPerf63 ${spyPerf63?.toFixed(2)}, fetching bars…`);
     const feats = {};
     let done = 0;
-    const results = await pool(uni, 48, async (u) => {
+    const results = await pool(uni, 24, async (u) => {
         const { bars, etf } = await nasdaqDaily(u.s);
         if (++done % 500 === 0) log(`scan snapshot: ${done}/${uni.length}…`);
         if (!bars.length) return null;
