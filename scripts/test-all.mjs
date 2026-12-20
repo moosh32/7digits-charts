@@ -1,0 +1,29 @@
+// test-all.mjs — Single unified test runner for `npm test` (offline, zero network).
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SUITES = [
+  { name: 'metrics', file: 'metrics-test.mjs' },
+  { name: 'shell', file: 'shell-test.mjs' },
+  { name: '52wk', file: '52wk-test.mjs' },
+  { name: 'alerts', file: 'alerts-test.mjs' },
+];
+
+let passed = 0;
+let failed = 0;
+
+for (const suite of SUITES) {
+  console.log(`\n=== Suite: ${suite.name} (${suite.file}) ===`);
+  const res = spawnSync(process.execPath, [path.join(__dirname, suite.file)], {
+    stdio: 'inherit',
+  });
+  if (res.status === 0) passed++;
+  else failed++;
+}
+
+console.log(`\n========================================`);
+console.log(`Test suites: ${passed}/${SUITES.length} passed${failed ? `, ${failed} failed` : ''}`);
+console.log(`========================================`);
+process.exit(failed ? 1 : 0);

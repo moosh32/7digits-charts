@@ -87,7 +87,7 @@ export const wlStore = {
     if (doc && Array.isArray(doc.lists) && doc.lists.length) {
       this.lists = doc.lists; this.activeListId = doc.activeListId;
     } else {
-      const l = { id: uid('wl'), name: 'מעקב', items: ['SPY', 'QQQ', 'NVDA', 'AAPL', 'TSLA', 'MSFT'].map((s) => ({ symbol: s, color: null })) };
+      const l = { id: uid('wl'), name: 'Main Watchlist', items: ['SPY', 'QQQ', 'NVDA', 'AAPL', 'TSLA', 'MSFT'].map((s) => ({ symbol: s, color: null })) };
       this.lists = [l]; this.activeListId = l.id;
     }
     if (!this.lists.some((l) => l.id === this.activeListId)) this.activeListId = this.lists[0]?.id ?? null;
@@ -109,7 +109,7 @@ export const wlStore = {
   },
   async create(name) {
     if (api.state.serverOk) { try { const l = await api.wlCreate(name); this.lists.push(l); this.activeListId = l.id; this.saveLocal(); return l; } catch { /* fall through */ } }
-    const l = { id: uid('wl'), name: name || 'רשימה חדשה', items: [] };
+    const l = { id: uid('wl'), name: name || 'New Watchlist', items: [] };
     this.lists.push(l); this.activeListId = l.id; this.save();
     return l;
   },

@@ -3,19 +3,20 @@
 // Alerts are evaluated server-side once per daily snapshot (see worker/lib/alerts.mjs).
 import { api } from './api.js';
 import { toast } from './tabs.js';
+import { iconSvg } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const LS_SEEN = '7d.alerts.seen';
-const TYPE_HE = {
-  price_up: 'מחיר חוצה מעלה', price_down: 'מחיר חוצה מטה',
-  chg_up: 'עלייה יומית %', chg_down: 'ירידה יומית %',
-  rel_vol: 'ווליום חריג (x)', ema_touch: 'נגיעה ב-EMA',
+const TYPE_EN = {
+  price_up: 'Price crosses above', price_down: 'Price crosses below',
+  chg_up: 'Daily gain %', chg_down: 'Daily drop %',
+  rel_vol: 'Relative volume (x)', ema_touch: 'EMA touch',
 };
 const VALUE_HINT = {
-  price_up: 'רמת מחיר', price_down: 'רמת מחיר', chg_up: 'אחוז (למשל 5)', chg_down: 'אחוז (למשל 5)',
-  rel_vol: 'נפח יחסי (למשל 2)', ema_touch: 'תקופת EMA',
+  price_up: 'Price level', price_down: 'Price level', chg_up: 'Percent (e.g. 5)', chg_down: 'Percent (e.g. 5)',
+  rel_vol: 'Rel Vol (e.g. 2)', ema_touch: 'EMA period (20/50)',
 };
-const STATUS_HE = { active: 'פעילה', paused: 'מושהית', fired: 'נורתה' };
+const STATUS_EN = { active: 'Active', paused: 'Paused', fired: 'Fired' };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtDate = (iso) => (iso ? String(iso).replace('T', ' ').slice(0, 16) + 'Z' : '');
 
@@ -27,6 +28,7 @@ export class AlertsUI {
     this.events = [];
     this.state = null;
     this.tab = 'active';
+    this.onBadgeChange = null;
   }
 
   wire() {
@@ -60,7 +62,7 @@ export class AlertsUI {
 
   // prefill = { symbol, type, value }
   async open(prefill = null, tab = 'active') {
-    if (!api.state.serverOk) { toast('התראות דורשות חיבור לשרת (לחץ על "מצב מקומי" להגדרת טוקן)'); return; }
+    if (!api.state.serverOk) { toast('EOD alerts require server sync (click "Local Mode" to set bearer token)'); return; }
     this.tab = tab;
     $('alerts-modal').hidden = false;
     $('al-symbol').value = (prefill?.symbol || this.getSymbol() || '').toUpperCase();
@@ -81,7 +83,7 @@ export class AlertsUI {
     const cur = this.getCursorPrice();
     let last = null;
     try { last = (await api.quote(sym)).price; } catch { /* */ }
-    if (cur == null) { toast('הזז את העכבר על הגרף ואז Alt+A — או בחר רמה ידנית'); return this.open({ symbol: sym }); }
+    if (cur == null) { toast('Hover over the chart then press Alt+A — or enter level manually'); return this.open({ symbol: sym }); }
     const price = Math.round(cur * 100) / 100;
     const type = last != null && price < last ? 'price_down' : 'price_up';
     return this.open({ symbol: sym, type, value: price });
@@ -102,20 +104,20 @@ export class AlertsUI {
     };
     try {
       const a = await api.alertCreate(body);
-      toast(`התראה נוצרה: ${a.symbol} · ${TYPE_HE[a.type]} ${a.value}`);
+      toast(`Alert created: ${a.symbol} · ${TYPE_EN[a.type]} ${a.value}`);
       $('al-value').value = '';
       await this.reload(); this.tab = 'active'; this.render();
-    } catch (e) { toast(e.code === 400 ? 'ערכים לא תקינים — בדוק סימבול וערך' : 'שגיאה ביצירת התראה'); }
+    } catch (e) { toast(e.code === 400 ? 'Invalid input — check symbol and threshold' : 'Failed to create alert'); }
   }
 
   async runNow() {
     $('al-run').disabled = true;
     try {
       const r = await api.alertsEvaluate();
-      toast(r.fired ? `${r.fired} התראות נורו` : `נבדקו ${r.checked} התראות — אין חדשות (נתוני ${String(r.snapshotAsOf || '').slice(0, 10)})`);
+      toast(r.fired ? `${r.fired} alert${r.fired === 1 ? '' : 's'} fired` : `Checked ${r.checked} alerts — none fired (snapshot ${String(r.snapshotAsOf || '').slice(0, 10)})`);
       await this.reload(); this.render();
       if (r.fired) { this.tab = 'history'; this.render(); this.markSeen(); }
-    } catch { toast('בדיקה נכשלה'); }
+    } catch { toast('Alert evaluation failed'); }
     $('al-run').disabled = false;
   }
 
@@ -126,23 +128,23 @@ export class AlertsUI {
     $('al-history').hidden = this.tab !== 'history';
     $('al-clear-hist').hidden = this.tab !== 'history';
     const nAct = this.alerts.filter((a) => a.status === 'active').length;
-    m.querySelector('.al-tabs [data-tab="active"]').textContent = `התראות (${this.alerts.length})`;
-    m.querySelector('.al-tabs [data-tab="history"]').textContent = `היסטוריה (${this.events.length})`;
+    m.querySelector('.al-tabs [data-tab="active"]').textContent = `Alerts (${this.alerts.length})`;
+    m.querySelector('.al-tabs [data-tab="history"]').textContent = `History (${this.events.length})`;
     const st = this.state;
     $('al-status').textContent = st
-      ? `בדיקה אחרונה: ${fmtDate(st.lastRunAt)} · נתוני ${String(st.snapshotAsOf || '').slice(0, 10)} · ${st.fired} נורו · ${nAct} פעילות`
-      : `טרם בוצעה בדיקה · ${nAct} פעילות · הבדיקה האוטומטית רצה פעם ביום אחרי רענון הנתונים`;
+      ? `Last check: ${fmtDate(st.lastRunAt)} · Snapshot ${String(st.snapshotAsOf || '').slice(0, 10)} · ${st.fired} fired · ${nAct} active`
+      : `Not yet evaluated · ${nAct} active · Auto-check runs daily after snapshot refresh`;
 
     const list = $('al-active');
-    if (!this.alerts.length) list.innerHTML = '<div class="skel">אין התראות. צור אחת למעלה, או לחץ Alt+A על הגרף.</div>';
+    if (!this.alerts.length) list.innerHTML = '<div class="skel">No alerts yet. Create one above, or press Alt+A on a chart.</div>';
     else {
       list.innerHTML = this.alerts.map((a) => `
         <div class="al-row ${a.status}" data-id="${esc(a.id)}">
-          <b class="al-sym" dir="ltr">${esc(a.symbol)}</b>
-          <span class="al-desc">${esc(TYPE_HE[a.type])} <b dir="ltr">${esc(a.value)}</b>${a.repeat === 'daily' ? ' · יומית' : ''}${a.note ? ` · <i>${esc(a.note)}</i>` : ''}</span>
-          <span class="al-st st-${a.status}">${STATUS_HE[a.status] || a.status}${a.firedCount ? ` ×${a.firedCount}` : ''}</span>
-          <button class="icon-btn" data-act="toggle" title="${a.status === 'active' ? 'השהה' : 'הפעל מחדש'}">${a.status === 'active' ? '⏸' : '▶'}</button>
-          <button class="icon-btn danger" data-act="del" title="מחק">🗑</button>
+          <b class="al-sym">${esc(a.symbol)}</b>
+          <span class="al-desc">${esc(TYPE_EN[a.type])} <b class="num">${esc(a.value)}</b>${a.repeat === 'daily' ? ' · daily' : ''}${a.note ? ` · <i>${esc(a.note)}</i>` : ''}</span>
+          <span class="al-st st-${a.status}">${STATUS_EN[a.status] || a.status}${a.firedCount ? ` ×${a.firedCount}` : ''}</span>
+          <button class="icon-btn" data-act="toggle" title="${a.status === 'active' ? 'Pause' : 'Resume'}" aria-label="${a.status === 'active' ? 'Pause' : 'Resume'}">${iconSvg(a.status === 'active' ? 'pause' : 'play', { size: 13 })}</button>
+          <button class="icon-btn danger" data-act="del" title="Delete" aria-label="Delete">${iconSvg('trash', { size: 13 })}</button>
         </div>`).join('');
       list.querySelectorAll('.al-row').forEach((row) => {
         const id = row.dataset.id;
@@ -158,15 +160,15 @@ export class AlertsUI {
       });
     }
     const hist = $('al-history');
-    if (!this.events.length) hist.innerHTML = '<div class="skel">עדיין לא נורתה אף התראה.</div>';
+    if (!this.events.length) hist.innerHTML = '<div class="skel">No alerts have fired yet.</div>';
     else {
       hist.innerHTML = this.events.map((e) => {
         const x = e.actual || {};
-        const detail = [x.price != null ? `סגירה ${x.price}` : '', x.chg != null ? `${x.chg >= 0 ? '+' : ''}${x.chg}%` : '',
-          x.relVol != null ? `נפח ${x.relVol}x` : '', x.ema != null ? `EMA ${x.ema}` : ''].filter(Boolean).join(' · ');
-        return `<div class="al-row fired"><b class="al-sym" dir="ltr">${esc(e.symbol)}</b>
-          <span class="al-desc">${esc(e.label)}${e.manual ? ' <i>(בדיקה ידנית)</i>' : ''}<br><small>${esc(detail)}</small></span>
-          <span class="al-st" dir="ltr">${esc(fmtDate(e.firedAt))}<br><small>נתוני ${esc(String(e.asOf || '').slice(0, 10))}</small></span></div>`;
+        const detail = [x.price != null ? `Close ${x.price}` : '', x.chg != null ? `${x.chg >= 0 ? '+' : ''}${x.chg}%` : '',
+          x.relVol != null ? `RVol ${x.relVol}x` : '', x.ema != null ? `EMA ${x.ema}` : ''].filter(Boolean).join(' · ');
+        return `<div class="al-row fired"><b class="al-sym">${esc(e.symbol)}</b>
+          <span class="al-desc">${esc(e.label)}${e.manual ? ' <i>(manual check)</i>' : ''}<br><small class="num">${esc(detail)}</small></span>
+          <span class="al-st">${esc(fmtDate(e.firedAt))}<br><small>Snapshot ${esc(String(e.asOf || '').slice(0, 10))}</small></span></div>`;
       }).join('');
     }
   }
@@ -183,6 +185,7 @@ export class AlertsUI {
     const n = this.unseen().length;
     const b = $('alerts-badge');
     b.textContent = n; b.hidden = !n;
+    if (this.onBadgeChange) this.onBadgeChange(n);
   }
   async poll() {
     if (!api.state.serverOk) return;
@@ -195,7 +198,7 @@ export class AlertsUI {
     const un = this.unseen();
     this.paintBadge();
     if (un.length && !this.isOpen) {
-      toast(`התראה: ${un[0].label}${un.length > 1 ? ` (+${un.length - 1} נוספות)` : ''}`);
+      toast(`Alert: ${un[0].label}${un.length > 1 ? ` (+${un.length - 1} more)` : ''}`);
     }
   }
-  }
+}

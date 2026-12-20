@@ -1,232 +1,302 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>7-DIGITS Charts — גרפים למניות ארה״ב</title>
+<title>7-DIGITS — Personal Trading Platform</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
-<body>
+<body data-view="workspace">
 <div id="app">
-  <!-- ═══ Top bar ═══ -->
-  <header id="topbar">
-    <div class="tb-brand">
-      <span class="tb-mark" dir="ltr">7-DIGITS</span>
-      <span class="tb-sub">גרפים</span>
+  <!-- ═══ Left Icon Rail (populated by shell.js with SVG icons) ═══ -->
+  <aside id="nav-rail" aria-label="Platform navigation"></aside>
+
+  <!-- ═══ Workspace Shell ═══ -->
+  <div id="workspace-shell">
+    <!-- ═══ Top Bar ═══ -->
+    <header id="topbar">
+      <div class="tb-brand">
+        <span class="tb-mark">7-DIGITS</span>
+        <span class="tb-divider"></span>
+        <span id="tb-view-title" class="tb-sub">Workspace</span>
+      </div>
+
+      <button id="btn-search" class="tb-btn tb-search" title="Symbol search (Ctrl+K)">
+        <span class="ico-slot" data-icon="search"></span>
+        <span id="search-label">NVDA</span>
+        <kbd>Ctrl+K</kbd>
+      </button>
+
+      <div id="ws-controls" class="ws-controls">
+        <nav id="tf-bar" class="tb-group" aria-label="Timeframe">
+          <button data-tf="1" title="1 minute">1m</button>
+          <button data-tf="5">5m</button>
+          <button data-tf="15">15m</button>
+          <button data-tf="30">30m</button>
+          <button data-tf="60">1h</button>
+          <button data-tf="D" class="active">D</button>
+          <button data-tf="W">W</button>
+          <button data-tf="M">M</button>
+        </nav>
+
+        <div class="tb-group" id="ind-toggles" aria-label="Indicators">
+          <button data-ind="ma20" title="20-period Simple Moving Average">MA20</button>
+          <button data-ind="ma50" title="50-period Simple Moving Average">MA50</button>
+          <button data-ind="ema20" title="20-period Exponential Moving Average">EMA20</button>
+          <button data-ind="volume" title="Volume">VOL</button>
+        </div>
+
+        <button id="btn-pine" class="tb-btn tb-icon-label" title="Pine Script Editor — overlay or scan">
+          <span class="ico-slot" data-icon="code"></span>
+          <span>Pine</span>
+        </button>
+      </div>
+
+      <button id="btn-scan" class="tb-btn tb-icon-label" title="Screener (Alt+3)">
+        <span class="ico-slot" data-icon="screener"></span>
+        <span>Screener</span>
+      </button>
+
+      <button id="btn-alerts" class="tb-btn tb-icon-label" title="EOD Alerts (Alt+A at cursor price)">
+        <span class="ico-slot" data-icon="bell"></span>
+        <span>Alerts</span>
+        <span id="alerts-badge" class="al-badge num" hidden>0</span>
+      </button>
+
+      <span class="tb-spacer"></span>
+
+      <span id="quote-chip" class="quote-chip num"></span>
+      <button id="freshness-pill" class="freshness-pill state-missing" type="button" title="Data freshness status"></button>
+
+      <button id="btn-help" class="tb-btn tb-icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+        <span class="ico-slot" data-icon="help"></span>
+      </button>
+      <button id="btn-wl" class="tb-btn tb-icon-only" title="Toggle watchlist panel" aria-label="Toggle watchlist panel">
+        <span class="ico-slot" data-icon="panelRight"></span>
+      </button>
+    </header>
+
+    <!-- ═══ Data Freshness / Stale Warning Banner ═══ -->
+    <div id="stale-banner" class="stale-banner" role="alert" hidden></div>
+
+    <!-- ═══ Tab Strip (Workspace only) ═══ -->
+    <div id="tabstrip">
+      <div id="tabs" role="tablist"></div>
+      <button id="tab-link" class="ts-btn" title="Link symbol across tabs (linked tabs follow active symbol)" aria-pressed="false" aria-label="Link tab symbol">
+        <span class="ico-slot" data-icon="link"></span>
+      </button>
+      <button id="tab-duplicate" class="ts-btn" title="Duplicate active tab" aria-label="Duplicate active tab">
+        <span class="ico-slot" data-icon="copy"></span>
+      </button>
+      <button id="tab-add" class="ts-btn" title="New tab (Alt+T)" aria-label="New tab">
+        <span class="ico-slot" data-icon="plus"></span>
+      </button>
+      <span class="tb-spacer"></span>
     </div>
-    <button id="btn-search" class="tb-btn tb-search" title="חיפוש מניה (Ctrl+K)">
-      <span class="search-ico">⌕</span>
-      <span id="search-label" dir="ltr">NVDA</span>
-      <kbd>Ctrl+K</kbd>
-    </button>
-    <nav id="tf-bar" class="tb-group" aria-label="טווח זמן">
-      <button data-tf="1" title="דקה">1m</button>
-      <button data-tf="5">5m</button>
-      <button data-tf="15">15m</button>
-      <button data-tf="30">30m</button>
-      <button data-tf="60">1h</button>
-      <button data-tf="D" class="active">D</button>
-      <button data-tf="W">W</button>
-      <button data-tf="M">M</button>
-    </nav>
-    <div class="tb-group" id="ind-toggles" aria-label="אינדיקטורים">
-      <button data-ind="ma20" title="ממוצע נע 20">MA20</button>
-      <button data-ind="ma50" title="ממוצע נע 50">MA50</button>
-      <button data-ind="ema20" title="ממוצע נע אקספוננציאלי 20">EMA20</button>
-      <button data-ind="volume" title="ווליום">VOL</button>
+
+    <!-- ═══ Main Split Area ═══ -->
+    <div id="main">
+      <section id="center">
+        <div id="chart-view">
+          <div id="chart"></div>
+          <div id="chart-status" class="status-line num"></div>
+        </div>
+        <div id="scan-view" hidden>
+          <div id="scan-builder"></div>
+          <div id="scan-results"></div>
+        </div>
+        <div id="shell-view" hidden></div>
+      </section>
+
+      <!-- ═══ Right Watchlist Panel ═══ -->
+      <aside id="watchlist-panel" aria-label="Watchlist">
+        <div class="wl-head">
+          <select id="wl-select" aria-label="Active watchlist"></select>
+          <button id="wl-add-list" class="icon-btn" title="New watchlist" aria-label="New watchlist">
+            <span class="ico-slot" data-icon="plus"></span>
+          </button>
+          <button id="wl-rename" class="icon-btn" title="Rename watchlist" aria-label="Rename watchlist">
+            <span class="ico-slot" data-icon="edit"></span>
+          </button>
+          <button id="wl-del-list" class="icon-btn danger" title="Delete watchlist" aria-label="Delete watchlist">
+            <span class="ico-slot" data-icon="trash"></span>
+          </button>
+          <button id="wl-close" class="icon-btn" title="Close watchlist" aria-label="Close watchlist">
+            <span class="ico-slot" data-icon="close"></span>
+          </button>
+        </div>
+
+        <div class="wl-tools">
+          <input id="wl-filter" type="text" placeholder="Filter symbols..." autocomplete="off">
+          <select id="wl-sort" aria-label="Sort watchlist">
+            <option value="manual">Manual</option>
+            <option value="symbol">Symbol</option>
+            <option value="change">Chg %</option>
+            <option value="volume">Volume</option>
+            <option value="relVol">Rel Vol</option>
+            <option value="atr">ATR %</option>
+            <option value="hi52">Near 52w High</option>
+          </select>
+        </div>
+
+        <div class="wl-tags" id="wl-tags" aria-label="Filter by color flag">
+          <button data-tag="" class="tag-filter active" title="All symbols">All</button>
+          <button data-tag="red" class="tag-filter" title="Red flag"><span class="dot red"></span></button>
+          <button data-tag="orange" class="tag-filter" title="Orange flag"><span class="dot orange"></span></button>
+          <button data-tag="yellow" class="tag-filter" title="Yellow flag"><span class="dot yellow"></span></button>
+          <button data-tag="green" class="tag-filter" title="Green flag"><span class="dot green"></span></button>
+          <button data-tag="blue" class="tag-filter" title="Blue flag"><span class="dot blue"></span></button>
+        </div>
+
+        <div class="wl-cols" id="wl-cols"></div>
+
+        <button id="wl-import" class="btn-ghost wl-import" type="button">
+          <span class="ico-slot" data-icon="upload"></span>
+          <span>Import Tickers</span>
+        </button>
+
+        <div id="wl-add">
+          <input id="wl-add-input" type="text" placeholder="Add symbol... (Enter)" autocomplete="off">
+        </div>
+
+        <ul id="wl-items"></ul>
+      </aside>
+      <div id="wl-backdrop" hidden></div>
     </div>
-    <button id="btn-pine" class="tb-btn" title="עורך Pine — שכבת-על על הגרף">Pine</button>
-    <button id="btn-scan" class="tb-btn" title="בונה סריקות">סורק</button>
-    <button id="btn-alerts" class="tb-btn" title="התראות (Alt+A = התראה במחיר הסמן)">התראות <span id="alerts-badge" class="al-badge" hidden>0</span></button>
-    <span class="tb-spacer"></span>
-    <span id="quote-chip" class="quote-chip" dir="ltr"></span>
-    <button id="btn-help" class="tb-btn" title="קיצורי מקלדת (?)">?</button>
-    <button id="btn-wl" class="tb-btn" title="הצג/הסתר רשימת מעקב">☰</button>
-  </header>
 
-  <!-- ═══ Tab strip ═══ -->
-  <div id="tabstrip">
-    <div id="tabs" role="tablist"></div>
-    <button id="tab-link" title="קישור סימבול בין לשוניות (לשונית מקושרת מחליפה סימבול עם כל המקושרות)" aria-pressed="false">🔗</button>
-    <button id="tab-duplicate" title="שכפל לשונית פעילה">⧉</button>
-    <button id="tab-add" title="לשונית חדשה (Alt+T)">+</button>
+    <!-- ═══ Status Bar ═══ -->
+    <footer id="statusbar">
+      <span id="sb-mode" class="sb-mode">Local</span>
+      <span class="sb-sep"></span>
+      <span id="sb-data" class="sb-data num"></span>
+      <span class="tb-spacer"></span>
+      <span id="sb-clock" class="num"></span>
+    </footer>
   </div>
-
-  <!-- ═══ Main ═══ -->
-  <div id="main">
-    <aside id="watchlist-panel">
-      <div class="wl-head">
-        <select id="wl-select" aria-label="רשימת מעקב"></select>
-        <button id="wl-add-list" class="icon-btn" title="רשימה חדשה">+</button>
-        <button id="wl-rename" class="icon-btn" title="שינוי שם">✎</button>
-        <button id="wl-del-list" class="icon-btn danger" title="מחיקת רשימה">🗑</button>
-        <button id="wl-close" class="icon-btn" title="סגור">✕</button>
-      </div>
-      <div class="wl-tools">
-        <input id="wl-filter" type="text" placeholder="סינון…" autocomplete="off">
-        <select id="wl-sort" aria-label="מיון">
-          <option value="manual">ידני</option>
-          <option value="symbol">סימבול</option>
-          <option value="change">שינוי%</option>
-          <option value="volume">ווליום</option>
-          <option value="relVol">ווליום יחסי</option>
-          <option value="atr">ATR%</option>
-          <option value="hi52">קרוב לשיא 52ש׳</option>
-        </select>
-      </div>
-      <div class="wl-tags" id="wl-tags">
-        <button data-tag="" class="tag-filter active" title="הכל">הכל</button>
-        <button data-tag="red" class="tag-filter"><span class="dot red"></span></button>
-        <button data-tag="orange" class="tag-filter"><span class="dot orange"></span></button>
-        <button data-tag="yellow" class="tag-filter"><span class="dot yellow"></span></button>
-        <button data-tag="green" class="tag-filter"><span class="dot green"></span></button>
-        <button data-tag="blue" class="tag-filter"><span class="dot blue"></span></button>
-      </div>
-      <div class="wl-cols" id="wl-cols"></div>
-      <button id="wl-import" class="btn-ghost wl-import">הדבק רשימת טיקרים</button>
-      <div id="wl-add">
-        <input id="wl-add-input" type="text" placeholder="הוסף סימבול… (Enter)" autocomplete="off" dir="ltr">
-      </div>
-      <ul id="wl-items"></ul>
-    </aside>
-    <div id="wl-backdrop" hidden></div>
-
-    <section id="center">
-      <div id="chart-view">
-        <div id="chart"></div>
-        <div id="chart-status" class="status-line"></div>
-      </div>
-      <div id="scan-view" hidden>
-        <div id="scan-builder"></div>
-        <div id="scan-results"></div>
-      </div>
-    </section>
-
-  </div>
-
-  <footer id="statusbar">
-    <span id="sb-mode">מקומי</span>
-    <span id="sb-data"></span>
-    <span class="tb-spacer"></span>
-    <span id="sb-clock" dir="ltr"></span>
-  </footer>
 </div>
 
-<!-- ═══ Symbol search modal ═══ -->
+<!-- ═══ Symbol Search Modal ═══ -->
 <div id="search-modal" class="modal" hidden>
   <div class="modal-box">
-    <input id="search-input" type="text" placeholder="הקלד סימבול או שם חברה…" autocomplete="off" dir="ltr">
+    <input id="search-input" type="text" placeholder="Search symbol or company name..." autocomplete="off">
     <ul id="search-results"></ul>
   </div>
 </div>
 
-<!-- ═══ Pine editor modal ═══ -->
+<!-- ═══ Pine Editor Modal ═══ -->
 <div id="pine-modal" class="modal" hidden>
   <div class="modal-box wide">
     <div class="modal-head">
-      <h3>עורך Pine</h3>
-      <span class="hint">שכבת-על על הגרף, או הרצה כסריקה על רשימת סימבולים</span>
-      <button class="icon-btn modal-close" data-close="pine-modal">✕</button>
+      <h3>Pine Script Editor</h3>
+      <span class="hint">Chart overlay or run as a scan over a candidate list</span>
+      <button class="icon-btn modal-close" data-close="pine-modal" aria-label="Close">
+        <span class="ico-slot" data-icon="close"></span>
+      </button>
     </div>
-    <textarea id="pine-code" dir="ltr" spellcheck="false"></textarea>
+    <textarea id="pine-code" spellcheck="false"></textarea>
     <div id="pine-error" class="err" hidden></div>
     <div class="pine-scan">
-      <h4>הרצה כסריקה</h4>
-      <p class="hint">מריץ את הסקריפט על כל סימבול ברשימה (נרות יומיים). כלל ההתאמה:
-        <code dir="ltr">plot</code> בשם <code dir="ltr">signal</code> — ערך אחרון שונה מ־0 = התאמה.
-        בלי <code dir="ltr">signal</code> נבדק ה־<code dir="ltr">plot</code> הראשון.
-        דוגמה: <code dir="ltr">plot(ta.crossover(ta.sma(close,20), ta.sma(close,50)) ? 1 : 0, "signal")</code></p>
+      <h4>Run as Scan</h4>
+      <p class="hint">Evaluates the script on daily bars for each symbol. Match rule:
+        <code>plot</code> named <code>signal</code> with a finite non-zero last value (or the first plot if unnamed).
+        Example: <code>plot(ta.crossover(ta.sma(close,20), ta.sma(close,50)) ? 1 : 0, "signal")</code></p>
       <div class="pine-scan-row">
-        <select id="pine-scan-src" aria-label="מקור סימבולים">
-          <option value="last">תוצאות הסריקה האחרונה</option>
-          <option value="liquid">הנזילות ביותר (דולר־ווליום)</option>
+        <select id="pine-scan-src" aria-label="Symbol source">
+          <option value="last">Last screener results</option>
+          <option value="liquid">Most liquid (dollar volume)</option>
         </select>
-        <label>סימבולים: <input id="pine-scan-n" type="number" value="100" min="10" max="200"></label>
-        <button id="pine-scan-run" class="btn-primary">הרץ כסריקה</button>
+        <label>Symbols: <input id="pine-scan-n" type="number" value="100" min="10" max="200"></label>
+        <button id="pine-scan-run" class="btn-primary">Run as Scan</button>
       </div>
-      <div id="pine-scan-progress" class="scan-meta" hidden></div>
+      <div id="pine-scan-progress" class="scan-meta num" hidden></div>
     </div>
     <div class="modal-foot">
-      <button id="pine-run" class="btn-primary">הרץ על הגרף</button>
-      <button id="pine-clear" class="btn-ghost">נקה אינדיקטורי Pine</button>
+      <button id="pine-run" class="btn-primary">Add to Chart</button>
+      <button id="pine-clear" class="btn-ghost">Clear Pine Overlays</button>
     </div>
   </div>
 </div>
 
-<!-- ═══ Shortcuts dialog ═══ -->
+<!-- ═══ Keyboard Shortcuts Modal ═══ -->
 <div id="help-modal" class="modal" hidden>
   <div class="modal-box">
     <div class="modal-head">
-      <h3>קיצורי מקלדת</h3>
-      <button class="icon-btn modal-close" data-close="help-modal">✕</button>
+      <h3>Keyboard Shortcuts</h3>
+      <button class="icon-btn modal-close" data-close="help-modal" aria-label="Close">
+        <span class="ico-slot" data-icon="close"></span>
+      </button>
     </div>
     <table class="kbd-table">
-      <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>חיפוש מניה</td></tr>
-      <tr><td><kbd>Alt</kbd>+<kbd>T</kbd></td><td>לשונית חדשה</td></tr>
-      <tr><td><kbd>Alt</kbd>+<kbd>W</kbd></td><td>סגירת לשונית</td></tr>
-      <tr><td><kbd>Alt</kbd>+<kbd>[</kbd> / <kbd>Alt</kbd>+<kbd>]</kbd></td><td>לשונית קודמת / הבאה</td></tr>
-      <tr><td><kbd>D</kbd> / <kbd>W</kbd> / <kbd>M</kbd></td><td>יומי / שבועי / חודשי</td></tr>
-      <tr><td><kbd>T</kbd> / <kbd>H</kbd> / <kbd>F</kbd></td><td>קו מגמה / אופקי / פיבונאצ׳י</td></tr>
-      <tr><td>⧉ / גרירת לשונית</td><td>שכפול / שינוי סדר לשוניות</td></tr>
-      <tr><td><kbd>Alt</kbd>+<kbd>A</kbd></td><td>התראה במחיר הסמן על הגרף</td></tr>
-      <tr><td><kbd>Esc</kbd></td><td>ביטול בחירת ציור / סגירת חלון</td></tr>
-      <tr><td><kbd>Delete</kbd></td><td>מחיקת ציור נבחר</td></tr>
-      <tr><td><kbd>?</kbd></td><td>חלון זה</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Symbol search</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> .. <kbd>Alt</kbd>+<kbd>7</kbd></td><td>Switch platform views</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>T</kbd></td><td>New chart tab</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>W</kbd></td><td>Close active tab</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>[</kbd> / <kbd>Alt</kbd>+<kbd>]</kbd></td><td>Previous / next tab</td></tr>
+      <tr><td><kbd>D</kbd> / <kbd>W</kbd> / <kbd>M</kbd></td><td>Daily / Weekly / Monthly timeframe</td></tr>
+      <tr><td><kbd>T</kbd> / <kbd>H</kbd> / <kbd>F</kbd></td><td>Trendline / Horizontal line / Fibonacci</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>A</kbd></td><td>Create EOD alert at cursor price</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Deselect drawing / close dialog</td></tr>
+      <tr><td><kbd>Delete</kbd></td><td>Remove selected drawing</td></tr>
+      <tr><td><kbd>?</kbd></td><td>Toggle shortcuts dialog</td></tr>
     </table>
   </div>
 </div>
 
-<!-- ═══ API token modal (replaces the native prompt — password managers can fill this) ═══ -->
+<!-- ═══ Server Sync Token Modal ═══ -->
 <div id="token-modal" class="modal" hidden>
   <div class="modal-box">
     <div class="modal-head">
-      <h3>טוקן סנכרון שרת</h3>
-      <button class="icon-btn modal-close" data-close="token-modal">✕</button>
+      <h3>Server Sync Token</h3>
+      <button class="icon-btn modal-close" data-close="token-modal" aria-label="Close">
+        <span class="ico-slot" data-icon="close"></span>
+      </button>
     </div>
     <div class="token-body">
-      <label for="token-input">טוקן ה-API (Bearer):</label>
+      <label for="token-input">API Bearer Token:</label>
       <input id="token-input" type="password" name="api-token" autocomplete="current-password"
-             dir="ltr" placeholder="הדבק טוקן…" spellcheck="false">
-      <p class="hint">נשמר בדפדפן בלבד, ומשמש לאימות מול השרת לסנכרון רשימות, לשוניות וסריקות.</p>
+             placeholder="Paste bearer token..." spellcheck="false">
+      <p class="hint">Stored in this browser only. Authenticates syncing for watchlists, chart tabs, saved scans, and EOD alerts. Without a token, the platform runs in localStorage fallback mode.</p>
     </div>
     <div class="modal-foot">
-      <button id="token-save" class="btn-primary">שמור והתחבר</button>
-      <button id="token-clear" class="btn-ghost">נתק שרת</button>
+      <button id="token-save" class="btn-primary">Save & Connect</button>
+      <button id="token-clear" class="btn-ghost">Disconnect Server</button>
     </div>
   </div>
 </div>
 
-<!-- ═══ EOD alerts ═══ -->
+<!-- ═══ EOD Alerts Modal ═══ -->
 <div id="alerts-modal" class="modal" hidden>
   <div class="modal-box wide al-box">
     <div class="modal-head">
-      <h3>התראות סוף יום</h3>
-      <span class="hint">נבדקות פעם ביום אחרי רענון הנתונים (לא בזמן אמת)</span>
-      <button class="icon-btn modal-close" data-close="alerts-modal">✕</button>
+      <h3>EOD Alerts</h3>
+      <span class="hint">Evaluated once daily after snapshot refresh (not real-time)</span>
+      <button class="icon-btn modal-close" data-close="alerts-modal" aria-label="Close">
+        <span class="ico-slot" data-icon="close"></span>
+      </button>
     </div>
     <div class="al-form">
-      <input id="al-symbol" dir="ltr" placeholder="סימבול" maxlength="12" spellcheck="false" autocomplete="off">
+      <input id="al-symbol" placeholder="Symbol" maxlength="12" spellcheck="false" autocomplete="off">
       <select id="al-type">
-        <option value="price_up">מחיר חוצה מעלה</option>
-        <option value="price_down">מחיר חוצה מטה</option>
-        <option value="chg_up">עלייה יומית ב-% (למשל 5)</option>
-        <option value="chg_down">ירידה יומית ב-% (למשל 5)</option>
-        <option value="rel_vol">ווליום חריג (נפח יחסי ≥)</option>
-        <option value="ema_touch">נגיעה ב-EMA (20 / 50)</option>
+        <option value="price_up">Price crosses above</option>
+        <option value="price_down">Price crosses below</option>
+        <option value="chg_up">Daily gain % (e.g. 5)</option>
+        <option value="chg_down">Daily drop % (e.g. 5)</option>
+        <option value="rel_vol">Relative volume &ge;</option>
+        <option value="ema_touch">EMA touch (20 / 50)</option>
       </select>
-      <input id="al-value" dir="ltr" inputmode="decimal" placeholder="רמת מחיר" autocomplete="off">
-      <input id="al-note" placeholder="הערה (לא חובה)" maxlength="200" autocomplete="off">
-      <label class="al-rep"><input type="checkbox" id="al-repeat"> חוזרת כל יום</label>
-      <button id="al-add" class="btn-primary">הוסף התראה</button>
+      <input id="al-value" inputmode="decimal" placeholder="Price level" autocomplete="off">
+      <input id="al-note" placeholder="Note (optional)" maxlength="200" autocomplete="off">
+      <label class="al-rep"><input type="checkbox" id="al-repeat"> Repeat daily</label>
+      <button id="al-add" class="btn-primary">Add Alert</button>
     </div>
     <div class="al-tabs">
-      <button data-tab="active" class="active">התראות</button>
-      <button data-tab="history">היסטוריה</button>
+      <button data-tab="active" class="active">Alerts</button>
+      <button data-tab="history">History</button>
       <span class="tb-spacer"></span>
-      <button id="al-clear-hist" class="btn-ghost" hidden>נקה היסטוריה</button>
-      <button id="al-run" class="btn-ghost" title="הרץ בדיקה מול הנתונים העדכניים עכשיו">בדוק עכשיו</button>
+      <button id="al-clear-hist" class="btn-ghost" hidden>Clear History</button>
+      <button id="al-run" class="btn-ghost" title="Evaluate alerts against current snapshot now">Check Now</button>
     </div>
-    <div id="al-status" class="al-status"></div>
+    <div id="al-status" class="al-status num"></div>
     <div id="al-active" class="al-list"></div>
     <div id="al-history" class="al-list" hidden></div>
   </div>

@@ -23,20 +23,20 @@ export class SearchUI {
   get isOpen() { return !this.modal.hidden; }
 
   renderRecent() {
-    this.items = this.recent.map((s) => ({ symbol: s, name: '', exchange: '' }));
+    this.items = this.recent.map((s) => ({ symbol: s, name: 'Recent', exchange: '' }));
     this.draw();
   }
 
   draw() {
     this.list.innerHTML = '';
     if (!this.items.length) {
-      this.list.innerHTML = '<li class="skel">אין תוצאות — נסה סימבול אחר.</li>';
+      this.list.innerHTML = '<li class="skel">No matches — type a ticker or company name.</li>';
       return;
     }
     this.items.forEach((r, i) => {
       const li = document.createElement('li');
       if (i === this.sel) li.classList.add('sel');
-      li.innerHTML = `<span class="s" dir="ltr">${r.symbol}</span><span class="n">${r.name || ''}</span><span class="e" dir="ltr">${r.exchange || ''}</span>`;
+      li.innerHTML = `<span class="s">${r.symbol}</span><span class="n">${r.name || ''}</span><span class="e">${r.exchange || ''}</span>`;
       li.onclick = () => this.pick(i);
       li.onmousemove = () => { this.sel = i; this.draw(); };
       this.list.appendChild(li);

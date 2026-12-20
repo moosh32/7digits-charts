@@ -13,10 +13,10 @@ import { showScanView } from './scan.js';
 
 const DEFAULT_CODE = `//@version=6
 indicator("My Overlay", overlay=true)
-// דוגמה: ממוצע נע 20 בזהב של 7-DIGITS
+// Example: 20-period SMA in 7-DIGITS gold accent
 plot(ta.sma(close, 20), "SMA20", color.new(#c9a227, 0), 2)
 
-// לסריקה: החזר plot בשם "signal" — 1 = התאמה
+// To run as scan: return a plot named "signal" (non-zero = match)
 // signal = ta.crossover(ta.sma(close, 20), ta.sma(close, 50)) ? 1 : 0
 // plot(signal, "signal")`;
 
@@ -41,13 +41,13 @@ export class PineUI {
 
   wire() {
     document.getElementById('btn-pine').onclick = () => this.open();
-    document.querySelectorAll('.modal-close').forEach((b) => b.onclick = () => document.getElementById(b.dataset.close).hidden = true);
+    document.querySelectorAll('.modal-close').forEach((b) => { b.onclick = () => { document.getElementById(b.dataset.close).hidden = true; }; });
     document.getElementById('pine-run').onclick = () => this.run();
     document.getElementById('pine-scan-run').onclick = () => this.runAsScan();
     document.getElementById('pine-clear').onclick = () => {
       this.c7.clearPine();
       const t = this.getTab(); if (t) { t.pine = []; this.saveTab(); }
-      toast('אינדיקטורי Pine נוקו');
+      toast('Pine overlays cleared');
     };
     this.modal.addEventListener('click', (e) => { if (e.target === this.modal) this.close(); });
   }
@@ -61,10 +61,10 @@ export class PineUI {
       this.c7.trackPine(key, h);
       const t = this.getTab();
       if (t) { t.pine = [...(t.pine || []), src]; this.saveTab(); }
-      toast('האינדיקטור הורץ על הגרף');
+      toast('Pine indicator added to chart');
       this.close();
     } catch (e) {
-      this.err.textContent = 'שגיאה: ' + (e?.message || e);
+      this.err.textContent = 'Error: ' + (e?.message || e);
       this.err.hidden = false;
     }
   }
@@ -83,21 +83,21 @@ export class PineUI {
       if (src === 'last') {
         const last = this.getLastScan && this.getLastScan();
         cands = (last?.tickers || []).slice(0, n).map((t) => t.symbol);
-        if (!cands.length) { toast('אין תוצאות סריקה — הרץ סריקה מספרית קודם, או בחר "הנזילות ביותר"'); return; }
+        if (!cands.length) { toast('No previous scan results — run a screener scan first or choose "Most liquid"'); return; }
       } else {
-        this.progress('טוען רשימת נזילים…');
+        this.progress('Loading most liquid symbols...');
         const r = await api.scanRun(
           [{ field: 'dollarVolume', op: 'gt', value: 0 }],
           { field: 'dollarVolume', dir: 'desc' }, n);
         cands = (r.tickers || []).map((t) => t.symbol);
       }
-    } catch (e) { this.fail('שגיאה בטעינת רשימת סימבולים'); return; }
+    } catch { this.fail('Failed to load candidate symbols'); return; }
 
     // 2. lazy-load PineTS (kept out of the initial bundle)
     let PineTS;
     try {
       ({ PineTS } = await import('pinets'));
-    } catch (e) { this.fail('מנוע PineTS לא נטען — בדוק חיבור'); return; }
+    } catch { this.fail('PineTS engine failed to load — check connection'); return; }
 
     this._scanning = true;
     const matches = [];
@@ -136,11 +136,11 @@ export class PineUI {
           });
         }
         checked++;
-        this.progress(`בודק ${checked}/${cands.length}… נמצאו ${matches.length}`);
+        this.progress(`Evaluating ${checked}/${cands.length}... ${matches.length} matches`);
       });
     } catch (e) {
       this._scanning = false;
-      this.err.textContent = 'שגיאה: ' + (e?.message || e);
+      this.err.textContent = 'Error: ' + (e?.message || e);
       this.err.hidden = false;
       this.prog.hidden = true;
       return;
@@ -150,7 +150,7 @@ export class PineUI {
     this.close();
     this.renderPineResults(matches, cands.length, errors);
     showScanView(true);
-    toast(`סריקת Pine: ${matches.length} התאמות מתוך ${cands.length}`);
+    toast(`Pine scan: ${matches.length} matches from ${cands.length} symbols`);
   }
 
   progress(t) { this.prog.hidden = false; this.prog.textContent = t; }
@@ -160,25 +160,25 @@ export class PineUI {
     const box = document.getElementById('scan-results');
     box.innerHTML = '';
     const card = document.createElement('div'); card.className = 'scan-card';
-    const meta = document.createElement('div'); meta.className = 'scan-meta';
-    meta.textContent = `סריקת Pine · ${matches.length} התאמות מתוך ${checked} סימבולים` +
-      (errors ? ` · ${errors} דולגו (אין נתונים)` : '');
+    const meta = document.createElement('div'); meta.className = 'scan-meta num';
+    meta.textContent = `Pine Scan · ${matches.length} matches from ${checked} symbols` +
+      (errors ? ` · ${errors} skipped (no bars)` : '');
     card.appendChild(meta);
     if (!matches.length) {
       const d = document.createElement('div'); d.className = 'skel';
-      d.textContent = 'אין התאמות — נסה להרחיב את הרשימה או לשנות את הסקריפט.';
+      d.textContent = 'No matches — expand candidate count or adjust the script.';
       card.appendChild(d); box.appendChild(card); return;
     }
     const t = document.createElement('table'); t.className = 'results';
-    t.innerHTML = `<thead><tr><th>סימבול</th><th>מחיר</th><th>שינוי%</th><th>אות</th></tr></thead><tbody></tbody>`;
+    t.innerHTML = `<thead><tr><th>Symbol</th><th class="num-col">Price</th><th class="num-col">Chg %</th><th class="num-col">Signal</th></tr></thead><tbody></tbody>`;
     const tb = t.querySelector('tbody');
     for (const x of matches) {
       const tr = document.createElement('tr');
       const chg = x.changePct;
-      tr.innerHTML = `<td dir="ltr"><b>${x.symbol}</b></td>
-        <td dir="ltr">${x.price?.toFixed(2) ?? '—'}</td>
-        <td dir="ltr" class="${chg == null ? '' : chg >= 0 ? 'up' : 'dn'}">${chg == null ? '—' : (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%'}</td>
-        <td dir="ltr">${typeof x.signal === 'number' ? x.signal.toFixed(2) : String(x.signal)}</td>`;
+      tr.innerHTML = `<td><b>${x.symbol}</b></td>
+        <td class="num-col">${x.price?.toFixed(2) ?? '—'}</td>
+        <td class="num-col ${chg == null ? '' : chg >= 0 ? 'up' : 'dn'}">${chg == null ? '—' : (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%'}</td>
+        <td class="num-col">${typeof x.signal === 'number' ? x.signal.toFixed(2) : String(x.signal)}</td>`;
       tr.onclick = () => this.onPick && this.onPick(x.symbol);
       tb.appendChild(tr);
     }
