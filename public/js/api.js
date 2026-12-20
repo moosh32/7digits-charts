@@ -23,11 +23,19 @@ async function req(path, opts = {}) {
   const headers = { ...(opts.headers || {}) };
   if (state.secret) headers.Authorization = `Bearer ${state.secret}`;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-  const r = await fetch(state.base + path, {
-    method: opts.method || 'GET',
-    headers,
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-  });
+  const ctrl = opts.timeoutMs ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), opts.timeoutMs) : null;
+  let r;
+  try {
+    r = await fetch(state.base + path, {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      signal: ctrl?.signal,
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   if (r.status === 503 || r.status === 401) {
     const e = new Error(r.status === 503 ? 'server-unavailable' : 'unauthorized');
     e.code = r.status; throw e;
@@ -57,11 +65,11 @@ export const api = {
   },
 
   // ── public market endpoints (never need auth) ──
-  bars: (symbol, timeframe) => req(`/api/bars?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}`),
+  bars: (symbol, timeframe, opts) => req(`/api/bars?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}`, opts),
   search: (q, limit = 12) => req(`/api/search?q=${encodeURIComponent(q)}&limit=${limit}`),
-  quote: (symbol) => req(`/api/quote?symbol=${encodeURIComponent(symbol)}`),
+  quote: (symbol, opts) => req(`/api/quote?symbol=${encodeURIComponent(symbol)}`, opts),
   wlStats: (symbols) => req(`/api/wl-stats?symbols=${symbols.map(encodeURIComponent).join(',')}`),
-  quotes: (symbols) => req(`/api/quotes?symbols=${symbols.map(encodeURIComponent).join(',')}`),
+  quotes: (symbols, opts) => req(`/api/quotes?symbols=${symbols.map(encodeURIComponent).join(',')}`, opts),
   health: () => req('/api/health'),
 
   // ── scans ──
@@ -84,6 +92,10 @@ export const api = {
   tabsGet: () => req('/api/tabs'),
   tabsPut: (tabs, activeId) => req('/api/tabs', { method: 'PUT', body: { tabs, activeId } }),
 
+  // ── breadth ──
+  breadthSummary: () => req('/api/breadth/summary'),
+  breadthHistory: (exchange = 'nasdaq') => req(`/api/breadth?exchange=${encodeURIComponent(exchange)}`),
+
   // ── EOD alerts ──
   alertsList: () => req('/api/alerts'),
   alertCreate: (body) => req('/api/alerts', { method: 'POST', body }),
@@ -92,4 +104,11 @@ export const api = {
   alertsHistory: () => req('/api/alerts/history'),
   alertsHistoryClear: () => req('/api/alerts/history', { method: 'DELETE' }),
   alertsEvaluate: (force = false) => req('/api/alerts/evaluate', { method: 'POST', body: { force } }),
+
+  // ── Manual trade plans (NO broker) ──
+  plansGet: () => req('/api/plans'),
+  plansSettingsPut: (accountEquity) => req('/api/plans/settings', { method: 'PUT', body: { accountEquity } }),
+  planCreate: (body) => req('/api/plans', { method: 'POST', body }),
+  planUpdate: (id, patch) => req(`/api/plans/${id}`, { method: 'PUT', body: patch }),
+  planDelete: (id) => req(`/api/plans/${id}`, { method: 'DELETE' }),
 };

@@ -6,7 +6,7 @@ import { assessDataFreshness } from './metrics.js';
 const LS_VIEW = '7d.shell.view.v1';
 
 export const VIEWS = [
-  { id: 'game-plan', label: 'Game Plan', short: 'Plan', icon: 'gamePlan', shortcut: 'Alt+1', group: 'primary', live: false },
+  { id: 'game-plan', label: 'Game Plan', short: 'Plan', icon: 'gamePlan', shortcut: 'Alt+1', group: 'primary', live: true },
   { id: 'workspace', label: 'Workspace', short: 'Charts', icon: 'workspace', shortcut: 'Alt+2', group: 'primary', live: true },
   { id: 'screener', label: 'Screener', short: 'Scan', icon: 'screener', shortcut: 'Alt+3', group: 'primary', live: true },
   { id: 'themes', label: 'Industry & Themes', short: 'Themes', icon: 'themes', shortcut: 'Alt+4', group: 'primary', live: false },
@@ -236,7 +236,8 @@ export class PlatformShell {
     this.activeView = viewId;
     const isWorkspace = viewId === 'workspace';
     const isScreener = viewId === 'screener';
-    const isShellView = !isWorkspace && !isScreener;
+    const isGamePlan = viewId === 'game-plan';
+    const isShellView = !isWorkspace && !isScreener && !isGamePlan;
 
     document.body.dataset.view = viewId;
 
@@ -261,9 +262,11 @@ export class PlatformShell {
     // Main views
     const chartView = document.getElementById('chart-view');
     const scanView = document.getElementById('scan-view');
+    const gamePlanView = document.getElementById('game-plan-view');
     const shellView = document.getElementById('shell-view');
     if (chartView) chartView.hidden = !isWorkspace;
     if (scanView) scanView.hidden = !isScreener;
+    if (gamePlanView) gamePlanView.hidden = !isGamePlan;
     if (shellView) shellView.hidden = !isShellView;
 
     // Watchlist panel sits on the right in Workspace; full canvas on other views
@@ -438,6 +441,8 @@ export class PlatformShell {
     const wlCount = this.stores?.wlStore?.lists?.length ?? 0;
     const wlSymCount = (this.stores?.wlStore?.lists || []).reduce((n, l) => n + (l.items?.length || 0), 0);
     const scanCount = this.stores?.scanStore?.scans?.length ?? 0;
+    const planCount = this.stores?.plansStore?.plans?.length ?? 0;
+    const equity = this.stores?.plansStore?.accountEquity;
 
     root.innerHTML = `
       <div class="shell-page">
@@ -484,11 +489,12 @@ export class PlatformShell {
               <span class="sp-card-meta">${serverOk ? 'Bearer Auth Active' : 'localStorage Mirror'}</span>
             </div>
             <div class="sp-rows">
-              <div class="sp-row"><span class="sp-row-k">Sync Status</span><span class="sp-row-v">${serverOk ? 'Synced to server (tabs, watchlists, saved scans, alerts)' : 'Browser-only localStorage fallback (503 / no token)'}</span></div>
+              <div class="sp-row"><span class="sp-row-k">Sync Status</span><span class="sp-row-v">${serverOk ? 'Synced to server (tabs, watchlists, saved scans, plans, alerts)' : 'Browser-only localStorage fallback (503 / no token)'}</span></div>
               <div class="sp-row"><span class="sp-row-k">Chart Tabs</span><span class="sp-row-v num">${tabCount} tabs</span></div>
               <div class="sp-row"><span class="sp-row-k">Watchlists</span><span class="sp-row-v num">${wlCount} lists · ${wlSymCount} symbols</span></div>
               <div class="sp-row"><span class="sp-row-k">Saved Scans</span><span class="sp-row-v num">${scanCount} custom scans</span></div>
-              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1 compatible (docs/api-contract.md)</span></div>
+              <div class="sp-row"><span class="sp-row-k">Manual Trade Plans</span><span class="sp-row-v num">${planCount} plans${equity ? ` · $${equity.toLocaleString('en-US')} equity` : ''}</span></div>
+              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.1 compatible (docs/api-contract.md)</span></div>
             </div>
             <div class="sp-card-actions">
               <button type="button" class="btn-primary" id="set-token">${iconSvg('lock', { size: 14 })} Configure Sync Token</button>

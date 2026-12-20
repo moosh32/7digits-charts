@@ -10,6 +10,7 @@ import {
 } from './lib/snapshot-state.mjs';
 import * as H from './lib/handlers.mjs';
 import * as A from './lib/alerts.mjs';
+import * as P from './lib/plans.mjs';
 
 const json = (body, status = 200) =>
     new Response(JSON.stringify(body), {
@@ -174,6 +175,8 @@ export default {
                 });
 
             // ----- breadth -----
+            if (pathname === '/api/breadth/summary' && method === 'GET')
+                return json(...toTuple(await H.hBreadthSummary(deps)));
             if (pathname === '/api/breadth' && method === 'GET')
                 return json(...toTuple(await H.hBreadthGet({ exchange: qp('exchange') }, deps)));
             if (pathname === '/api/breadth' && method === 'POST')
@@ -210,6 +213,31 @@ export default {
                 });
             if (al && method === 'DELETE')
                 return need(async () => json(...toTuple(await A.hAlertsDelete(decodeURIComponent(al[1]), deps))));
+
+            // ----- Manual trade plans (protected; NO broker) -----
+            if (pathname === '/api/plans' && method === 'GET')
+                return need(async () => json(...toTuple(await P.hPlansGet(deps))));
+            if (pathname === '/api/plans/settings' && method === 'PUT')
+                return need(async () => {
+                    const body = await readJson(request);
+                    if (body.__badJson) return json({ error: 'bad json' }, 400);
+                    return json(...toTuple(await P.hPlansSettingsPut(body, deps)));
+                });
+            if (pathname === '/api/plans' && method === 'POST')
+                return need(async () => {
+                    const body = await readJson(request);
+                    if (body.__badJson) return json({ error: 'bad json' }, 400);
+                    return json(...toTuple(await P.hPlansCreate(body, deps)));
+                });
+            const pl = pathname.match(/^\/api\/plans\/([^/]+)$/);
+            if (pl && method === 'PUT')
+                return need(async () => {
+                    const body = await readJson(request);
+                    if (body.__badJson) return json({ error: 'bad json' }, 400);
+                    return json(...toTuple(await P.hPlansUpdate(decodeURIComponent(pl[1]), body, deps)));
+                });
+            if (pl && method === 'DELETE')
+                return need(async () => json(...toTuple(await P.hPlansDelete(decodeURIComponent(pl[1]), deps))));
 
             // ----- snapshot refresh (protected) -----
             if (pathname === '/api/snapshot/refresh' && method === 'POST')

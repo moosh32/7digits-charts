@@ -38,7 +38,17 @@ Base: same origin. All JSON. Errors: `{error: "message"}` (never invent data; un
 ## Breadth (existing, keep compatible)
 - `GET /api/breadth?exchange=nasdaq|nyse`
 - `POST /api/breadth` (Bearer secret, existing shape)
+- `GET /api/breadth/summary` (public, additive v1.1) → `{asOf, source, delayed, universe:{minPrice,minAvgVol,eligibleCount,totalStocks,label}, up4, down4, upDown4Ratio, advancers, decliners, unchanged, advDecRatio, aboveSma20:{count,total,pct}, aboveSma50:{...}, aboveSma200:{...}, newHigh52, newLow52, netNewHighs, indices:{SPY,QQQ,IWM}, macroProxies:[...], history:{nasdaq,nyse}}`
+- `GET /api/wl-stats?symbols=NVDA,AAPL` (public, additive v1.1) → `{NVDA:{price,prevClose,changePct,gapPct,volume,relVol,atrPct,distHigh52Pct,newHigh52,name,asOf}}`
+
+## Manual trade plans (protected, additive v1.1; NO broker connection)
+- `GET /api/plans` → `{accountEquity, plans:[{id,symbol,direction,entry,stop,targets,riskPct,notes,status,checklist:[{text,done}],createdAt,updatedAt}]}`
+- `PUT /api/plans/settings` `{accountEquity}` → `{accountEquity}`
+- `POST /api/plans` `{symbol,direction,entry,stop,targets?,riskPct,notes?,status?,checklist?}` → `{id,...}` (400 if stop on wrong side or zero distance)
+- `PUT /api/plans/:id` `{symbol?,direction?,entry?,stop?,targets?,riskPct?,notes?,status?,checklist?}` → `{id,...}`
+- `DELETE /api/plans/:id` → `{ok:true}`
+- Directions: `long, short`. Statuses: `watching, triggered, invalidated, closed`.
 
 ## Auth & storage
-- Single user (Israel). All personal/mutating endpoints (`/api/watchlists*`, `/api/tabs`, `/api/scans/custom*`, `POST /api/breadth`) require `Authorization: Bearer <API_SECRET>`. If `API_SECRET` is unset → 503; the client then falls back to localStorage-only mode.
+- Single user (Israel). All personal/mutating endpoints (`/api/watchlists*`, `/api/tabs`, `/api/scans/custom*`, `/api/plans*`, `POST /api/breadth`) require `Authorization: Bearer <API_SECRET>`. If `API_SECRET` is unset → 503; the client then falls back to localStorage-only mode.
 - Storage abstraction: `Store {get,set,del}`. `KVStore` over Cloudflare KV binding `SEVEND_KV` when present; otherwise `FileStore` (JSON files, atomic write) for the express/dev target. Same code path selects automatically.

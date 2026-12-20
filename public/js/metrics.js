@@ -368,3 +368,181 @@ export function formatMultiple(n, digits = 2) {
   if (!isNum(n)) return '—';
   return `${n.toFixed(digits)}x`;
 }
+
+// ── Manual Trade Plan sizing & risk math (Israel's doctrine: risk % is primary) ──
+// Position size is strictly derived: shares = floor((accountEquity * riskPct / 100) / stopDistance).
+// Handles both long and short directions and rejects invalid stops or zero distances.
+export function evaluateTradePlan(plan, currentPrice = null, accountEquity = null) {
+  if (!plan || typeof plan !== 'object') {
+    return { valid: false, error: 'Missing plan' };
+  }
+  const direction = String(plan.direction || 'long').toLowerCase();
+  if (direction !== 'long' && direction !== 'short') {
+    return { valid: false, error: 'Direction must be long or short' };
+  }
+  const entry = Number(plan.entry);
+  const stop = Number(plan.stop);
+  const riskPct = Number(plan.riskPct);
+  const equity = Number(accountEquity);
+
+  if (!isNum(entry) || entry <= 0) return { valid: false, error: 'Entry trigger must be > 0' };
+  if (!isNum(stop) || stop <= 0) return { valid: false, error: 'Stop price must be > 0' };
+  if (!isNum(riskPct) || riskPct <= 0 || riskPct > 100) {
+    return { valid: false, error: 'Risk % must be between 0 and 100' };
+  }
+
+  const stopDistance = direction === 'long' ? entry - stop : stop - entry;
+  if (stopDistance <= 0) {
+    return {
+      valid: false,
+      error: direction === 'long'
+        ? 'Stop must be below entry for a long plan'
+        : 'Stop must be above entry for a short plan',
+    };
+  }
+
+  const stopDistancePctVal = (stopDistance / entry) * 100;
+  const hasEquity = isNum(equity) && equity > 0;
+  const dollarRisk = hasEquity ? equity * (riskPct / 100) : null;
+  const exactShares = dollarRisk != null ? dollarRisk / stopDistance : null;
+  const shares = exactShares != null ? Math.floor(exactShares) : null;
+  const positionValue = shares != null ? shares * entry : null;
+  const positionPct = hasEquity && positionValue != null ? (positionValue / equity) * 100 : null;
+  const actualDollarRisk = shares != null ? shares * stopDistance : null;
+
+  const hasCurrent = isNum(currentPrice) && currentPrice > 0;
+  let distToTriggerPct = null;
+  let distToStopFromCurrentPct = null;
+  if (hasCurrent) {
+    distToTriggerPct = direction === 'long'
+      ? ((entry - currentPrice) / currentPrice) * 100
+      : ((currentPrice - entry) / currentPrice) * 100;
+    distToStopFromCurrentPct = direction === 'long'
+      ? ((currentPrice - stop) / currentPrice) * 100
+      : ((stop - currentPrice) / currentPrice) * 100;
+  }
+
+  const rawTargets = Array.isArray(plan.targets) ? plan.targets : [];
+  const targetMetrics = rawTargets.map((t) => {
+    const tv = Number(t);
+    if (!isNum(tv) || tv <= 0) return { target: null, rMultiple: null, valid: false };
+    const reward = direction === 'long' ? tv - entry : entry - tv;
+    if (reward <= 0) return { target: tv, rMultiple: null, valid: false };
+    return {
+      target: tv,
+      rMultiple: reward / stopDistance,
+      gainPct: (reward / entry) * 100,
+      valid: true,
+    };
+  });
+
+  const firstValidTarget = targetMetrics.find((x) => x.valid);
+
+  return {
+    valid: true,
+    error: null,
+    direction,
+    entry,
+    stop,
+    riskPct,
+    stopDistance,
+    stopDistancePct: stopDistancePctVal,
+    dollarRisk,
+    actualDollarRisk,
+    exactShares,
+    shares,
+    positionValue,
+    positionPct,
+    currentPrice: hasCurrent ? currentPrice : null,
+    distToTriggerPct,
+    absDistToTriggerPct: distToTriggerPct != null ? Math.abs(distToTriggerPct) : null,
+    distToStopFromCurrentPct,
+    targets: targetMetrics,
+    rToTarget: firstValidTarget ? firstValidTarget.rMultiple : null,
+  };
+}
+
+// Sort plans by absolute distance to trigger (closest first); plans without a price sort last.
+export function sortPlansByTriggerDistance(plans, priceLookup) {
+  if (!Array.isArray(plans)) return [];
+  const getPrice = typeof priceLookup === 'function'
+    ? priceLookup
+    : (sym) => priceLookup?.[sym] ?? null;
+
+  return [...plans].sort((a, b) => {
+    const ea = evaluateTradePlan(a, getPrice(a.symbol));
+    const eb = evaluateTradePlan(b, getPrice(b.symbol));
+    const da = ea.absDistToTriggerPct ?? Number.POSITIVE_INFINITY;
+    const db = eb.absDistToTriggerPct ?? Number.POSITIVE_INFINITY;
+    if (da !== db) return da - db;
+    return String(a.symbol || '').localeCompare(String(b.symbol || ''));
+  });
+}
+
+// ── US equity market session state (America/New_York) ──
+export function getUsMarketSession(now = new Date()) {
+  const d = now instanceof Date ? now : new Date(now);
+  if (Number.isNaN(d.getTime())) {
+    return { state: 'closed', label: 'Market Closed', detail: 'Invalid clock', isOpen: false };
+  }
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const get = (t) => parts.find((p) => p.type === t)?.value || '';
+  const wd = get('weekday');
+  const h = Number(get('hour')) % 24;
+  const m = Number(get('minute'));
+  const mins = h * 60 + m;
+  const dateLabel = `${wd}, ${get('month')} ${get('day')}`;
+
+  if (wd === 'Sat' || wd === 'Sun') {
+    return {
+      state: 'closed',
+      label: 'Market closed',
+      detail: 'plan for Monday',
+      dateLabel,
+      isOpen: false,
+    };
+  }
+  if (mins >= 9 * 60 + 30 && mins < 16 * 60) {
+    return {
+      state: 'open',
+      label: 'Market open',
+      detail: 'regular session (ET)',
+      dateLabel,
+      isOpen: true,
+    };
+  }
+  if (mins >= 4 * 60 && mins < 9 * 60 + 30) {
+    return {
+      state: 'pre',
+      label: 'Pre-market',
+      detail: 'opens 09:30 ET',
+      dateLabel,
+      isOpen: false,
+    };
+  }
+  if (mins >= 16 * 60 && mins < 20 * 60) {
+    return {
+      state: 'after',
+      label: 'After-hours',
+      detail: 'extended session (ET)',
+      dateLabel,
+      isOpen: false,
+    };
+  }
+  return {
+    state: 'closed',
+    label: 'Market closed',
+    detail: 'overnight',
+    dateLabel,
+    isOpen: false,
+  };
+}
+

@@ -115,9 +115,11 @@ export class WatchlistUI {
       const li = document.createElement('li');
       li.className = 'wl-row';
       const q = this.quotes[item.symbol];
+      const st = this.stats[item.symbol];
+      const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : null);
       li.innerHTML = `
         <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${item.symbol}</span>
-        <span class="px num">${q && typeof q.price === 'number' ? q.price.toFixed(2) : '—'}</span>
+        <span class="px num">${px != null ? px.toFixed(2) : '—'}</span>
         ${this.cols.map((k) => this.cell(k, item)).join('')}
         <button class="note-btn" title="Edit ticker note" aria-label="Edit note">${iconSvg('edit', { size: 12 })}</button>
         <button class="rm" title="Remove symbol" aria-label="Remove">${iconSvg('close', { size: 12 })}</button>`;
@@ -140,7 +142,7 @@ export class WatchlistUI {
     try {
       const syms = l.items.map((i) => i.symbol);
       const [qs, st] = await Promise.all([
-        api.quotes(syms).catch(() => ({})),
+        api.quotes(syms, { timeoutMs: 2500 }).catch(() => ({})),
         api.wlStats(syms).catch(() => ({})),
       ]);
       this.quotes = qs || {}; this.stats = st || {};

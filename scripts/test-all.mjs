@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SUITES = [
   { name: 'metrics', file: 'metrics-test.mjs' },
+  { name: 'breadth', file: 'breadth-test.mjs' },
+  { name: 'plans', file: 'plans-test.mjs' },
+  { name: 'adapters', file: 'adapters-test.mjs' },
   { name: 'shell', file: 'shell-test.mjs' },
   { name: '52wk', file: '52wk-test.mjs' },
   { name: 'alerts', file: 'alerts-test.mjs' },

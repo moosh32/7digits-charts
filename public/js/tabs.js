@@ -113,7 +113,7 @@ export class TabsUI {
       x.symbol = sym;
       if (x.name === old) x.name = sym; // keep manual renames
     }
-    tabsStore.save(); this.render();
+    tabsStore.save(); this.render(); this.syncToggles(t);
     await this.loadTab(t);
     this.onSwitch && this.onSwitch(t);
   }

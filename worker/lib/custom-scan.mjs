@@ -135,8 +135,11 @@ export function watchlistStats(snap, symbols) {
         const f = snap.feats?.[sym] || snap.etfFeats?.[sym];
         if (!f) continue;
         out[sym] = {
-            changePct: r2(f.chg), relVol: r1(f.relVol), atrPct: r2(f.atrPct),
+            price: r2(f.price), prevClose: r2(f.prevClose),
+            changePct: r2(f.chg), gapPct: r2(f.gap),
+            volume: f.vol ?? null, relVol: r1(f.relVol), atrPct: r2(f.atrPct),
             distHigh52Pct: r2(FIELDS.distHigh52Pct(f)), newHigh52: FIELDS.newHigh52(f) === 1,
+            name: f.name || sym, asOf: snap.asOf || null,
         };
     }
     return out;

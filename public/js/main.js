@@ -1,6 +1,6 @@
 // main.js — bootstrap for the 7-DIGITS personal trading platform.
 import { api } from './api.js';
-import { tabsStore, wlStore, scanStore } from './state.js';
+import { tabsStore, wlStore, scanStore, plansStore } from './state.js';
 import { Layout7D } from './chart.js';
 import { TabsUI, toast } from './tabs.js';
 import { WatchlistUI, wireWatchlistButtons } from './watchlist.js';
@@ -12,6 +12,8 @@ import { wireShortcuts } from './shortcuts.js';
 import { iconSvg } from './icons.js';
 import { PlatformShell } from './shell.js';
 import { formatPrice, formatSignedPct } from './metrics.js';
+import { createDataAdapters } from './adapters/index.js';
+import { GamePlanUI } from './game-plan.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,6 +29,7 @@ async function boot() {
   hydrateStaticIcons();
 
   const serverOk = await api.init();
+  const adapters = createDataAdapters(api);
 
   let openTokenModal = () => {};
   const paintMode = () => {
@@ -39,11 +42,13 @@ async function boot() {
   // ── platform shell (left rail, views, freshness indicator & stale banner) ──
   let c7 = null;
   let alerts = null;
+  let gamePlan = null;
   const shell = new PlatformShell({
     api,
-    stores: { tabsStore, wlStore, scanStore },
+    stores: { tabsStore, wlStore, scanStore, plansStore },
     onViewChange: (viewId) => {
       if (viewId === 'workspace' && c7) setTimeout(() => c7.resize(), 30);
+      if (viewId === 'game-plan' && gamePlan) gamePlan.refresh();
     },
     onOpenTokenModal: () => openTokenModal(),
     onOpenAlerts: () => alerts?.open(),
@@ -76,12 +81,14 @@ async function boot() {
       const ok = await api.init();
       paintMode(); close();
       if (shell.activeView === 'settings') shell.renderSettingsView();
+      if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
       toast(ok ? 'Connected to server sync' : 'Local mode — changes saved in browser only');
     };
     $('token-clear').onclick = async () => {
       api.setSecret(null); input.value = '';
       await api.init(); paintMode(); close();
       if (shell.activeView === 'settings') shell.renderSettingsView();
+      if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
       toast('Disconnected — localStorage fallback active');
     };
   }
@@ -99,7 +106,7 @@ async function boot() {
   await refreshHealth();
   setInterval(refreshHealth, 5 * 60 * 1000);
 
-  await Promise.all([tabsStore.load(), wlStore.load(), scanStore.load()]);
+  await Promise.all([tabsStore.load(), wlStore.load(), scanStore.load(), plansStore.load()]);
 
   // ── chart ──
   c7 = new Layout7D($('chart'), api, tabsStore);
@@ -127,6 +134,17 @@ async function boot() {
   wl.refreshQuotes();
   setInterval(() => wl.refreshQuotes(), 60000);
   wireWatchlistButtons(wl);
+
+  // ── game plan (live breadth, proxy tape, movers, manual trade plans) ──
+  gamePlan = new GamePlanUI({
+    adapters,
+    api,
+    onPickSymbol: pickSymbol,
+    onOpenTokenModal: () => openTokenModal(),
+    onOpenAlerts: () => alerts?.open(),
+  });
+  gamePlan.render();
+  if (shell.activeView === 'game-plan') gamePlan.refresh();
 
   // ── screener ──
   const scan = new ScanUI(pickSymbol, wl);
@@ -166,10 +184,12 @@ async function boot() {
   async function refreshQuote() {
     const t = tabsStore.active();
     try {
-      const q = await api.quote(t.symbol);
+      const env = await adapters.quotes.getBatch([t.symbol]);
+      const q = env.ok ? env.data?.[t.symbol] : null;
       if (q && typeof q.price === 'number') {
         const chg = typeof q.changePct === 'number' ? q.changePct : null;
         $('quote-chip').innerHTML = `<b>${t.symbol}</b> <span>${formatPrice(q.price)}</span> ${chg != null ? `<span class="${chg >= 0 ? 'up' : 'dn'}">${formatSignedPct(chg)}</span>` : ''}`;
+        $('quote-chip').title = `${q.source}${q.asOf ? ' · ' + String(q.asOf).slice(0, 10) : ''}`;
       } else {
         $('quote-chip').textContent = '';
       }
@@ -206,7 +226,10 @@ async function boot() {
   setInterval(tick, 1000);
 
   if (shell.activeView === 'settings') shell.renderSettingsView();
-  window.__7d = { shell, alerts, c7, tabs, wl, scan, search, pine, api, stores: { tabsStore, wlStore, scanStore } };
+  window.__7d = {
+    shell, gamePlan, adapters, alerts, c7, tabs, wl, scan, search, pine, api,
+    stores: { tabsStore, wlStore, scanStore, plansStore },
+  };
 
   // Load initial chart bars and top quote without blocking UI responsiveness
   refreshQuote();

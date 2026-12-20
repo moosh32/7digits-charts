@@ -11,6 +11,7 @@ import {
     validateScanBody, runCustomScan, watchlistStats, ScanValidationError,
     listCustomScans, saveCustomScan, updateCustomScan, deleteCustomScan, getCustomScan,
 } from './custom-scan.mjs';
+import { computeSnapshotBreadth, computeBreadthHistoryMetrics } from './breadth-engine.mjs';
 
 const COLORS = new Set(['red', 'orange', 'yellow', 'green', 'blue']);
 const WL_KEY = 'watchlists';
@@ -298,6 +299,23 @@ export async function hBreadthPost(body, deps) {
         return { status: 500, body: { error: 'write failed' } };
     }
     return { status: 200, body: { ok: true, upserted: clean.length, total: records.length } };
+}
+
+// Additive breadth summary computed from the EOD snapshot + optional breadth history store.
+export async function hBreadthSummary(deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const summary = computeSnapshotBreadth(snap);
+    let history = { nasdaq: computeBreadthHistoryMetrics([]), nyse: computeBreadthHistoryMetrics([]) };
+    try {
+        const d = await deps.store.get(BREATH_KEY);
+        const recs = Array.isArray(d?.records) ? d.records : [];
+        history = {
+            nasdaq: computeBreadthHistoryMetrics(recs.filter((r) => r.exchange === 'nasdaq')),
+            nyse: computeBreadthHistoryMetrics(recs.filter((r) => r.exchange === 'nyse')),
+        };
+    } catch { /* no history store available */ }
+    return { status: 200, body: { ...summary, history } };
 }
 
 // ---------- snapshot refresh (protected) ----------
