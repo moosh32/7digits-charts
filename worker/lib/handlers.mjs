@@ -186,7 +186,11 @@ export function hPrebuiltScan(id) {
 export function hCustomScanRun(body, deps) {
     try {
         const v = validateScanBody(body);
-        const out = runCustomScan(deps.getSnapshot(), v.criteria, v.sort, v.limit);
+        const out = runCustomScan(deps.getSnapshot(), v.criteria, v.sort, v.limit, {
+            orGroups: v.orGroups,
+            assetType: v.assetType,
+            universe: deps.universe,
+        });
         if (out.error) return { status: 503, body: out };
         return { status: 200, body: out };
     } catch (e) {
@@ -229,8 +233,12 @@ export async function hCustomDelete(id, deps) {
 export async function hCustomRunSaved(id, body, deps) {
     const scan = await getCustomScan(deps.store, id);
     if (!scan) return { status: 404, body: { error: 'unknown scan' } };
-    const limit = body?.limit == null ? 200 : Math.max(1, Math.min(1000, Math.floor(Number(body.limit)) || 200));
-    const out = runCustomScan(deps.getSnapshot(), scan.criteria, scan.sort, limit);
+    const limit = body?.limit == null ? 500 : Math.max(1, Math.min(5000, Math.floor(Number(body.limit)) || 500));
+    const out = runCustomScan(deps.getSnapshot(), scan.criteria, scan.sort, limit, {
+        orGroups: scan.orGroups || [],
+        assetType: scan.assetType || 'stocks',
+        universe: deps.universe,
+    });
     if (out.error) return { status: 503, body: out };
     return { status: 200, body: out };
 }

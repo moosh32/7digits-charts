@@ -11,19 +11,19 @@ Base: same origin. All JSON. Errors: `{error: "message"}` (never invent data; un
 - `GET /api/symbol-info?symbol=NVDA` (additive v1.2) → `{symbol,name,exchange,type,inSnapshot,sector,industry,price,prevClose,changePct,dayHigh,dayLow,dayOpen,volume,avgVolume20,dollarVolume,avgDollarVolume20,avgDollarVolume50,marketCap,adr20,atrPct,ema20,ema50,sma20,sma50,sma200,hi52,lo52,distHigh52Pct,relVol,source,asOf}` (nulls when unavailable; never fabricated)
 
 ## Custom scans (public run; saved scans are personal → protected)
-- `POST /api/scan/run` `{criteria:[{field,op,value,value2?}], sort?:{field,dir}, limit?:200}`
-  → `{tickers:[{symbol,name,price,changePct,dollarVolume,atrPct,gapPct,relVolume,rs63vsSpy,marketCap}], count, ms, asOf}`
-- Fields: `price, dollarVolume, avgDollarVolume20, atrPct, gapPct, relVolume, sma20, sma50, sma200, priceVsSma20Pct, priceVsSma50Pct, priceVsSma200Pct, perf5, perf21, perf63, rs63vsSpy, marketCap, avgVolume20`
-- Ops: `gt, gte, lt, lte, eq, between` (`between` uses `value` + `value2`)
-- `GET /api/scans/custom` → `[{id,name,criteria,sort,createdAt,updatedAt}]`
-- `POST /api/scans/custom` `{name,criteria,sort?}` → `{id,...}`
-- `PUT /api/scans/custom/:id` `{name?,criteria?,sort?}`
+- `POST /api/scan/run` `{criteria:[{field,op,value,value2?}], orGroups?:[[{field,op,value,value2?}]], assetType?:'stocks'|'etfs'|'all', allowEmpty?:bool, sort?:{field,dir}, limit?:200}`
+  → `{tickers:[{symbol,name,price,changePct,volume,dollarVolume,avgDollarVolume20,avgDollarVolume50,relVolume,adrPct,atrPct,gapPct,distHigh52Pct,newHigh52,priceVsEma20Pct,priceVsSma20Pct,priceVsSma50Pct,priceVsSma200Pct,perf5,perf21,perf63,perf126,perf252,rsRating,rs63vsSpy,marketCap,sector,industry,etf}], count, scannedCount, universeTotal, assetType, source, industries:{items,classified,pending,reason}, ms, asOf}`
+- Fields: `price, changePct, marketCap, volume, dollarVolume, avgDollarVolume20, avgDollarVolume50, avgVolume20, relVolume, adrPct, atrPct (APTR), gapPct, distHigh52Pct, pctAboveLow52, newHigh52, priceVsEma20Pct, priceVsSma20Pct, priceVsSma50Pct, priceVsSma200Pct, sma20, sma50, sma200, perf5, perf21, perf63, perf126, perf252, rsRating (1-99), rsPct21, rsPct63, rsScoreSpy21, rsScoreSpy63, rs63vsSpy, hve, hv1`
+- Ops: `gt, gte, lt, lte, eq, between` (`between` uses `value` + `value2`). Unknown/null fields never pass numeric filters.
+- `GET /api/scans/custom` → `[{id,name,criteria,orGroups?,assetType?,sort,createdAt,updatedAt}]`
+- `POST /api/scans/custom` `{name,criteria,orGroups?,assetType?,sort?}` → `{id,...}`
+- `PUT /api/scans/custom/:id` `{name?,criteria?,orGroups?,assetType?,sort?}`
 - `DELETE /api/scans/custom/:id`
 - `POST /api/scans/custom/:id/run` `{limit?}` → same shape as `/api/scan/run`
 
 ## Prebuilt scanners (existing, keep compatible)
-- `GET /api/scans` → existing list
-- `GET /api/scan/:id` → existing result shape
+- `GET /api/scans` → `{groups, scanners}` (all 56 scanners translated to English UI; predicates unchanged)
+- `GET /api/scan/:id` → `{id, name, desc, approx, asOf, source, assetType, scannedCount, count, rows}` (legacy row keys preserved + additive Screener Pro fields)
 
 ## Watchlists v2 (protected)
 - `GET /api/watchlists` → `{lists:[{id,name,items:[{symbol,color}]}], activeListId}`

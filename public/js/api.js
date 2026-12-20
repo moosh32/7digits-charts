@@ -76,9 +76,28 @@ export const api = {
   // ── scans ──
   scannersList: () => req('/api/scans'),
   scanPrebuilt: (id) => req(`/api/scan/${encodeURIComponent(id)}`),
-  scanRun: (criteria, sort, limit) => req('/api/scan/run', { method: 'POST', body: { criteria, sort, limit } }),
+  scanRun: (criteria, sort, limit, opts = {}) => req('/api/scan/run', {
+    method: 'POST',
+    body: {
+      criteria,
+      sort,
+      limit,
+      ...(opts.orGroups?.length ? { orGroups: opts.orGroups } : {}),
+      ...(opts.assetType ? { assetType: opts.assetType } : {}),
+      ...(opts.allowEmpty ? { allowEmpty: true } : {}),
+    },
+  }),
   scansList: () => req('/api/scans/custom'),
-  scanSave: (name, criteria, sort) => req('/api/scans/custom', { method: 'POST', body: { name, criteria, sort } }),
+  scanSave: (name, criteria, sort, opts = {}) => req('/api/scans/custom', {
+    method: 'POST',
+    body: {
+      name,
+      criteria,
+      sort,
+      ...(opts.orGroups?.length ? { orGroups: opts.orGroups } : {}),
+      ...(opts.assetType && opts.assetType !== 'stocks' ? { assetType: opts.assetType } : {}),
+    },
+  }),
   scanUpdate: (id, patch) => req(`/api/scans/custom/${id}`, { method: 'PUT', body: patch }),
   scanDelete: (id) => req(`/api/scans/custom/${id}`, { method: 'DELETE' }),
   scanRunSaved: (id, limit) => req(`/api/scans/custom/${id}/run`, { method: 'POST', body: { limit } }),

@@ -73,6 +73,16 @@ const PATHS = {
     '<rect x="3" y="4" width="18" height="16" rx="1.5"/><line x1="3" y1="12" x2="21" y2="12"/>',
   layout4:
     '<rect x="3" y="4" width="18" height="16" rx="1.5"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="3" y1="12" x2="21" y2="12"/>',
+  flag:
+    '<path d="M5 4v16"/><path d="M5 5h12l-2.5 4.5L17 14H5"/>',
+  table:
+    '<rect x="3" y="4" width="18" height="16" rx="1.5"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="14" x2="21" y2="14"/><line x1="9" y1="9" x2="9" y2="20"/>',
+  grid:
+    '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  filter:
+    '<polygon points="3 4 21 4 14 12.5 14 19 10 21 10 12.5 3 4"/>',
+  chevronDown:
+    '<polyline points="6 9 12 15 18 9"/>',
 };
 
 export const ICONS = Object.freeze({ ...PATHS });

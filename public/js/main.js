@@ -44,6 +44,7 @@ async function boot() {
   let c7 = null;
   let alerts = null;
   let gamePlan = null;
+  let scan = null;
   let sidePanels = null;
   const shell = new PlatformShell({
     api,
@@ -51,6 +52,7 @@ async function boot() {
     onViewChange: (viewId) => {
       if (viewId === 'workspace' && c7) setTimeout(() => c7.resize(), 30);
       if (viewId === 'game-plan' && gamePlan) gamePlan.refresh();
+      if (viewId === 'screener' && scan) scan.ensureLoaded();
     },
     onOpenTokenModal: () => openTokenModal(),
     onOpenAlerts: () => alerts?.open(),
@@ -167,9 +169,15 @@ async function boot() {
   gamePlan.render();
   if (shell.activeView === 'game-plan') gamePlan.refresh();
 
-  // ── screener ──
-  const scan = new ScanUI(pickSymbol, wl);
+  // ── screener pro ──
+  scan = new ScanUI(pickSymbol, wl, {
+    onOpenInWorkspace: (title, rows, firstSymbol) => {
+      focusDock.setScanResults(title, rows);
+      pickSymbol(firstSymbol || rows[0]?.symbol);
+    },
+  });
   scan.render();
+  if (shell.activeView === 'screener') scan.ensureLoaded();
   $('btn-scan').onclick = () => {
     const showing = shell.activeView !== 'screener';
     showScanView(showing);
@@ -231,8 +239,20 @@ async function boot() {
     await refreshQuote();
   }
 
-  // ── shortcuts ──
-  wireShortcuts({ shell, search, pine, alerts, chart: c7, tabs, wl, activeTabId: () => tabsStore.activeId });
+  // ── shortcuts (Up/Down steps through active Scan list if Focus Dock is on Scan Results, else watchlist) ──
+  const stepNav = (delta) => {
+    const scanSyms = focusDock.getActiveSymbols();
+    if (scanSyms && scanSyms.length) {
+      const cur = tabsStore.active()?.symbol;
+      const idx = scanSyms.indexOf(cur);
+      const nextIdx = idx < 0 ? (delta >= 0 ? 0 : scanSyms.length - 1) : (idx + delta + scanSyms.length) % scanSyms.length;
+      const next = scanSyms[nextIdx];
+      pickSymbol(next);
+      return next;
+    }
+    return wl.stepSymbol(delta);
+  };
+  wireShortcuts({ shell, search, pine, alerts, chart: c7, tabs, wl: { stepSymbol: stepNav }, activeTabId: () => tabsStore.activeId });
 
   // ── resize / unload ──
   window.addEventListener('resize', () => { if (shell.activeView === 'workspace') c7.resize(); });

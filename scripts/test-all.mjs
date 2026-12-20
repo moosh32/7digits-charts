@@ -8,6 +8,8 @@ const SUITES = [
   { name: 'metrics', file: 'metrics-test.mjs' },
   { name: 'swing-hud', file: 'swing-hud-test.mjs' },
   { name: 'watchlist-cat', file: 'watchlist-cat-test.mjs' },
+  { name: 'rs-rating', file: 'rs-rating-test.mjs' },
+  { name: 'screener-pro', file: 'screener-pro-test.mjs' },
   { name: 'breadth', file: 'breadth-test.mjs' },
   { name: 'plans', file: 'plans-test.mjs' },
   { name: 'adapters', file: 'adapters-test.mjs' },

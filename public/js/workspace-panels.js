@@ -24,6 +24,7 @@ export class FocusDockUI {
     this.onResize = opts.onResize || (() => {});
     this.sourceId = this._loadSource();
     this.collapsed = this._loadCollapsed();
+    this.scanResults = null; // { title, items: [{ symbol, price, changePct, note }] }
   }
 
   _loadSource() {
@@ -36,6 +37,31 @@ export class FocusDockUI {
       if (v === '1') return false;
     } catch { /* ignore */ }
     return window.innerWidth < 1360;
+  }
+
+  setScanResults(title, rows = []) {
+    const items = rows.map((r) => ({
+      symbol: r.symbol,
+      price: typeof r.price === 'number' ? r.price : null,
+      changePct: typeof r.changePct === 'number' ? r.changePct : null,
+      note: r.name || r.detail || '',
+      color: null,
+    }));
+    this.scanResults = { title: title || 'Scan Results', items };
+    this.sourceId = '__scan__';
+    this.collapsed = false;
+    try {
+      localStorage.setItem(LS_FOCUS_OPEN, '1');
+    } catch { /* ignore */ }
+    this.render();
+    this.onResize();
+  }
+
+  getActiveSymbols() {
+    if (this.sourceId === '__scan__' && this.scanResults?.items?.length) {
+      return this.scanResults.items.map((it) => it.symbol);
+    }
+    return null;
   }
 
   toggle(force = null) {
@@ -57,17 +83,22 @@ export class FocusDockUI {
     if (!el) return;
     this.applyVisibility();
 
-    const { title, items } = resolveFocusDockItems(wlStore.lists, this.sourceId);
+    const isScan = this.sourceId === '__scan__' && this.scanResults?.items?.length;
+    const resolved = isScan
+      ? { title: this.scanResults.title, items: this.scanResults.items }
+      : resolveFocusDockItems(wlStore.lists, this.sourceId === '__scan__' ? '__focus__' : this.sourceId);
+    const { title, items } = resolved;
     const quotes = this.getQuotes();
     const stats = this.getStats();
     const activeSym = this.getActiveSymbol();
 
     el.innerHTML = `
       <div class="fd-head">
-        <span class="fd-title">${iconSvg('activity', { size: 13 })}<span>${esc(title)}</span><b class="fd-cnt num">${items.length}</b></span>
+        <span class="fd-title">${iconSvg('activity', { size: 13 })}<span title="${esc(title)}">${esc(title)}</span><b class="fd-cnt num">${items.length}</b></span>
         <select id="fd-src" class="fd-select" aria-label="Focus dock source" title="Choose Focus / Stalk source list">
-          <option value="__focus__"${this.sourceId === '__focus__' ? ' selected' : ''}>Focus / Flagged</option>
-          ${(wlStore.lists || []).map((l) => `<option value="${esc(l.id)}"${this.sourceId === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}
+          ${this.scanResults?.items?.length ? `<option value="__scan__"${isScan ? ' selected' : ''}>Scan: ${esc(this.scanResults.title)} (${this.scanResults.items.length})</option>` : ''}
+          <option value="__focus__"${!isScan && this.sourceId === '__focus__' ? ' selected' : ''}>Focus / Flagged</option>
+          ${(wlStore.lists || []).map((l) => `<option value="${esc(l.id)}"${!isScan && this.sourceId === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}
         </select>
       </div>
       <div class="fd-cols"><span>Symbol</span><span>Last / Chg%</span></div>
@@ -75,8 +106,8 @@ export class FocusDockUI {
         ${!items.length ? `<li class="fd-empty">Assign items to <b>FOCUS</b> or flag with a color to populate this stalk dock.</li>` : items.map((it) => {
           const q = quotes[it.symbol];
           const st = stats[it.symbol];
-          const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : null);
-          const chg = typeof q?.changePct === 'number' ? q.changePct : (typeof st?.changePct === 'number' ? st.changePct : null);
+          const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : (typeof it.price === 'number' ? it.price : null));
+          const chg = typeof q?.changePct === 'number' ? q.changePct : (typeof st?.changePct === 'number' ? st.changePct : (typeof it.changePct === 'number' ? it.changePct : null));
           const isAct = activeSym && activeSym === it.symbol;
           return `
             <li class="fd-row${isAct ? ' active-row' : ''}" data-symbol="${esc(it.symbol)}" title="${esc(it.note || it.symbol)}">
@@ -98,7 +129,9 @@ export class FocusDockUI {
     if (sel) {
       sel.onchange = () => {
         this.sourceId = sel.value;
-        try { localStorage.setItem(LS_FOCUS_SRC, this.sourceId); } catch { /* */ }
+        if (this.sourceId !== '__scan__') {
+          try { localStorage.setItem(LS_FOCUS_SRC, this.sourceId); } catch { /* */ }
+        }
         this.render();
       };
     }

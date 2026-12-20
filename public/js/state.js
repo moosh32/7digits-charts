@@ -150,12 +150,21 @@ export const scanStore = {
     this.scans = Array.isArray(server) ? server : local;
   },
   saveLocal() { write(LS.scans, this.scans); },
-  async saveScan(name, criteria, sort) {
+  async saveScan(name, criteria, sort, opts = {}) {
     if (api.state.serverOk) {
-      try { const r = await api.scanSave(name, criteria, sort); this.scans.push(r); this.saveLocal(); return r; }
+      try { const r = await api.scanSave(name, criteria, sort, opts); this.scans.push(r); this.saveLocal(); return r; }
       catch { /* fall through */ }
     }
-    const r = { id: uid('sc'), name, criteria, sort, createdAt: Date.now(), updatedAt: Date.now() };
+    const r = {
+      id: uid('sc'),
+      name,
+      criteria,
+      ...(opts.orGroups?.length ? { orGroups: opts.orGroups } : {}),
+      ...(opts.assetType && opts.assetType !== 'stocks' ? { assetType: opts.assetType } : {}),
+      sort,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
     this.scans.push(r); this.saveLocal(); return r;
   },
   async delete(id) {

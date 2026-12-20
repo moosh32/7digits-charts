@@ -500,7 +500,7 @@ export class PlatformShell {
               <div class="sp-row"><span class="sp-row-k">Watchlists</span><span class="sp-row-v num">${wlCount} lists · ${wlSymCount} symbols</span></div>
               <div class="sp-row"><span class="sp-row-k">Saved Scans</span><span class="sp-row-v num">${scanCount} custom scans</span></div>
               <div class="sp-row"><span class="sp-row-k">Manual Trade Plans</span><span class="sp-row-v num">${planCount} plans${equity ? ` · $${equity.toLocaleString('en-US')} equity` : ''}</span></div>
-              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.2 compatible (docs/api-contract.md)</span></div>
+              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.3 compatible (docs/api-contract.md)</span></div>
             </div>
             <div class="sp-card-actions">
               <button type="button" class="btn-primary" id="set-token">${iconSvg('lock', { size: 14 })} Configure Sync Token</button>
