@@ -40,13 +40,13 @@ async function fetchRetry(url, opts = {}, ms = 30000, tries = 3) {
 // symbol and go straight to the Yahoo fallback for the rest of the build.
 let nasdaqFails = 0, nasdaqDead = false;
 
-// Yahoo chart API fallback for daily bars (10y). Symbol dots become dashes.
+// Yahoo chart API fallback for daily bars (6y). Symbol dots become dashes.
 async function yahooDaily(symbol, etfFirst = false) {
     const ys = symbol.replace(/\./g, '-');
     for (let i = 0; i < 2; i++) {
         try {
             const r = await fetchT(
-                `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=10y&interval=1d&includePrePost=false`,
+                `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=6y&interval=1d&includePrePost=false`,
                 { headers: { 'User-Agent': UA, 'Accept': 'application/json' } }, 20000);
             if (r.status === 429) { await sleep(3000); continue; }
             if (!r.ok) return { bars: [], etf: etfFirst };
@@ -177,12 +177,16 @@ async function fetchUniverseNasdaq() {
 }
 
 // ETFs: separate screener (no marketCap column); used only by the liquid-ETF scan.
-export async function fetchEtfUniverse() {
+export async function fetchEtfUniverse(keepSymbols = null) {
     try {
         return await fetchEtfUniverseNasdaq();
     } catch {
         const all = await traderSymbols();
-        const out = all.filter((x) => x.etf).map((x) => ({ s: x.s, n: x.n, price: 0 }));
+        // Trader directory lists ~5.9k ETFs (mostly illiquid ETNs); when we
+        // have a previous snapshot, refresh only those + leveraged list.
+        let list = all.filter((x) => x.etf);
+        if (keepSymbols?.size) list = list.filter((x) => keepSymbols.has(x.s));
+        const out = list.map((x) => ({ s: x.s, n: x.n, price: 0 }));
         const have = new Set(out.map((x) => x.s));
         for (const x of LEVERAGED_ETFS) {
             if (!have.has(x.s) && /^[A-Z0-9.\-]{1,10}$/.test(x.s)) {
@@ -287,7 +291,8 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
     let eok = 0;
     try {
         log('scan snapshot: fetching ETF universe…');
-        const etfUniFull = (await fetchEtfUniverse()).filter((u) => !feats[u.s]);
+        const keepEtf = new Set(Object.keys(prev?.etfFeats || {}));
+        const etfUniFull = (await fetchEtfUniverse(keepEtf)).filter((u) => !feats[u.s]);
         const etfUni = opts.limit ? etfUniFull.slice(0, Math.min(opts.limit, 10)) : etfUniFull;
         log(`scan snapshot: ${etfUni.length} ETFs, fetching bars…`);
         let edone = 0;
