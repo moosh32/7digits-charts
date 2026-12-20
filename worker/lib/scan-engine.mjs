@@ -19,15 +19,64 @@ const int = (s) => parseInt(String(s).replace(/,/g, ''), 10) || 0;
 const fetchT = (url, opts = {}, ms = 15000) =>
     fetch(url, { ...opts, signal: AbortSignal.timeout(ms) });
 
-export async function nasdaqDaily(symbol, etfFirst = false) {
-    const order = etfFirst ? ['etf', 'stocks'] : ['stocks', 'etf'];
-    for (const ac of order) {
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+// Retry with backoff — api.nasdaq.com intermittently hangs (Dec 2026: 4 straight
+// days of timeouts from GitHub runners killed the daily refresh).
+async function fetchRetry(url, opts = {}, ms = 30000, tries = 3) {
+    let err;
+    for (let i = 0; i < tries; i++) {
+        try {
+            const r = await fetchT(url, opts, ms);
+            if (r.ok || (r.status < 500 && r.status !== 429)) return r;
+            err = new Error('HTTP ' + r.status);
+        } catch (e) { err = e; }
+        if (i < tries - 1) await sleep(2000 * 2 ** i);
+    }
+    throw err;
+}
+
+// Circuit breaker: if api.nasdaq.com keeps timing out, stop wasting 15s×2 per
+// symbol and go straight to the Yahoo fallback for the rest of the build.
+let nasdaqFails = 0, nasdaqDead = false;
+
+// Yahoo chart API fallback for daily bars (10y). Symbol dots become dashes.
+async function yahooDaily(symbol, etfFirst = false) {
+    const ys = symbol.replace(/\./g, '-');
+    for (let i = 0; i < 2; i++) {
         try {
             const r = await fetchT(
-                `https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/historical?assetclass=${ac}&fromdate=2000-01-01&limit=9999`,
-                { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
-            if (!r.ok) continue;
-            const rows = (await r.json())?.data?.tradesTable?.rows || [];
+                `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=10y&interval=1d&includePrePost=false`,
+                { headers: { 'User-Agent': UA, 'Accept': 'application/json' } }, 20000);
+            if (r.status === 429) { await sleep(3000); continue; }
+            if (!r.ok) return { bars: [], etf: etfFirst };
+            const res = (await r.json())?.chart?.result?.[0];
+            const ts = res?.timestamp || [];
+            const q = res?.indicators?.quote?.[0] || {};
+            const bars = [];
+            for (let k = 0; k < ts.length; k++) {
+                const o = q.open?.[k], h = q.high?.[k], l = q.low?.[k], c = q.close?.[k], v = q.volume?.[k] || 0;
+                if (![o, h, l, c].every(isFinite)) continue;
+                if (c < 0.01 && v < 1000) continue;
+                bars.push({ time: ts[k] * 1000, open: o, high: h, low: l, close: c, volume: v });
+            }
+            const etf = etfFirst || res?.meta?.instrumentType === 'ETF';
+            return { bars, etf };
+        } catch { await sleep(1000); }
+    }
+    return { bars: [], etf: etfFirst };
+}
+
+export async function nasdaqDaily(symbol, etfFirst = false) {
+    if (!nasdaqDead) {
+        const order = etfFirst ? ['etf', 'stocks'] : ['stocks', 'etf'];
+        for (const ac of order) {
+            try {
+                const r = await fetchT(
+                    `https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/historical?assetclass=${ac}&fromdate=2000-01-01&limit=9999`,
+                    { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
+                if (!r.ok) continue;
+                const rows = (await r.json())?.data?.tradesTable?.rows || [];
             const bars = rows.map((row) => ({
                 time: new Date(row.date + ' 00:00:00 +0000').getTime(),
                 open: num(row.open), high: num(row.high), low: num(row.low),
@@ -35,14 +84,17 @@ export async function nasdaqDaily(symbol, etfFirst = false) {
             })).filter((b) => isFinite(b.time) && isFinite(b.open) && isFinite(b.high) && isFinite(b.low) && isFinite(b.close)
                 // drop degenerate placeholder rows (sub-penny print on ~no volume — Nasdaq data glitches)
                 && !(b.close < 0.01 && b.volume < 1000));
-            if (bars.length) return { bars: bars.reverse(), etf: ac === 'etf' };
-        } catch { /* next */ }
+                if (bars.length) { nasdaqFails = 0; return { bars: bars.reverse(), etf: ac === 'etf' }; }
+            } catch {
+                if (++nasdaqFails >= 8) nasdaqDead = true;
+            }
+        }
     }
-    return { bars: [], etf: false };
+    return yahooDaily(symbol, etfFirst);
 }
 
 async function screenerPage(exchange, offset, limit = 1000) {
-    const r = await fetchT(
+    const r = await fetchRetry(
         `https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=${limit}&offset=${offset}&exchange=${exchange}`,
         { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
     if (!r.ok) throw new Error('screener ' + r.status);
@@ -55,7 +107,54 @@ function parseMoney(s) {
     return parseFloat(String(s).replace(/[$,]/g, '')) || 0;
 }
 
+// Nasdaq Trader symbol directory fallback (pipe-delimited, no price/mcap —
+// price filter is applied after bars are fetched, mcap carried from prev).
+async function traderSymbols() {
+    const files = [
+        ['https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt', 'NASDAQ'],
+        ['https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt', null],
+    ];
+    const EXMAP = { N: 'NYSE', A: 'AMEX', P: 'NYSE', Z: 'NASDAQ', V: 'AMEX' };
+    const out = [];
+    for (const [url, fixedEx] of files) {
+        const r = await fetchRetry(url, { headers: { 'User-Agent': UA } });
+        if (!r.ok) throw new Error('nasdaqtrader ' + r.status);
+        const lines = (await r.text()).split('\n');
+        const head = lines[0].split('|').map((h) => h.trim());
+        const ix = (name) => head.indexOf(name);
+        for (const line of lines.slice(1)) {
+            const c = line.split('|');
+            if (c.length < head.length - 1) continue;
+            const sym = (c[ix('NASDAQ Symbol')] || c[ix('Symbol')] || c[0] || '').trim();
+            if (!sym || sym.startsWith('File Creation')) continue;
+            if ((c[ix('Test Issue')] || '').trim() === 'Y') continue;
+            const name = (c[ix('Security Name')] || '').trim();
+            const etf = (c[ix('ETF')] || '').trim() === 'Y';
+            const ex = fixedEx || EXMAP[(c[ix('Exchange')] || '').trim()] || '';
+            if (!/^[A-Z0-9.\-]{1,10}$/.test(sym)) continue;
+            out.push({ s: sym, n: name.replace(/ Common Stock.*$/, ''), price: 0, mcap: 0, e: ex, etf });
+        }
+    }
+    const seen = new Set();
+    return out.filter((x) => (seen.has(x.s) ? false : (seen.add(x.s), true)));
+}
+
+let universeCache = null;
 export async function fetchUniverse() {
+    if (universeCache) return universeCache;
+    try {
+        universeCache = await fetchUniverseNasdaq();
+    } catch (e) {
+        nasdaqDead = true;
+        const all = await traderSymbols();
+        universeCache = all.filter((x) => !x.etf
+            && !/\b(Warrant|Rights?|Units?|Preferred|Depositary)\b/i.test(x.n));
+        if (!universeCache.length) throw e;
+    }
+    return universeCache;
+}
+
+async function fetchUniverseNasdaq() {
     const out = [];
     const EX = { nasdaq: 'NASDAQ', nyse: 'NYSE', amex: 'AMEX' };
     for (const ex of ['nasdaq', 'nyse', 'amex']) {
@@ -79,10 +178,28 @@ export async function fetchUniverse() {
 
 // ETFs: separate screener (no marketCap column); used only by the liquid-ETF scan.
 export async function fetchEtfUniverse() {
+    try {
+        return await fetchEtfUniverseNasdaq();
+    } catch {
+        const all = await traderSymbols();
+        const out = all.filter((x) => x.etf).map((x) => ({ s: x.s, n: x.n, price: 0 }));
+        const have = new Set(out.map((x) => x.s));
+        for (const x of LEVERAGED_ETFS) {
+            if (!have.has(x.s) && /^[A-Z0-9.\-]{1,10}$/.test(x.s)) {
+                out.push({ s: x.s, n: x.n, price: 10 });
+                have.add(x.s);
+            }
+        }
+        if (!out.length) throw new Error('etf universe empty');
+        return out;
+    }
+}
+
+async function fetchEtfUniverseNasdaq() {
     const out = [];
     let offset = 0, total = Infinity;
     while (offset < total) {
-        const r = await fetchT(
+        const r = await fetchRetry(
             `https://api.nasdaq.com/api/screener/etf?tableonly=true&limit=1000&offset=${offset}`,
             { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
         if (!r.ok) throw new Error('etf screener ' + r.status);
@@ -148,11 +265,15 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
     log(`scan snapshot: SPY bars ${spyBars.length}, spyPerf63 ${spyPerf63?.toFixed(2)}, fetching bars…`);
     const feats = {};
     let done = 0;
-    const results = await pool(uni, 16, async (u) => {
+    const results = await pool(uni, 10, async (u) => {
         const { bars, etf } = await nasdaqDaily(u.s);
         if (++done % 500 === 0) log(`scan snapshot: ${done}/${uni.length}…`);
         if (!bars.length) return null;
-        return computeFeatures(u.s, u.n, bars, { mcap: u.mcap, etf, spy: spyMap });
+        // fallback universe has no price/mcap: apply the $2 floor from bars,
+        // carry mcap from the previous snapshot when available
+        if (!u.price && bars[bars.length - 1].close < 2) return null;
+        const mcap = u.mcap || prev?.feats?.[u.s]?.mcap || 0;
+        return computeFeatures(u.s, u.n, bars, { mcap, etf, spy: spyMap });
     });
     let ok = 0;
     const prevFeats = prev?.feats || {};
@@ -170,10 +291,11 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
         const etfUni = opts.limit ? etfUniFull.slice(0, Math.min(opts.limit, 10)) : etfUniFull;
         log(`scan snapshot: ${etfUni.length} ETFs, fetching bars…`);
         let edone = 0;
-        const eresults = await pool(etfUni, 12, async (u) => {
+        const eresults = await pool(etfUni, 8, async (u) => {
             const { bars } = await nasdaqDaily(u.s, true);
             if (++edone % 500 === 0) log(`scan snapshot ETFs: ${edone}/${etfUni.length}…`);
             if (!bars.length) return null;
+            if (!u.price && bars[bars.length - 1].close < 2) return null;
             return computeFeatures(u.s, u.n, bars, { etf: true });
         });
         for (const f of eresults) if (f) { etfFeats[f.s] = f; eok++; }
@@ -184,5 +306,8 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
     const prevEtf = prev?.etfFeats || {};
     for (const sym of Object.keys(prevEtf)) if (!etfFeats[sym]) etfFeats[sym] = prevEtf[sym];
     log(`scan snapshot done: ${ok} stocks + ${eok} ETFs`);
+    // Never publish a stale snapshot dressed as fresh: if nothing refreshed,
+    // fail loudly so the workflow (and its alerts) do not run on old data.
+    if (!opts.limit && ok === 0) throw new Error('snapshot refresh produced 0 fresh stocks — all data sources failed');
     return { v: SNAP_VERSION, asOf: new Date().toISOString(), feats, etfFeats, spyPerf63 };
 }
