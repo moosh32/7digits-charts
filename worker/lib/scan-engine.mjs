@@ -43,12 +43,14 @@ let nasdaqFails = 0, nasdaqDead = false;
 // Yahoo chart API fallback for daily bars (6y). Symbol dots become dashes.
 async function yahooDaily(symbol, etfFirst = false) {
     const ys = symbol.replace(/\./g, '-');
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
         try {
+            // rotate hosts — Yahoo throttles per host/IP (~100 req/min observed)
+            const host = (symbol.charCodeAt(0) + i) % 2 ? 'query1' : 'query2';
             const r = await fetchT(
-                `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=6y&interval=1d&includePrePost=false`,
+                `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=6y&interval=1d&includePrePost=false`,
                 { headers: { 'User-Agent': UA, 'Accept': 'application/json' } }, 20000);
-            if (r.status === 429) { await sleep(3000); continue; }
+            if (r.status === 429) { await sleep(5000); continue; }
             if (!r.ok) return { bars: [], etf: etfFirst };
             const res = (await r.json())?.chart?.result?.[0];
             const ts = res?.timestamp || [];
@@ -140,7 +142,7 @@ async function traderSymbols() {
 }
 
 let universeCache = null;
-export async function fetchUniverse() {
+export async function fetchUniverse(keepSymbols = null) {
     if (universeCache) return universeCache;
     try {
         universeCache = await fetchUniverseNasdaq();
@@ -149,6 +151,11 @@ export async function fetchUniverse() {
         const all = await traderSymbols();
         universeCache = all.filter((x) => !x.etf
             && !/\b(Warrant|Rights?|Units?|Preferred|Depositary)\b/i.test(x.n));
+        // With a previous snapshot, refresh only its (already price/mcap
+        // filtered) symbols — Yahoo fallback pace cannot carry the full
+        // directory inside the workflow timeout. New listings wait for Nasdaq.
+        if (keepSymbols?.size > 1000)
+            universeCache = universeCache.filter((x) => keepSymbols.has(x.s));
         if (!universeCache.length) throw e;
     }
     return universeCache;
@@ -250,13 +257,14 @@ async function pool(items, conc, fn) {
 // `log` (optional): line logger.
 export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
     log('scan snapshot refresh: fetching universe…');
-    const uniFull = await fetchUniverse();
+    const uniFull = await fetchUniverse(new Set(Object.keys(prev?.feats || {})));
     // opts.limit: smoke-test mode — only process the first N symbols, and the
     // caller should NOT persist the result (it's a partial snapshot).
     const uni = opts.limit ? uniFull.slice(0, opts.limit) : uniFull;
     if (opts.limit) log(`scan snapshot: LIMIT MODE — ${uni.length}/${uniFull.length} symbols (not for publishing)`);
     log('scan snapshot: fetching SPY bars for RS alignment…');
-    const spyBars = (await nasdaqDaily('SPY')).bars;
+    let spyBars = (await nasdaqDaily('SPY')).bars;
+    for (let i = 0; !spyBars.length && i < 5; i++) { await sleep(4000); spyBars = (await nasdaqDaily('SPY')).bars; }
     const spyMap = new Map();
     for (const b of spyBars) spyMap.set(new Date(b.time).toISOString().slice(0, 10), b.close);
     // SPY 63-trading-day performance — basis for the rs63vsSpy custom-scan field
@@ -269,7 +277,7 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
     log(`scan snapshot: SPY bars ${spyBars.length}, spyPerf63 ${spyPerf63?.toFixed(2)}, fetching bars…`);
     const feats = {};
     let done = 0;
-    const results = await pool(uni, 10, async (u) => {
+    const results = await pool(uni, 32, async (u) => {
         const { bars, etf } = await nasdaqDaily(u.s);
         if (++done % 500 === 0) log(`scan snapshot: ${done}/${uni.length}…`);
         if (!bars.length) return null;
@@ -296,7 +304,7 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
         const etfUni = opts.limit ? etfUniFull.slice(0, Math.min(opts.limit, 10)) : etfUniFull;
         log(`scan snapshot: ${etfUni.length} ETFs, fetching bars…`);
         let edone = 0;
-        const eresults = await pool(etfUni, 8, async (u) => {
+        const eresults = await pool(etfUni, 24, async (u) => {
             const { bars } = await nasdaqDaily(u.s, true);
             if (++edone % 500 === 0) log(`scan snapshot ETFs: ${edone}/${etfUni.length}…`);
             if (!bars.length) return null;
