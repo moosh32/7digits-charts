@@ -303,6 +303,11 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
         if (b > 0) spyPerf63 = (a / b - 1) * 100;
     }
     log(`scan snapshot: SPY bars ${spyBars.length}, spyPerf63 ${spyPerf63?.toFixed(2)}, fetching bars…`);
+    // Fail fast when both Nasdaq and Yahoo are unreachable from this host —
+    // caller (refresh script) falls back to Python/yfinance instead of
+    // burning the whole workflow timeout on 4k doomed requests.
+    if (!spyBars.length && nasdaqDead && !opts.limit)
+        throw new Error('both Nasdaq and Yahoo unreachable from this host');
     const feats = {};
     let done = 0;
     const results = await pool(uni, 24, async (u) => {
@@ -352,5 +357,38 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
     // Never publish a stale snapshot dressed as fresh: if nothing refreshed,
     // fail loudly so the workflow (and its alerts) do not run on old data.
     if (!opts.limit && ok === 0) throw new Error('snapshot refresh produced 0 fresh stocks — all data sources failed');
+    return { v: SNAP_VERSION, asOf: new Date().toISOString(), feats, etfFeats, spyPerf63 };
+}
+
+// Build snapshot from pre-fetched bars (Python/yfinance fallback path —
+// yfinance reaches Yahoo from GitHub runners where raw chart API gets 429).
+// barsMap: { SYM: [[timeMs, open, high, low, close, volume], ...] }
+export async function buildSnapshotFromBars(prev, barsMap, log = () => {}) {
+    const uni = await fetchUniverse(new Set(Object.keys(prev?.feats || {})));
+    const spyBars = (barsMap['SPY'] || []).map((a) => ({ time: a[0], open: a[1], high: a[2], low: a[3], close: a[4], volume: a[5] }));
+    const spyMap = new Map();
+    for (const b of spyBars) spyMap.set(new Date(b.time).toISOString().slice(0, 10), b.close);
+    let spyPerf63 = null;
+    if (spyBars.length > 64) {
+        const a = spyBars[spyBars.length - 1].close, b = spyBars[spyBars.length - 64].close;
+        if (b > 0) spyPerf63 = (a / b - 1) * 100;
+    }
+    log(`snapshot from bars: SPY ${spyBars.length} bars, universe ${uni.length}`);
+    const feats = {};
+    let ok = 0;
+    for (const u of uni) {
+        const raw = barsMap[u.s] || barsMap[u.s.replace(/\./g, '-')] || [];
+        if (!raw.length) continue;
+        const bars = raw.map((a) => ({ time: a[0], open: a[1], high: a[2], low: a[3], close: a[4], volume: a[5] }));
+        if (!u.price && bars[bars.length - 1].close < 2) continue;
+        const mcap = u.mcap || prev?.feats?.[u.s]?.mcap || 0;
+        const f = computeFeatures(u.s, u.n, bars, { mcap, etf: false, spy: spyMap });
+        if (f) { feats[f.s] = f; ok++; }
+    }
+    const prevFeats = prev?.feats || {};
+    for (const sym of Object.keys(prevFeats)) if (!feats[sym]) feats[sym] = prevFeats[sym];
+    const etfFeats = { ...(prev?.etfFeats || {}) };
+    log(`snapshot from bars done: ${ok} fresh stocks, ${Object.keys(etfFeats).length} ETF feats kept`);
+    if (ok === 0) throw new Error('snapshot from bars produced 0 fresh stocks');
     return { v: SNAP_VERSION, asOf: new Date().toISOString(), feats, etfFeats, spyPerf63 };
 }
