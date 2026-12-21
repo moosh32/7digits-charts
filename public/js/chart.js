@@ -37,7 +37,7 @@ export function drawingToolExists(t) { return TOOL_TYPES.has(t); }
 const PINE_SRC = {
   ma20: `//@version=6
 indicator("MA 20", overlay=true)
-plot(ta.sma(close, 20), "MA20", color.new(#c9a227, 0), 2)`,
+plot(ta.sma(close, 20), "MA20", color.new(#3b82f6, 0), 2)`,
   ma50: `//@version=6
 indicator("MA 50", overlay=true)
 plot(ta.sma(close, 50), "MA50", color.new(#3b82f6, 0), 2)`,

@@ -370,7 +370,7 @@ export class RotationDrawer {
               </div>
             </div>
             <div class="cotd-pct-big num">
-              <span class="cotd-pct-num" style="color:${(r.heatScore ?? 0) >= 75 ? '#22C55E' : (r.heatScore ?? 0) >= 60 ? '#C9A227' : '#F4F4F5'}">${r.heatScore ?? '—'}</span>
+              <span class="cotd-pct-num" style="color:${(r.heatScore ?? 0) >= 75 ? '#22C55E' : (r.heatScore ?? 0) >= 60 ? '#3B82F6' : '#E6EDF3'}">${r.heatScore ?? '—'}</span>
               <span class="cotd-pct-lbl">Heat Score</span>
             </div>
           </div>

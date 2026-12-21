@@ -187,7 +187,7 @@ export class PlatformShell {
             title="${v.label} (${v.shortcut})${v.live ? '' : ' — Planned'}"
             aria-label="${v.label}"
             aria-current="${v.id === this.activeView ? 'page' : 'false'}">
-            ${iconSvg(v.icon, { size: 18 })}
+            ${iconSvg(v.icon, { size: 18, strokeWidth: 1.5 })}
           </button>`).join('')}
       </nav>
       <div class="rail-spacer"></div>
@@ -196,18 +196,18 @@ export class PlatformShell {
           <span class="status-dot dot-missing" id="rail-freshness-dot"></span>
         </button>
         <button class="rail-btn" id="rail-alerts" title="EOD Alerts (Alt+A)" aria-label="EOD Alerts">
-          ${iconSvg('bell', { size: 17 })}
+          ${iconSvg('bell', { size: 18, strokeWidth: 1.5 })}
           <span class="rail-badge" id="rail-alerts-badge" hidden>0</span>
         </button>
         <button class="rail-btn" id="rail-help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-          ${iconSvg('help', { size: 17 })}
+          ${iconSvg('help', { size: 18, strokeWidth: 1.5 })}
         </button>
         <button class="rail-btn${settingsView.id === this.activeView ? ' active' : ''}"
           data-view="settings"
           title="${settingsView.label} (${settingsView.shortcut})"
           aria-label="${settingsView.label}"
           aria-current="${settingsView.id === this.activeView ? 'page' : 'false'}">
-          ${iconSvg('settings', { size: 18 })}
+          ${iconSvg('settings', { size: 18, strokeWidth: 1.5 })}
         </button>
       </div>
     `;

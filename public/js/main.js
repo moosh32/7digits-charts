@@ -42,7 +42,7 @@ async function boot() {
   const paintMode = () => {
     const ok = api.state.serverOk;
     $('sb-mode').textContent = ok ? 'Server Synced' : 'Local Mode';
-    $('sb-mode').style.color = ok ? 'var(--up)' : 'var(--gold)';
+    $('sb-mode').style.color = ok ? 'var(--up)' : 'var(--muted)';
   };
   paintMode();
 

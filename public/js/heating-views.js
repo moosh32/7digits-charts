@@ -98,7 +98,7 @@ function renderGroupRrgSvg(rows, meta, opts = {}) {
   const maxLabels = rows.length <= 20 ? rows.length : 18;
   const L = computeRrgScatterLayout(rows, 880, 350);
   const qColor = {
-    Leading: '#22C55E', Improving: '#C9A227', Weakening: '#F59E0B', Lagging: '#EF4444', pending: '#71717A',
+    Leading: '#22C55E', Improving: '#3B82F6', Weakening: '#F59E0B', Lagging: '#EF4444', pending: '#58616D',
   };
 
   // Label priority: search hits first, then highest Heat Score / RS so the map stays readable even at 143 dots.
@@ -173,22 +173,22 @@ function renderGroupRrgSvg(rows, meta, opts = {}) {
         <div class="rrg-hover-tip num" id="rrg-hover-tip" hidden></div>
         <svg class="rrg-svg" viewBox="0 0 ${L.width} ${L.height}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(title)}">
           <defs><clipPath id="rrg-clip-${kind}"><rect x="${L.padL}" y="${L.padT}" width="${L.plotW}" height="${L.plotH}" /></clipPath></defs>
-          <rect x="${L.padL}" y="${L.padT}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(201,162,39,0.06)" />
-          <rect x="${L.cx}" y="${L.padT}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(34,197,94,0.07)" />
-          <rect x="${L.padL}" y="${L.cy}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(239,68,68,0.07)" />
-          <rect x="${L.cx}" y="${L.cy}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(245,158,11,0.05)" />
-          <line x1="${L.padL}" x2="${L.width - L.padR}" y1="${L.cy}" y2="${L.cy}" stroke="rgba(244,244,245,0.28)" stroke-dasharray="3 3" stroke-width="1" />
-          <line x1="${L.cx}" x2="${L.cx}" y1="${L.padT}" y2="${L.height - L.padB}" stroke="rgba(244,244,245,0.28)" stroke-dasharray="3 3" stroke-width="1" />
-          <rect x="${L.padL}" y="${L.padT}" width="${L.plotW}" height="${L.plotH}" fill="none" stroke="rgba(255,255,255,0.08)" />
-          <text x="${L.padL + 8}" y="${L.padT + 15}" fill="rgba(201,162,39,0.75)" font-size="10" font-weight="700">IMPROVING</text>
-          <text x="${L.width - L.padR - 8}" y="${L.padT + 15}" text-anchor="end" fill="rgba(34,197,94,0.85)" font-size="10" font-weight="700">LEADING</text>
-          <text x="${L.padL + 8}" y="${L.height - L.padB - 8}" fill="rgba(239,68,68,0.80)" font-size="10" font-weight="700">LAGGING</text>
-          <text x="${L.width - L.padR - 8}" y="${L.height - L.padB - 8}" text-anchor="end" fill="rgba(245,158,11,0.75)" font-size="10" font-weight="700">WEAKENING</text>
+          <rect x="${L.padL}" y="${L.padT}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(59,130,246,0.05)" />
+          <rect x="${L.cx}" y="${L.padT}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(34,197,94,0.05)" />
+          <rect x="${L.padL}" y="${L.cy}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(239,68,68,0.05)" />
+          <rect x="${L.cx}" y="${L.cy}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(245,158,11,0.04)" />
+          <line x1="${L.padL}" x2="${L.width - L.padR}" y1="${L.cy}" y2="${L.cy}" stroke="rgba(230,237,243,0.22)" stroke-dasharray="3 3" stroke-width="1" />
+          <line x1="${L.cx}" x2="${L.cx}" y1="${L.padT}" y2="${L.height - L.padB}" stroke="rgba(230,237,243,0.22)" stroke-dasharray="3 3" stroke-width="1" />
+          <rect x="${L.padL}" y="${L.padT}" width="${L.plotW}" height="${L.plotH}" fill="none" stroke="#1E242D" />
+          <text x="${L.padL + 8}" y="${L.padT + 15}" fill="rgba(59,130,246,0.85)" font-size="11" font-weight="500">IMPROVING</text>
+          <text x="${L.width - L.padR - 8}" y="${L.padT + 15}" text-anchor="end" fill="rgba(34,197,94,0.85)" font-size="11" font-weight="500">LEADING</text>
+          <text x="${L.padL + 8}" y="${L.height - L.padB - 8}" fill="rgba(239,68,68,0.85)" font-size="11" font-weight="500">LAGGING</text>
+          <text x="${L.width - L.padR - 8}" y="${L.height - L.padB - 8}" text-anchor="end" fill="rgba(245,158,11,0.8)" font-size="11" font-weight="500">WEAKENING</text>
 
           <g clip-path="url(#rrg-clip-${kind})">
             ${rows.map((r) => {
               if (!r.trail?.length || r.rsRatio == null || r.rsMomentum == null) return '';
-              const col = qColor[r.quadrant] || '#A1A1AA';
+              const col = qColor[r.quadrant] || '#8B949E';
               const pts = [...r.trail, { rsRatio: r.rsRatio, rsMomentum: r.rsMomentum }];
               const poly = pts.map((p) => `${L.xOf(p.rsRatio)},${L.yOf(p.rsMomentum)}`).join(' ');
               return `<polyline points="${poly}" fill="none" stroke="${col}" stroke-opacity="0.52" stroke-width="1.3" />`;
@@ -198,7 +198,7 @@ function renderGroupRrgSvg(rows, meta, opts = {}) {
           ${rows.map((r) => {
             if (r.rsRatio == null || r.rsMomentum == null) return '';
             const key = r.id || r.name;
-            const col = qColor[r.quadrant] || '#A1A1AA';
+            const col = qColor[r.quadrant] || '#8B949E';
             const x0 = L.xOf(r.rsRatio), y0 = L.yOf(r.rsMomentum);
             const isMatch = searchUpper && (r.name.toUpperCase().includes(searchUpper) || (r.symbol || '').toUpperCase().includes(searchUpper));
             const pos = labelPos.get(key);
@@ -210,16 +210,16 @@ function renderGroupRrgSvg(rows, meta, opts = {}) {
             return `
               <g class="rrg-node ${isMatch ? 'is-match' : ''}" data-grp-open-kind="${kind}" data-grp-open-id="${esc(r.kind === 'theme' ? r.symbol : r.name)}" data-rrg-tip="${esc(tip)}">
                 <title>${esc(tip)}</title>
-                ${pos?.shifted ? `<line x1="${x0}" y1="${y0}" x2="${pos.lx + (pos.anchor === 'start' ? -2 : 2)}" y2="${pos.ly - 3}" stroke="rgba(255,255,255,0.18)" stroke-width="0.8" />` : ''}
-                ${isMatch ? `<circle cx="${x0}" cy="${y0}" r="${rad + 4}" fill="none" stroke="#C9A227" stroke-width="1.5" stroke-opacity="0.8" />` : ''}
-                <circle cx="${x0}" cy="${y0}" r="${rad.toFixed(1)}" fill="${col}" stroke="#09090B" stroke-width="1.2" fill-opacity="${rows.length > 60 && !pos && !isMatch ? '0.68' : '0.94'}" />
-                ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="${isMatch ? '#FDE68A' : '#E4E4E7'}" font-size="8.8" font-weight="${isMatch ? '700' : '600'}">${esc(pos.lbl)}</text>` : ''}
+                ${pos?.shifted ? `<line x1="${x0}" y1="${y0}" x2="${pos.lx + (pos.anchor === 'start' ? -2 : 2)}" y2="${pos.ly - 3}" stroke="rgba(230,237,243,0.18)" stroke-width="0.8" />` : ''}
+                ${isMatch ? `<circle cx="${x0}" cy="${y0}" r="${rad + 4}" fill="none" stroke="#3B82F6" stroke-width="1.5" stroke-opacity="0.9" />` : ''}
+                <circle cx="${x0}" cy="${y0}" r="${rad.toFixed(1)}" fill="${col}" stroke="#0B0E11" stroke-width="1.2" fill-opacity="${rows.length > 60 && !pos && !isMatch ? '0.68' : '0.94'}" />
+                ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="${isMatch ? '#3B82F6' : '#E6EDF3'}" font-size="9.5" font-weight="${isMatch ? '600' : '500'}">${esc(pos.lbl)}</text>` : ''}
               </g>
             `;
           }).join('')}
 
-          <text x="${L.cx}" y="${L.height - 9}" text-anchor="middle" fill="#A1A1AA" font-size="10">RS-Ratio vs ${esc(meta.benchmark?.symbol || 'Avg')} (100 = even · bubble = ${kind === 'industry' ? 'up/dn vol' : 'share vs 20d'})</text>
-          <text x="14" y="${L.cy}" text-anchor="middle" fill="#A1A1AA" font-size="10" transform="rotate(-90 14 ${L.cy})">RS-Momentum (turning thrust ↑)</text>
+          <text x="${L.cx}" y="${L.height - 9}" text-anchor="middle" fill="#8B949E" font-size="11">RS-Ratio vs ${esc(meta.benchmark?.symbol || 'Avg')} (100 = even · bubble = ${kind === 'industry' ? 'up/dn vol' : 'share vs 20d'})</text>
+          <text x="14" y="${L.cy}" text-anchor="middle" fill="#8B949E" font-size="11" transform="rotate(-90 14 ${L.cy})">RS-Momentum (turning thrust ↑)</text>
         </svg>
       </div>
     </div>

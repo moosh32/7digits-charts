@@ -251,7 +251,7 @@ export class CalendarUI {
       <div class="cal-kpi-row num">
         <div class="cal-kpi"><span class="cal-k">Reports in View</span><span class="cal-v">${total}</span></div>
         <div class="cal-kpi"><span class="cal-k">BMO / AMC</span><span class="cal-v">${bmo} / ${amc}</span></div>
-        <div class="cal-kpi"><span class="cal-k">Watchlist Matches</span><span class="cal-v ${wlHits ? 'gold' : ''}">${wlHits}</span></div>
+        <div class="cal-kpi"><span class="cal-k">Watchlist Matches</span><span class="cal-v ${wlHits ? 'accent' : ''}">${wlHits}</span></div>
         <div class="cal-kpi"><span class="cal-k">Coverage Window</span><span class="cal-v cal-v-sm">${esc(this.earnings.windowStart)} → ${esc(this.earnings.windowEnd)}</span></div>
       </div>
     `;

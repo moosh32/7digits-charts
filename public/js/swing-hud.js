@@ -203,7 +203,7 @@ export function buildPlanOverlayPine(symbol, plans = []) {
     const dir = p.direction === 'short' ? 'SHORT' : 'LONG';
     const entry = Number(p.entry);
     const stop = Number(p.stop);
-    lines.push(`hline(${entry}, "${dir} Trigger${tag} ${formatPrice(entry)}", color.new(#c9a227, 0), hline.style_solid, 1)`);
+    lines.push(`hline(${entry}, "${dir} Trigger${tag} ${formatPrice(entry)}", color.new(#3b82f6, 0), hline.style_solid, 1)`);
     lines.push(`hline(${stop}, "Stop${tag} ${formatPrice(stop)}", color.new(#ef4444, 0), hline.style_dashed, 1)`);
     const targets = Array.isArray(p.targets) ? p.targets.slice(0, 2) : [];
     targets.forEach((t, ti) => {

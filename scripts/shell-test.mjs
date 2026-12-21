@@ -52,11 +52,12 @@ for (const rel of uiFiles) {
 }
 ok('zero emoji characters in UI HTML/JS', emojiHits.length === 0, emojiHits.join('; '));
 
-// 4. Design tokens & tabular numbers present in styles.css
+// 4. Unified Ticket 12/13 design tokens, tabular numbers, and zero brand gold in styles.css
 const css = fs.readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
-const requiredTokens = ['#000000', '#09090B', '#0F1012', '#141518', '#1E2025', '#F4F4F5', '#A1A1AA', '#22C55E', '#EF4444', '#F59E0B', '#C9A227', 'tabular-nums'];
+const requiredTokens = ['#0B0E11', '#11151A', '#171C23', '#1C222B', '#222A35', '#1E242D', '#E6EDF3', '#8B949E', '#58616D', '#22C55E', '#EF4444', '#F59E0B', '#3B82F6', 'tabular-nums'];
 const missingTokens = requiredTokens.filter((t) => !css.includes(t));
 ok('design tokens & tabular-nums present in styles.css', missingTokens.length === 0, missingTokens.join(', '));
+ok('zero brand gold #C9A227 or --gold in styles.css', !/#c9a227|--gold/i.test(css));
 
 // 5. Right watchlist layout verified in styles.css (border-left on desktop, right: 0 drawer on <=1280px)
 ok('right watchlist panel styling present', css.includes('border-left: 1px solid var(--border)') && css.includes('right: 0;'));

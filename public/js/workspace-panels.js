@@ -96,7 +96,7 @@ export class FocusDockUI {
     el.innerHTML = `
       <div class="fd-head">
         <span class="fd-title">${iconSvg('activity', { size: 13 })}<span title="${esc(title)}">${esc(title)}</span><b class="fd-cnt num">${items.length}</b></span>
-        <select id="fd-src" class="fd-select" aria-label="Focus dock source" title="Choose Focus / Stalk source list">
+        <select id="fd-src" class="fd-select" aria-label="Side list source" title="Choose side list source">
           ${this.scanResults?.items?.length ? `<option value="__scan__"${isScan ? ' selected' : ''}>Scan: ${esc(this.scanResults.title)} (${this.scanResults.items.length})</option>` : ''}
           <option value="__focus__"${!isScan && this.sourceId === '__focus__' ? ' selected' : ''}>Focus / Flagged</option>
           ${(wlStore.lists || []).map((l) => `<option value="${esc(l.id)}"${!isScan && this.sourceId === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}

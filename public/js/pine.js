@@ -13,8 +13,8 @@ import { showScanView } from './scan.js';
 
 const DEFAULT_CODE = `//@version=6
 indicator("My Overlay", overlay=true)
-// Example: 20-period SMA in 7-DIGITS gold accent
-plot(ta.sma(close, 20), "SMA20", color.new(#c9a227, 0), 2)
+// Example: 20-period SMA in #3B82F6 accent
+plot(ta.sma(close, 20), "SMA20", color.new(#3b82f6, 0), 2)
 
 // To run as scan: return a plot named "signal" (non-zero = match)
 // signal = ta.crossover(ta.sma(close, 20), ta.sma(close, 50)) ? 1 : 0

@@ -30,7 +30,7 @@ function distTone(v) {
   return 'neutral';
 }
 
-function sparkSvg(vals, stroke = '#C9A227', w = 220, h = 42) {
+function sparkSvg(vals, stroke = '#3B82F6', w = 220, h = 42) {
   const clean = vals.filter((v) => typeof v === 'number' && Number.isFinite(v));
   if (clean.length < 2) return '';
   const min = Math.min(...clean);
@@ -272,7 +272,7 @@ export class MarketEnvUI {
               </div>
               <div class="me-spark-box">
                 <span class="me-b-k">10Y Yield (Trailing ${tr.history?.length || 0} sessions)</span>
-                ${sparkSvg((tr.history || []).map((p) => p.y10), '#C9A227', 420, 56)}
+                ${sparkSvg((tr.history || []).map((p) => p.y10), '#3B82F6', 420, 56)}
               </div>
             ` : `<div class="gp-pending-box"><p>Treasury yield curve XML not loaded. Run: node scripts/refresh-macro-and-holidays.mjs</p></div>`}
           </div>
@@ -404,7 +404,7 @@ export class MarketEnvUI {
             const vals = (s.history || []).map((p) => p[1]);
             const stroke = s.id === 'payrolls'
               ? (s.latestValue >= 0 ? '#22C55E' : '#EF4444')
-              : s.id === 'unemployment' ? '#F59E0B' : '#C9A227';
+              : s.id === 'unemployment' ? '#F59E0B' : '#3B82F6';
             const deltaCls = s.delta == null || s.delta === 0 ? 'muted'
               : (s.id === 'cpi_yoy' || s.id === 'core_cpi_yoy' || s.id === 'unemployment')
                 ? (s.delta < 0 ? 'soft-up' : 'soft-dn')

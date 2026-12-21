@@ -69,7 +69,7 @@ function renderRrgSvg(rot) {
   if (!rows.length) return `<div class="err">No classified sectors available.</div>`;
   const L = computeRrgScatterLayout(rows);
   const qColor = {
-    Leading: '#22C55E', Improving: '#C9A227', Weakening: '#F59E0B', Lagging: '#EF4444', pending: '#71717A',
+    Leading: '#22C55E', Improving: '#3B82F6', Weakening: '#F59E0B', Lagging: '#EF4444', pending: '#58616D',
   };
   const shortNameOf = (name) => name
     .replace('Consumer Discretionary', 'Cons. Disc')
@@ -126,17 +126,17 @@ function renderRrgSvg(rot) {
       </div>
       <svg class="rrg-svg" viewBox="0 0 ${L.width} ${L.height}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Sector rotation quadrant chart">
         <defs><clipPath id="rrg-plot-clip"><rect x="${L.padL}" y="${L.padT}" width="${L.plotW}" height="${L.plotH}" /></clipPath></defs>
-        <rect x="${L.padL}" y="${L.padT}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(201,162,39,0.06)" />
-        <rect x="${L.cx}" y="${L.padT}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(34,197,94,0.07)" />
-        <rect x="${L.padL}" y="${L.cy}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(239,68,68,0.07)" />
-        <rect x="${L.cx}" y="${L.cy}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(245,158,11,0.05)" />
-        <line x1="${L.padL}" x2="${L.width - L.padR}" y1="${L.cy}" y2="${L.cy}" stroke="rgba(244,244,245,0.28)" stroke-dasharray="3 3" stroke-width="1" />
-        <line x1="${L.cx}" x2="${L.cx}" y1="${L.padT}" y2="${L.height - L.padB}" stroke="rgba(244,244,245,0.28)" stroke-dasharray="3 3" stroke-width="1" />
-        <rect x="${L.padL}" y="${L.padT}" width="${L.plotW}" height="${L.plotH}" fill="none" stroke="rgba(255,255,255,0.08)" />
-        <text x="${L.padL + 8}" y="${L.padT + 15}" fill="rgba(201,162,39,0.72)" font-size="10" font-weight="700">IMPROVING</text>
-        <text x="${L.width - L.padR - 8}" y="${L.padT + 15}" text-anchor="end" fill="rgba(34,197,94,0.82)" font-size="10" font-weight="700">LEADING</text>
-        <text x="${L.padL + 8}" y="${L.height - L.padB - 8}" fill="rgba(239,68,68,0.78)" font-size="10" font-weight="700">LAGGING</text>
-        <text x="${L.width - L.padR - 8}" y="${L.height - L.padB - 8}" text-anchor="end" fill="rgba(245,158,11,0.72)" font-size="10" font-weight="700">WEAKENING</text>
+        <rect x="${L.padL}" y="${L.padT}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(59,130,246,0.05)" />
+        <rect x="${L.cx}" y="${L.padT}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(34,197,94,0.05)" />
+        <rect x="${L.padL}" y="${L.cy}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(239,68,68,0.05)" />
+        <rect x="${L.cx}" y="${L.cy}" width="${L.plotW / 2}" height="${L.plotH / 2}" fill="rgba(245,158,11,0.04)" />
+        <line x1="${L.padL}" x2="${L.width - L.padR}" y1="${L.cy}" y2="${L.cy}" stroke="rgba(230,237,243,0.22)" stroke-dasharray="3 3" stroke-width="1" />
+        <line x1="${L.cx}" x2="${L.cx}" y1="${L.padT}" y2="${L.height - L.padB}" stroke="rgba(230,237,243,0.22)" stroke-dasharray="3 3" stroke-width="1" />
+        <rect x="${L.padL}" y="${L.padT}" width="${L.plotW}" height="${L.plotH}" fill="none" stroke="#1E242D" />
+        <text x="${L.padL + 8}" y="${L.padT + 15}" fill="rgba(59,130,246,0.85)" font-size="11" font-weight="500">IMPROVING</text>
+        <text x="${L.width - L.padR - 8}" y="${L.padT + 15}" text-anchor="end" fill="rgba(34,197,94,0.85)" font-size="11" font-weight="500">LEADING</text>
+        <text x="${L.padL + 8}" y="${L.height - L.padB - 8}" fill="rgba(239,68,68,0.85)" font-size="11" font-weight="500">LAGGING</text>
+        <text x="${L.width - L.padR - 8}" y="${L.height - L.padB - 8}" text-anchor="end" fill="rgba(245,158,11,0.8)" font-size="11" font-weight="500">WEAKENING</text>
 
         <!-- Real archived trails (only rendered when >= 1 prior archived day exists) -->
         <g clip-path="url(#rrg-plot-clip)">

@@ -132,10 +132,10 @@ function renderCotChartSvg(inst) {
   }
   const stroke = inst.crowdingTone === 'extreme-long' ? '#22C55E'
     : inst.crowdingTone === 'extreme-short' ? '#EF4444'
-    : '#C9A227';
-  const fill = inst.crowdingTone === 'extreme-long' ? 'rgba(34,197,94,0.10)'
-    : inst.crowdingTone === 'extreme-short' ? 'rgba(239,68,68,0.10)'
-    : 'rgba(201,162,39,0.08)';
+    : '#3B82F6';
+  const fill = inst.crowdingTone === 'extreme-long' ? 'rgba(34,197,94,0.08)'
+    : inst.crowdingTone === 'extreme-short' ? 'rgba(239,68,68,0.08)'
+    : 'rgba(59,130,246,0.08)';
 
   const last = g.pts[g.pts.length - 1];
   const tickIdxs = g.pts.length >= 4
@@ -154,23 +154,23 @@ function renderCotChartSvg(inst) {
       </div>
       <svg class="cotd-chart-svg" id="cotd-chart-svg" viewBox="0 0 ${g.width} ${g.height}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Net positioning history chart">
         <!-- Crowded zone shading (top >= 90th pct, bottom <= 10th pct) -->
-        ${g.p90Y != null ? `<rect x="${g.padL}" y="${g.padT}" width="${g.plotW}" height="${Math.max(0, g.p90Y - g.padT).toFixed(1)}" fill="rgba(34,197,94,0.09)" />` : ''}
-        ${g.p10Y != null ? `<rect x="${g.padL}" y="${g.p10Y.toFixed(1)}" width="${g.plotW}" height="${Math.max(0, g.padT + g.priceH - g.p10Y).toFixed(1)}" fill="rgba(239,68,68,0.09)" />` : ''}
+        ${g.p90Y != null ? `<rect x="${g.padL}" y="${g.padT}" width="${g.plotW}" height="${Math.max(0, g.p90Y - g.padT).toFixed(1)}" fill="rgba(34,197,94,0.08)" />` : ''}
+        ${g.p10Y != null ? `<rect x="${g.padL}" y="${g.p10Y.toFixed(1)}" width="${g.plotW}" height="${Math.max(0, g.padT + g.priceH - g.p10Y).toFixed(1)}" fill="rgba(239,68,68,0.08)" />` : ''}
 
         <!-- p90 / p10 reference lines -->
         ${g.p90Y != null ? `<line x1="${g.padL}" x2="${g.padL + g.plotW}" y1="${g.p90Y.toFixed(1)}" y2="${g.p90Y.toFixed(1)}" stroke="rgba(34,197,94,0.45)" stroke-dasharray="3 3" stroke-width="1" />` : ''}
         ${g.p10Y != null ? `<line x1="${g.padL}" x2="${g.padL + g.plotW}" y1="${g.p10Y.toFixed(1)}" y2="${g.p10Y.toFixed(1)}" stroke="rgba(239,68,68,0.45)" stroke-dasharray="3 3" stroke-width="1" />` : ''}
 
         <!-- Zero line -->
-        <line x1="${g.padL}" x2="${g.padL + g.plotW}" y1="${g.zeroY.toFixed(1)}" y2="${g.zeroY.toFixed(1)}" stroke="rgba(244,244,245,0.38)" stroke-width="1" />
+        <line x1="${g.padL}" x2="${g.padL + g.plotW}" y1="${g.zeroY.toFixed(1)}" y2="${g.zeroY.toFixed(1)}" stroke="rgba(230,237,243,0.32)" stroke-width="1" />
 
         <!-- Area + Net positioning line -->
         <polygon points="${g.areaPoints}" fill="${fill}" />
-        <polyline points="${g.linePoints}" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round" />
-        <circle cx="${last.x}" cy="${last.y}" r="3.4" fill="${stroke}" />
+        <polyline points="${g.linePoints}" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round" />
+        <circle cx="${last.x}" cy="${last.y}" r="3.2" fill="${stroke}" />
 
         <!-- Weekly change histogram track -->
-        <line x1="${g.padL}" x2="${g.padL + g.plotW}" y1="${g.histMidY.toFixed(1)}" y2="${g.histMidY.toFixed(1)}" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+        <line x1="${g.padL}" x2="${g.padL + g.plotW}" y1="${g.histMidY.toFixed(1)}" y2="${g.histMidY.toFixed(1)}" stroke="#1E242D" stroke-width="1" />
         ${g.pts.map((p) => {
           const up = (p.wow || 0) >= 0;
           const y = up ? g.histMidY - p.barH : g.histMidY;
@@ -180,24 +180,24 @@ function renderCotChartSvg(inst) {
         <!-- Y-axis ticks -->
         ${yTicks.map((v) => {
           const y = yOf(v);
-          return `<text x="${g.padL - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#71717A" font-size="9.5" font-family="ui-monospace, monospace">${fmtCotContracts(v)}</text>`;
+          return `<text x="${g.padL - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#8B949E" font-size="11" font-family="ui-monospace, monospace">${fmtCotContracts(v)}</text>`;
         }).join('')}
-        <text x="${g.padL - 7}" y="${(g.histMidY + 3).toFixed(1)}" text-anchor="end" fill="#52525B" font-size="8.5">WoW</text>
+        <text x="${g.padL - 7}" y="${(g.histMidY + 3).toFixed(1)}" text-anchor="end" fill="#58616D" font-size="11">WoW</text>
 
         <!-- Zone labels inside plot -->
-        ${g.p90Y != null ? `<text x="${g.padL + 4}" y="${Math.max(g.padT + 10, g.p90Y - 3).toFixed(1)}" fill="rgba(34,197,94,0.8)" font-size="8.5" font-weight="600">90th (${fmtCotContracts(inst.p90)})</text>` : ''}
-        ${g.p10Y != null ? `<text x="${g.padL + 4}" y="${Math.min(g.padT + g.priceH - 3, g.p10Y + 10).toFixed(1)}" fill="rgba(239,68,68,0.8)" font-size="8.5" font-weight="600">10th (${fmtCotContracts(inst.p10)})</text>` : ''}
+        ${g.p90Y != null ? `<text x="${g.padL + 4}" y="${Math.max(g.padT + 10, g.p90Y - 3).toFixed(1)}" fill="rgba(34,197,94,0.85)" font-size="11" font-weight="500">90th (${fmtCotContracts(inst.p90)})</text>` : ''}
+        ${g.p10Y != null ? `<text x="${g.padL + 4}" y="${Math.min(g.padT + g.priceH - 3, g.p10Y + 11).toFixed(1)}" fill="rgba(239,68,68,0.85)" font-size="11" font-weight="500">10th (${fmtCotContracts(inst.p10)})</text>` : ''}
 
         <!-- X-axis date ticks -->
         ${uniqueTicks.map((idx) => {
           const p = g.pts[idx];
           const anchor = idx === 0 ? 'start' : idx === g.pts.length - 1 ? 'end' : 'middle';
-          return `<text x="${p.x}" y="${g.height - 6}" text-anchor="${anchor}" fill="#71717A" font-size="9.5" font-family="ui-monospace, monospace">${p.date.slice(0, 7)}</text>`;
+          return `<text x="${p.x}" y="${g.height - 6}" text-anchor="${anchor}" fill="#8B949E" font-size="11" font-family="ui-monospace, monospace">${p.date.slice(0, 7)}</text>`;
         }).join('')}
 
         <!-- Hover crosshair -->
-        <line id="cotd-xhair" x1="0" x2="0" y1="${g.padT}" y2="${g.histTop + g.histH}" stroke="rgba(201,162,39,0.7)" stroke-width="1" stroke-dasharray="2 2" visibility="hidden" />
-        <circle id="cotd-xdot" cx="0" cy="0" r="4" fill="#F4F4F5" stroke="${stroke}" stroke-width="1.8" visibility="hidden" />
+        <line id="cotd-xhair" x1="0" x2="0" y1="${g.padT}" y2="${g.histTop + g.histH}" stroke="rgba(59,130,246,0.75)" stroke-width="1" stroke-dasharray="2 2" visibility="hidden" />
+        <circle id="cotd-xdot" cx="0" cy="0" r="4" fill="#E6EDF3" stroke="${stroke}" stroke-width="1.6" visibility="hidden" />
       </svg>
     </div>
   `;
