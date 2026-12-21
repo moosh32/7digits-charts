@@ -6,6 +6,7 @@
 // - Sector Participation Matrix (Nasdaq Screener API real classifications) — click leader ticker opens Workspace
 import { iconSvg } from './icons.js';
 import { formatSnapshotDate, formatSignedPct, formatPrice } from './metrics.js';
+import { describeCotVerdict } from '../../worker/lib/cot-engine.mjs';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,12 +49,47 @@ function sparkSvg(vals, stroke = '#C9A227', w = 220, h = 42) {
   </svg>`;
 }
 
+function fmtContracts(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
+  const sign = n > 0 ? '+' : n < 0 ? '−' : '';
+  const abs = Math.abs(n);
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1)}K`;
+  return `${sign}${abs.toLocaleString('en-US')}`;
+}
+
+function fmtMacroVal(val, unit) {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
+  if (unit === 'K') return `${val > 0 ? '+' : val < 0 ? '−' : ''}${Math.abs(val).toLocaleString('en-US')}K`;
+  const s = val.toFixed(2);
+  return `${s.endsWith('0') && !s.endsWith('00') ? s : s.endsWith('.00') ? val.toFixed(1) : s}${unit || ''}`;
+}
+
+function fmtMacroDelta(delta, deltaUnit) {
+  if (typeof delta !== 'number' || !Number.isFinite(delta)) return '—';
+  const sign = delta > 0 ? '+' : delta < 0 ? '−' : '';
+  const abs = Math.abs(delta);
+  if (deltaUnit === 'K') return `${sign}${Math.round(abs)}K MoM`;
+  if (deltaUnit === 'pp') return `${sign}${abs.toFixed(2)}pp`;
+  return `${sign}${abs.toFixed(2)}${deltaUnit || ''}`;
+}
+
+function ordinal(n) {
+  if (typeof n !== 'number') return '—';
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+}
+
 export class MarketEnvUI {
   constructor(opts = {}) {
     this.api = opts.api;
     this.onPickSymbol = opts.onPickSymbol || (() => {});
+    this.cotDrawer = opts.cotDrawer || null;
+    this.onOpenThemes = opts.onOpenThemes || null;
     this.data = null;
     this.loading = false;
+    this.cotFilter = 'all'; // 'all' | 'equity' | 'macro' | 'crowded'
   }
 
   root() {
@@ -242,11 +278,23 @@ export class MarketEnvUI {
           </div>
         </section>
 
-        <!-- 4. Sector Participation Matrix (real Nasdaq Screener API classifications) -->
+        <!-- 4. Macro Series Sparklines (BLS v1 + NY Fed EFFR; optional FRED_API_KEY) -->
+        ${this._renderMacroSeries(d.macroSeries)}
+
+        <!-- 5. CFTC COT Positioning (Simple, readable cards — weekly cadence) -->
+        ${this._renderCotPanel(d.cot)}
+
+        <!-- 6. Sector Participation Matrix (real Nasdaq Screener API classifications) -->
         <section class="me-panel">
           <div class="me-sec-head">
-            <h2>Sector Participation Matrix</h2>
-            <span class="me-sec-note num">Source: ${esc(d.sectors?.metadataSource || 'Nasdaq Screener API')} · ${d.sectors?.coveragePct ?? 0}% classified (${(d.sectors?.classifiedCount || 0).toLocaleString('en-US')}/${(d.sectors?.totalStocks || 0).toLocaleString('en-US')})</span>
+            <div>
+              <h2>Sector Participation Matrix</h2>
+              <span class="me-sec-note num">Source: ${esc(d.sectors?.metadataSource || 'Nasdaq Screener API')} · ${d.sectors?.coveragePct ?? 0}% classified (${(d.sectors?.classifiedCount || 0).toLocaleString('en-US')}/${(d.sectors?.totalStocks || 0).toLocaleString('en-US')})</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button type="button" class="gp-cot-link" data-open-themes="rotation">Rotation Board →</button>
+              <button type="button" class="gp-cot-link" data-open-themes="etfs">ETF Strength →</button>
+            </div>
           </div>
           <div class="th-table-wrap">
             <table class="th-table num">
@@ -298,6 +346,179 @@ export class MarketEnvUI {
     root.querySelectorAll('[data-sym]').forEach((el) => {
       el.onclick = () => this.onPickSymbol(el.dataset.sym);
     });
+    root.querySelectorAll('[data-cot-filter]').forEach((el) => {
+      el.onclick = () => {
+        this.cotFilter = el.dataset.cotFilter || 'all';
+        this.render();
+      };
+    });
+    root.querySelectorAll('[data-cot-key]').forEach((el) => {
+      el.onclick = () => {
+        const key = el.dataset.cotKey;
+        const inst = (d.cot?.instruments || []).find((i) => i.key === key);
+        if (inst && this.cotDrawer) {
+          this.cotDrawer.open(inst, { source: d.cot?.source, asOf: d.cot?.asOf, fromGamePlan: false });
+        }
+      };
+    });
+    root.querySelectorAll('[data-open-themes]').forEach((el) => {
+      el.onclick = () => {
+        if (this.onOpenThemes) this.onOpenThemes(el.dataset.openThemes || 'rotation');
+      };
+    });
+  }
+
+  _renderMacroSeries(ms) {
+    if (!ms || !Array.isArray(ms.series) || !ms.series.length) {
+      return `
+        <section class="me-panel">
+          <div class="me-sec-head">
+            <h2>Macro Indicators</h2>
+            <span class="me-sec-note">Source pending</span>
+          </div>
+          <div class="gp-pending-box"><p>Macro series snapshot not generated yet. Run: node scripts/refresh-cot-and-macro.mjs</p></div>
+        </section>
+      `;
+    }
+
+    return `
+      <section class="me-panel">
+        <div class="me-sec-head">
+          <h2>Macro Indicators</h2>
+          <span class="me-sec-note num">Source: ${esc(ms.source || 'BLS + NY Fed')} · ${ms.liveCount}/${ms.series.length} live${ms.pendingCount ? ` · ${ms.pendingCount} pending FRED_API_KEY` : ''}</span>
+        </div>
+        <div class="me-macro-grid num">
+          ${ms.series.map((s) => {
+            if (!s.available) {
+              return `
+                <div class="me-macro-card is-pending" title="${esc(s.reason || '')}">
+                  <div class="me-mc-head">
+                    <span class="me-b-k">${esc(s.label)}</span>
+                    <span class="pending-chip">Pending key</span>
+                  </div>
+                  <div class="me-mc-val muted">—</div>
+                  <div class="me-mc-reason">${esc(s.sourceSeries)} · Set <code>FRED_API_KEY</code></div>
+                </div>
+              `;
+            }
+            const vals = (s.history || []).map((p) => p[1]);
+            const stroke = s.id === 'payrolls'
+              ? (s.latestValue >= 0 ? '#22C55E' : '#EF4444')
+              : s.id === 'unemployment' ? '#F59E0B' : '#C9A227';
+            const deltaCls = s.delta == null || s.delta === 0 ? 'muted'
+              : (s.id === 'cpi_yoy' || s.id === 'core_cpi_yoy' || s.id === 'unemployment')
+                ? (s.delta < 0 ? 'soft-up' : 'soft-dn')
+                : (s.delta > 0 ? 'soft-up' : 'soft-dn');
+            return `
+              <div class="me-macro-card" title="${esc(`${s.source} (${s.sourceSeries}) · As of ${s.latestDate}`)}">
+                <div class="me-mc-head">
+                  <span class="me-b-k">${esc(s.label)}</span>
+                  <span class="me-mc-date">${esc(s.periodLabel)}</span>
+                </div>
+                <div class="me-mc-val-row">
+                  <span class="me-mc-val">${fmtMacroVal(s.latestValue, s.unit)}</span>
+                  <span class="me-mc-delta ${deltaCls}">${fmtMacroDelta(s.delta, s.deltaUnit)}</span>
+                </div>
+                <div class="me-mc-spark">${sparkSvg(vals, stroke, 180, 32)}</div>
+                <div class="me-mc-foot">
+                  <span>${esc(s.subLabel || s.sourceSeries)}</span>
+                  <span class="muted">${esc(s.source)}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  _renderCotPanel(cot) {
+    if (!cot || !Array.isArray(cot.instruments) || !cot.instruments.length) {
+      return `
+        <section class="me-panel">
+          <div class="me-sec-head">
+            <h2>Speculator Positioning (CFTC COT)</h2>
+            <span class="me-sec-note">Source pending</span>
+          </div>
+          <div class="gp-pending-box"><p>COT snapshot not generated yet. Run: node scripts/refresh-cot-and-macro.mjs</p></div>
+        </section>
+      `;
+    }
+
+    const filter = this.cotFilter || 'all';
+    const items = cot.instruments.filter((i) => {
+      if (!i.available) return false;
+      if (filter === 'equity') return i.group === 'equity' || i.group === 'vol';
+      if (filter === 'macro') return i.group === 'commodity' || i.group === 'macro' || i.group === 'rates' || i.group === 'crypto';
+      if (filter === 'crowded') return i.extreme;
+      return true;
+    });
+    const repDate = cot.latestReportDate ? formatSnapshotDate(`${cot.latestReportDate}T12:00:00Z`) : '—';
+
+    return `
+      <section class="me-panel" id="me-cot-section">
+        <div class="me-sec-head me-cot-head">
+          <div>
+            <h2>Speculator Positioning (CFTC COT)</h2>
+            <span class="me-sec-note num">Click any card for 3Y chart, history &amp; Shapiro read · Positions <b>${esc(repDate)}</b> · Weekly (not real-time)</span>
+          </div>
+          <div class="me-cot-filters">
+            ${[
+              ['all', `All (${cot.availableCount})`],
+              ['crowded', `Crowded (${cot.crowdedCount})`],
+              ['equity', 'Indices & Vol'],
+              ['macro', 'Metals / Oil / FX / Rates'],
+            ].map(([id, lbl]) => `
+              <button type="button" class="me-cot-pill ${filter === id ? 'is-active' : ''}" data-cot-filter="${id}">${esc(lbl)}</button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="me-cot-grid num">
+          ${items.map((i) => this._renderCotCard(i)).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  _renderCotCard(i) {
+    const isExt = Boolean(i.extreme);
+    const verdict = i.verdict || describeCotVerdict({ net: i.net, percentile3y: i.percentile3y });
+    const sparkVals = (i.history || []).slice(-52).map((p) => p[1]);
+    const sparkColor = isExt && i.crowdingTone === 'extreme-long' ? '#22C55E'
+      : isExt && i.crowdingTone === 'extreme-short' ? '#EF4444'
+      : '#52525B';
+    const pctCls = isExt && i.crowdingTone === 'extreme-long' ? 'loud-up'
+      : isExt && i.crowdingTone === 'extreme-short' ? 'loud-dn'
+      : 'muted';
+    const chg = i.weeklyChange;
+    const chgTxt = chg == null || chg === 0 ? 'flat WoW' : `${chg > 0 ? '▲' : '▼'} ${fmtContracts(chg)} WoW`;
+
+    return `
+      <button type="button" class="me-cot-card is-simple ${isExt ? `is-extreme tone-${esc(i.crowdingTone)}` : 'is-noise'}" data-cot-key="${esc(i.key)}" aria-label="${esc(`${i.name}: ${verdict}, ${ordinal(i.percentile3y)} percentile. Click for details.`)}">
+        <div class="cot-s-top">
+          <div class="cot-s-id">
+            <span class="cot-s-key">${esc(i.key)}</span>
+            <span class="cot-s-name">${esc(i.name)}</span>
+          </div>
+          ${isExt ? `<span class="me-cot-badge tone-${esc(i.crowdingTone)}">EXTREME</span>` : ''}
+        </div>
+
+        <div class="cot-s-hero">
+          <div class="cot-s-verdict ${isExt ? '' : 'is-quiet'}">${esc(verdict)}</div>
+          <div class="cot-s-pct ${pctCls}">
+            <span class="cot-s-pct-n">${i.percentile3y != null ? ordinal(i.percentile3y) : '—'}</span>
+            <span class="cot-s-pct-l">3Y pct</span>
+          </div>
+        </div>
+
+        <div class="cot-s-spark">${sparkSvg(sparkVals, sparkColor, 200, 26)}</div>
+
+        <div class="cot-s-foot">
+          <span>Net ${fmtContracts(i.net)} · ${esc(chgTxt)}</span>
+          <span class="cot-s-more">Details →</span>
+        </div>
+      </button>
+    `;
   }
 
   _renderIndexCard(idx) {

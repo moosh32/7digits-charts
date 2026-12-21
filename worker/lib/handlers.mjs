@@ -14,6 +14,10 @@ import {
 import { computeSnapshotBreadth, computeBreadthHistoryMetrics, deriveMarketRegime } from './breadth-engine.mjs';
 import { buildThemeSummary, buildGroupSummary, getEarningsProximity } from './themes-engine.mjs';
 import { enrichEarningsDoc, getUpcomingHolidays } from './calendar-engine.mjs';
+import { buildSectorRotation, queryEtfStrength } from './rotation-engine.mjs';
+import {
+    buildIndustryRotation, buildThemeRotation, buildHeatingUpBoard, getRotationMembers,
+} from './heating-engine.mjs';
 import { buildUniverseRsMap } from './rs-rating.mjs';
 
 const COLORS = new Set(['red', 'orange', 'yellow', 'green', 'blue']);
@@ -207,6 +211,87 @@ export function hThemesSummary(params, deps) {
     return { status: 200, body: buildThemeSummary(snap, null, { horizon, rankBy }) };
 }
 
+export function hSectorRotation(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const benchmark = String(params?.benchmark || 'sector_avg').toLowerCase() === 'spy' ? 'spy' : 'sector_avg';
+    return { status: 200, body: buildSectorRotation(snap, { benchmark, rotationHistory: deps.rotationHistory || null }) };
+}
+
+export function hIndustryRotation(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    return {
+        status: 200,
+        body: buildIndustryRotation(snap, {
+            benchmark: params?.benchmark || 'ind_avg',
+            minMembers: params?.minMembers != null ? Number(params.minMembers) : 3,
+            topN: params?.topN != null ? Number(params.topN) : 0,
+            keyMode: params?.keyMode === '1' || params?.keyMode === 'true' || params?.keyMode === true,
+            quadrant: params?.quadrant || 'all',
+            q: params?.q || '',
+            rotationHistory: deps.rotationHistory || null,
+        }),
+    };
+}
+
+export function hThemeRotation(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    return {
+        status: 200,
+        body: buildThemeRotation(snap, {
+            benchmark: params?.benchmark || 'theme_avg',
+            quadrant: params?.quadrant || 'all',
+            q: params?.q || '',
+            rotationHistory: deps.rotationHistory || null,
+        }),
+    };
+}
+
+export function hHeatingUp(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    return {
+        status: 200,
+        body: buildHeatingUpBoard(snap, {
+            scope: params?.scope || 'all',
+            minMembers: params?.minMembers != null ? Number(params.minMembers) : 3,
+            limit: params?.limit != null ? Number(params.limit) : 15,
+            rotationHistory: deps.rotationHistory || null,
+        }),
+    };
+}
+
+export function hRotationMembers(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const kind = String(params?.kind || 'industry').toLowerCase();
+    const name = String(params?.name || '').trim();
+    if (!name) return { status: 400, body: { error: 'missing name' } };
+    const limit = Math.max(10, Math.min(300, Number(params?.limit) || 120));
+    const out = getRotationMembers(snap, kind, name, limit);
+    if (!out) return { status: 404, body: { error: 'group not found' } };
+    return { status: 200, body: out };
+}
+
+export function hEtfStrength(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const out = queryEtfStrength(snap, {
+        filter: params?.filter || 'all',
+        q: params?.q || '',
+        sort: params?.sort || 'rsRating',
+        dir: params?.dir || null,
+        group: params?.group,
+        minDvol: params?.minDvol != null ? Number(params.minDvol) : 0,
+        minRs: params?.minRs != null ? Number(params.minRs) : 0,
+        limit: params?.limit != null ? Number(params.limit) : 400,
+    });
+    if (!out) return { status: 503, body: { error: 'snapshot not ready' } };
+    return { status: 200, body: out };
+}
+
 export function hEarningsGet(deps) {
     const snap = deps.getSnapshot?.();
     const rsMap = snap?.feats ? buildUniverseRsMap(snap.feats) : null;
@@ -253,6 +338,40 @@ export function hHolidaysGet(deps) {
             upcoming: getUpcomingHolidays(doc),
         },
     };
+}
+
+export function hCotGet(deps) {
+    const doc = deps.cot;
+    if (!doc) {
+        return {
+            status: 200,
+            body: {
+                available: false,
+                source: 'CFTC Commitments of Traders',
+                asOf: null,
+                instruments: [],
+                reason: 'COT positioning snapshot not generated yet. Run: node scripts/refresh-cot-and-macro.mjs',
+            },
+        };
+    }
+    return { status: 200, body: { available: true, ...doc } };
+}
+
+export function hMacroSeriesGet(deps) {
+    const doc = deps.macroSeries;
+    if (!doc) {
+        return {
+            status: 200,
+            body: {
+                available: false,
+                source: 'BLS Public API v1 + NY Fed Markets API',
+                asOf: null,
+                series: [],
+                reason: 'Macro series snapshot not generated yet. Run: node scripts/refresh-cot-and-macro.mjs',
+            },
+        };
+    }
+    return { status: 200, body: { available: true, ...doc } };
 }
 
 export function hExclusionsGet(deps) {
@@ -532,6 +651,8 @@ export async function hMarketEnv(deps) {
             regime,
             sectors,
             treasury,
+            cot: deps.cot || null,
+            macroSeries: deps.macroSeries || null,
             indexBarsSource: deps.indexBars?.source || null,
             indexBarsAsOf: deps.indexBars?.asOf || null,
             historyStatus: history.nasdaq.count >= 2

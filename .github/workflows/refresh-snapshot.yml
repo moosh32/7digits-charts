@@ -34,8 +34,10 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 
-      - name: Rebuild full-universe data (metadata, earnings, macro, holidays, yields, 6Y snapshot, breadth)
+      - name: Rebuild full-universe data (metadata, earnings, macro, holidays, yields, COT, macro series, 6Y snapshot, breadth)
         if: github.event_name == 'schedule' || inputs.refresh
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: node scripts/refresh-all.mjs
 
       - name: Run full offline test suite (gate before commit/deploy)

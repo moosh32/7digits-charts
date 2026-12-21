@@ -77,7 +77,7 @@ export default {
         let deps;
         try {
             await ensureSnapshot(env, origin, ctx);
-            const [universe, sectorMeta, earnings, macroCalendar, holidays, treasury, indexBars] = await Promise.all([
+            const [universe, sectorMeta, earnings, macroCalendar, holidays, treasury, indexBars, cot, macroSeries, rotationHistory] = await Promise.all([
                 getUniverse(env, origin),
                 getAssetJson(env, origin, '/data/sector-metadata.json', null),
                 getAssetJson(env, origin, '/data/earnings.json', null),
@@ -85,6 +85,9 @@ export default {
                 getAssetJson(env, origin, '/data/market-holidays.json', null),
                 getAssetJson(env, origin, '/data/treasury-yields.json', null),
                 getAssetJson(env, origin, '/data/index-bars.json', null),
+                getAssetJson(env, origin, '/data/cot.json', null),
+                getAssetJson(env, origin, '/data/macro-series.json', null),
+                getAssetJson(env, origin, '/data/rotation-history.json', null),
             ]);
             deps = {
                 env,
@@ -98,6 +101,9 @@ export default {
                 holidays,
                 treasury,
                 indexBars,
+                cot,
+                macroSeries,
+                rotationHistory,
                 twelvedataKey: (env.TWELVEDATA_KEY || '').trim(),
                 startRefresh: () => {
                     ctx.waitUntil((async () => {
@@ -137,10 +143,38 @@ export default {
                 return json(...toTuple(H.hSymbolInfo({ symbol: qp('symbol') }, deps)));
             if (method === 'GET' && pathname === '/api/market-env')
                 return json(...toTuple(await H.hMarketEnv(deps)));
+            if (method === 'GET' && pathname === '/api/cot')
+                return json(...toTuple(H.hCotGet(deps)));
+            if (method === 'GET' && pathname === '/api/macro-series')
+                return json(...toTuple(H.hMacroSeriesGet(deps)));
             if (method === 'GET' && pathname === '/api/themes/summary')
                 return json(...toTuple(H.hThemesSummary({
                     mode: qp('mode'), horizon: qp('horizon'), rankBy: qp('rankBy'),
                     members: qp('members'), minMembers: qp('minMembers'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/sectors')
+                return json(...toTuple(H.hSectorRotation({ benchmark: qp('benchmark') }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/industries')
+                return json(...toTuple(H.hIndustryRotation({
+                    benchmark: qp('benchmark'), minMembers: qp('minMembers'), topN: qp('topN'),
+                    keyMode: qp('keyMode'), quadrant: qp('quadrant'), q: qp('q'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/themes')
+                return json(...toTuple(H.hThemeRotation({
+                    benchmark: qp('benchmark'), quadrant: qp('quadrant'), q: qp('q'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/heating')
+                return json(...toTuple(H.hHeatingUp({
+                    scope: qp('scope'), minMembers: qp('minMembers'), limit: qp('limit'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/members')
+                return json(...toTuple(H.hRotationMembers({
+                    kind: qp('kind'), name: qp('name'), limit: qp('limit'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/etfs/strength')
+                return json(...toTuple(H.hEtfStrength({
+                    filter: qp('filter'), q: qp('q'), sort: qp('sort'), dir: qp('dir'),
+                    group: qp('group'), minDvol: qp('minDvol'), minRs: qp('minRs'), limit: qp('limit'),
                 }, deps)));
             if (method === 'GET' && pathname === '/api/earnings')
                 return json(...toTuple(H.hEarningsGet(deps)));

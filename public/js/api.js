@@ -112,10 +112,51 @@ export const api = {
     if (opts.minMembers != null) p.set('minMembers', String(opts.minMembers));
     return req(`/api/themes/summary?${p.toString()}`);
   },
+  sectorRotation: (benchmark = 'sector_avg') => req(`/api/rotation/sectors?benchmark=${encodeURIComponent(benchmark)}`),
+  industryRotation: (opts = {}) => {
+    const p = new URLSearchParams();
+    if (opts.benchmark) p.set('benchmark', opts.benchmark);
+    if (opts.minMembers != null) p.set('minMembers', String(opts.minMembers));
+    if (opts.topN != null) p.set('topN', String(opts.topN));
+    if (opts.keyMode) p.set('keyMode', '1');
+    if (opts.quadrant && opts.quadrant !== 'all') p.set('quadrant', opts.quadrant);
+    if (opts.q) p.set('q', opts.q);
+    return req(`/api/rotation/industries?${p.toString()}`);
+  },
+  themeRotation: (opts = {}) => {
+    const p = new URLSearchParams();
+    if (opts.benchmark) p.set('benchmark', opts.benchmark);
+    if (opts.quadrant && opts.quadrant !== 'all') p.set('quadrant', opts.quadrant);
+    if (opts.q) p.set('q', opts.q);
+    return req(`/api/rotation/themes?${p.toString()}`);
+  },
+  heatingUp: (opts = {}) => {
+    const p = new URLSearchParams();
+    if (opts.scope) p.set('scope', opts.scope);
+    if (opts.minMembers != null) p.set('minMembers', String(opts.minMembers));
+    if (opts.limit != null) p.set('limit', String(opts.limit));
+    return req(`/api/rotation/heating?${p.toString()}`);
+  },
+  rotationMembers: (kind, name, limit = 120) =>
+    req(`/api/rotation/members?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}&limit=${limit}`),
+  etfStrength: (opts = {}) => {
+    const p = new URLSearchParams();
+    if (opts.filter) p.set('filter', opts.filter);
+    if (opts.q) p.set('q', opts.q);
+    if (opts.sort) p.set('sort', opts.sort);
+    if (opts.dir) p.set('dir', opts.dir);
+    if (opts.group != null) p.set('group', opts.group ? '1' : '0');
+    if (opts.minDvol != null && opts.minDvol > 0) p.set('minDvol', String(opts.minDvol));
+    if (opts.minRs != null && opts.minRs > 0) p.set('minRs', String(opts.minRs));
+    if (opts.limit != null) p.set('limit', String(opts.limit));
+    return req(`/api/etfs/strength?${p.toString()}`);
+  },
   earnings: () => req('/api/earnings'),
   macroCalendar: () => req('/api/calendar/macro'),
   holidays: () => req('/api/calendar/holidays'),
   marketEnv: () => req('/api/market-env'),
+  cot: () => req('/api/cot'),
+  macroSeries: () => req('/api/macro-series'),
   snapshotExclusions: () => req('/api/snapshot/exclusions'),
 
   // ── watchlists v2 ──

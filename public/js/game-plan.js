@@ -32,6 +32,8 @@ export class GamePlanUI {
     this.onPickSymbol = opts.onPickSymbol || (() => {});
     this.onOpenTokenModal = opts.onOpenTokenModal || (() => {});
     this.onOpenAlerts = opts.onOpenAlerts || (() => {});
+    this.onOpenMarketEnv = opts.onOpenMarketEnv || (() => {});
+    this.cotDrawer = opts.cotDrawer || null;
     this.onPlansChange = opts.onPlansChange || (() => {});
 
     this.breadthEnv = null;
@@ -39,6 +41,7 @@ export class GamePlanUI {
     this.alertsEnv = null;
     this.reportsEnv = null;
     this.macroEnv = null;
+    this.cotData = null;
     this.moverScope = 'active'; // 'active' | 'all'
     this.planFilter = 'live';   // 'live' | 'all'
     this.loading = false;
@@ -56,18 +59,20 @@ export class GamePlanUI {
 
     try {
       const syms = this._collectNeededSymbols();
-      const [breadthEnv, quotesEnv, alertsEnv, reportsEnv, macroEnv] = await Promise.all([
+      const [breadthEnv, quotesEnv, alertsEnv, reportsEnv, macroEnv, cotData] = await Promise.all([
         this.adapters.breadth.getSummary({ enrichIndexBars: false }),
         this.adapters.quotes.getBatch(syms, { preferSnapshotFirst: true }),
         this.adapters.alerts.getRecentFired(),
         this.adapters.calendar.getReportsToday(),
         this.adapters.calendar.getMacroToday(),
+        this.api?.cot ? this.api.cot().catch(() => null) : Promise.resolve(null),
       ]);
       this.breadthEnv = breadthEnv;
       this.quotesEnv = quotesEnv;
       this.alertsEnv = alertsEnv;
       this.reportsEnv = reportsEnv;
       this.macroEnv = macroEnv;
+      this.cotData = cotData;
       this.lastRefreshedAt = new Date();
     } finally {
       this.loading = false;
@@ -175,6 +180,9 @@ export class GamePlanUI {
         <!-- ═══ Market Health Breadth Strip ═══ -->
         ${renderMarketHealthStrip(this.breadthEnv)}
 
+        <!-- ═══ Compact COT Positioning Strip ═══ -->
+        ${this._renderCotStrip()}
+
         <!-- ═══ Two-Column Body ═══ -->
         <div class="gp-grid">
           <div class="gp-col-main">
@@ -190,12 +198,67 @@ export class GamePlanUI {
 
         <!-- ═══ Source Provenance Footer ═══ -->
         <footer class="gp-footer num">
-          <span><strong>Sources:</strong> Proxies &amp; Breadth: ${esc(this.breadthEnv?.source || 'Unavailable')} (${esc(snapFresh.asOfDate ? formatSnapshotDate(snapFresh.asOfIso) : 'no date')}) · Watchlist Quotes: ${esc(this.quotesEnv?.source || 'Unavailable')} · Alerts: ${esc(this.alertsEnv?.source || 'Source pending')} · Extended-hours / Earnings / Macro: source pending · No broker connection.</span>
+          <span><strong>Sources:</strong> Proxies &amp; Breadth: ${esc(this.breadthEnv?.source || 'Unavailable')} (${esc(snapFresh.asOfDate ? formatSnapshotDate(snapFresh.asOfIso) : 'no date')}) · Watchlist Quotes: ${esc(this.quotesEnv?.source || 'Unavailable')} · COT: ${esc(this.cotData?.available ? `CFTC weekly (${this.cotData.latestReportDate || '—'})` : 'Pending')} · Extended-hours: source pending · No broker connection.</span>
         </footer>
       </div>
     `;
 
     this._bindEvents(root);
+  }
+
+  _renderCotStrip() {
+    const cot = this.cotData;
+    if (!cot?.available || !Array.isArray(cot.instruments) || !cot.instruments.length) return '';
+    const keep = new Set(['ES', 'NQ', 'VIX', 'GC', 'DX', 'ZN']);
+    const picks = cot.instruments.filter((i) => i.available && keep.has(i.key));
+    if (!picks.length) return '';
+    const fmtK = (n) => {
+      if (typeof n !== 'number') return '—';
+      const s = n > 0 ? '+' : n < 0 ? '−' : '';
+      const a = Math.abs(n);
+      if (a >= 1e6) return `${s}${(a / 1e6).toFixed(2)}M`;
+      if (a >= 1e3) return `${s}${(a / 1e3).toFixed(1)}K`;
+      return `${s}${a}`;
+    };
+    const repDate = cot.latestReportDate ? formatSnapshotDate(`${cot.latestReportDate}T12:00:00Z`) : '—';
+    const ord = (n) => {
+      if (typeof n !== 'number') return '—';
+      const s = ['th', 'st', 'nd', 'rd'];
+      const v = n % 100;
+      return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+    };
+    return `
+      <section class="gp-cot-strip" aria-label="CFTC COT positioning snapshot">
+        <div class="gp-cot-head">
+          <div class="gp-cot-title">
+            <span>CFTC Positioning</span>
+            <span class="gp-cot-meta num">Weekly (${esc(repDate)}) · Not real-time · <b>${cot.crowdedCount || 0}</b> crowded · Click any tile for details</span>
+          </div>
+          <button type="button" class="gp-cot-link" data-open-market-env="1">All 10 COT →</button>
+        </div>
+        <div class="gp-cot-row num">
+          ${picks.map((i) => {
+            const isExt = Boolean(i.extreme);
+            const toneCls = isExt && i.crowdingTone === 'extreme-long' ? 'loud-up'
+              : isExt && i.crowdingTone === 'extreme-short' ? 'loud-dn'
+              : 'muted';
+            const shortVerdict = !isExt ? 'No crowding' : (i.crowding || 'Crowded');
+            return `
+              <button type="button" class="gp-cot-tile ${isExt ? `is-extreme tone-${esc(i.crowdingTone)}` : 'is-noise'}" data-cot-key="${esc(i.key)}" title="${esc(`${i.name} (${i.traderGroup}) · ${i.verdict || shortVerdict} · Net ${fmtK(i.net)} · ${i.reportDate}`)}">
+                <span class="gp-cot-t-left">
+                  <span class="gp-cot-t-key">${esc(i.key)}</span>
+                  <span class="gp-cot-t-verdict">${esc(shortVerdict)}</span>
+                </span>
+                <span class="gp-cot-t-right">
+                  <span class="gp-cot-t-big ${toneCls}">${i.percentile3y != null ? ord(i.percentile3y) : '—'}</span>
+                  <span class="gp-cot-t-pct">${isExt ? 'EXT' : '3Y pct'}</span>
+                </span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `;
   }
 
   _renderProxyStrip() {
@@ -570,6 +633,22 @@ export class GamePlanUI {
   _bindEvents(root) {
     const refreshBtn = root.querySelector('#gp-refresh');
     if (refreshBtn) refreshBtn.onclick = () => this.refresh({ enrichIndexBars: true });
+
+    root.querySelectorAll('[data-open-market-env]').forEach((el) => {
+      el.onclick = () => this.onOpenMarketEnv();
+    });
+
+    root.querySelectorAll('[data-cot-key]').forEach((el) => {
+      el.onclick = () => {
+        const key = el.dataset.cotKey;
+        const inst = (this.cotData?.instruments || []).find((i) => i.key === key);
+        if (inst && this.cotDrawer) {
+          this.cotDrawer.open(inst, { source: this.cotData?.source, asOf: this.cotData?.asOf, fromGamePlan: true });
+        } else {
+          this.onOpenMarketEnv();
+        }
+      };
+    });
 
     // Proxy tiles & index cells -> open symbol in Workspace
     root.querySelectorAll('[data-symbol]').forEach((el) => {
