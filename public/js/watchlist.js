@@ -6,6 +6,7 @@ import { wlStore } from './state.js';
 import { toast } from './tabs.js';
 import { dialog, parseTickers } from './ux.js';
 import { iconSvg } from './icons.js';
+import { logoChip } from './logos.js';
 import {
   WATCHLIST_CATEGORIES,
   groupWatchlistRows,
@@ -170,7 +171,7 @@ export class WatchlistUI {
         const st = this.stats[item.symbol];
         const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : null);
         li.innerHTML = `
-          <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${item.symbol}</span>
+          <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${logoChip(item.symbol, 'wl-logo')}${item.symbol}</span>
           <span class="px num">${px != null ? px.toFixed(2) : '—'}</span>
           ${this.cols.map((k) => this.cell(k, item)).join('')}
           <button class="note-btn" title="Category & note for ${item.symbol}" aria-label="Edit category and note">${iconSvg('edit', { size: 12 })}</button>

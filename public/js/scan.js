@@ -8,6 +8,7 @@ import { scanStore, wlStore } from './state.js';
 import { toast } from './tabs.js';
 import { dialog } from './ux.js';
 import { iconSvg } from './icons.js';
+import { logoChip } from './logos.js';
 import { formatPrice, formatCompact, formatSnapshotDate } from './metrics.js';
 import {
   FIELD_DEFS,
@@ -1047,7 +1048,7 @@ export class ScanUI {
               ${wlItem?.color ? `<span class="dot ${wlItem.color}"></span>` : iconSvg('flag', { size: 12 })}
             </button>
             <div class="sc-sym-cell">
-              <span class="sc-monogram" aria-hidden="true">${esc(monogram)}</span>
+              ${logoChip(x.symbol)}
               <span class="sc-sym-txt">
                 <b>${esc(x.symbol)}</b>
                 <span class="sc-sym-name" title="${esc(x.name || '')}">${esc(x.name || '')}</span>

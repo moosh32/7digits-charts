@@ -3908,3 +3908,18 @@ body.focus-mode #watchlist-panel {
 .sc-vt-wrap.is-compact .sc-sym-name { display: none; }
 #search-results .s.cmd-view { color: var(--gold); }
 #search-results .s.cmd-screen { color: #60A5FA; }
+
+/* Company logos layered over monogram chips (logos.js) */
+.sym-logo { position: relative; overflow: hidden; }
+.sym-logo img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain; background: #fff; padding: 1px; box-sizing: border-box;
+}
+
+.wl-logo {
+  width: 16px; height: 16px; border-radius: 3px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--panel2); border: 1px solid var(--border);
+  color: var(--muted); font-size: 7.5px; font-weight: 800; margin-right: 5px;
+  vertical-align: -3px;
+}

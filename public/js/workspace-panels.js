@@ -4,6 +4,7 @@
 // Strict provenance rule: every price/metric displays its source + asOf; missing sector/industry
 // is labeled honestly as source pending, never fabricated.
 import { iconSvg } from './icons.js';
+import { logoChip } from './logos.js';
 import { wlStore } from './state.js';
 import { resolveFocusDockItems } from './watchlist-categories.js';
 import { formatPrice, formatSignedPct, formatCompact, formatSnapshotDate } from './metrics.js';
@@ -256,7 +257,7 @@ export class SymbolSidePanelsUI {
       </div>
       <div class="sd-body">
         <div class="sd-id-row">
-          <span class="sd-avatar" aria-hidden="true">${esc(monogram)}</span>
+          ${logoChip(sym, 'sd-avatar')}
           <div class="sd-id-meta">
             <div class="sd-sym-line"><b>${esc(sym)}</b> <span class="sd-exch">${esc(exchange)}</span></div>
             <div class="sd-name" title="${esc(info?.name || sym)}">${esc(loading ? 'Loading...' : (info?.name || sym))}</div>
