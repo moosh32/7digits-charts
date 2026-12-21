@@ -294,7 +294,11 @@ export class Layout7D {
     this.onLockChange = opts.onLockChange || (() => {});
     this.onFocusChange = opts.onFocusChange || (() => {});
     this.panes = []; this.tab = null; this.generation = 0;
-    this.focusMode = false;
+    try {
+      const savedClean = localStorage.getItem('7d.ws.cleanChart.v1');
+      this.focusMode = savedClean === null ? true : savedClean === '1';
+    } catch { this.focusMode = true; }
+    document.body.classList.toggle('focus-mode', this.focusMode);
     this.onDrawingsChange = null; this.onSelect = null;
 
     const style = document.createElement('style');
@@ -347,7 +351,7 @@ export class Layout7D {
     `;
     document.head.appendChild(style);
 
-    // Tabstrip Workspace Pro controls: D+W Preset, Layout selector, Link Panes, Focus Mode, Lock Layout
+    // Tabstrip Workspace Pro controls: D+W Preset, Layout selector, Link Panes, Fullscreen expand icon, Lock Layout
     const dwBtn = document.createElement('button');
     dwBtn.className = 'ws-preset-btn';
     dwBtn.id = 'btn-dw-preset';
@@ -365,11 +369,13 @@ export class Layout7D {
     link.innerHTML = `${iconSvg('link', { size: 13 })}<span>Link Panes</span>`;
     link.title = 'Same symbol across all panes with independent timeframes';
 
-    const focusBtn = document.createElement('button');
-    focusBtn.className = 'ws-preset-btn';
-    focusBtn.id = 'btn-focus-mode';
-    focusBtn.innerHTML = `${iconSvg('layout1', { size: 13 })}<span>Focus</span>`;
-    focusBtn.title = 'Focus Mode — collapse side panels for full-width charting';
+    const expandBtn = document.createElement('button');
+    expandBtn.className = 'ws-preset-btn' + (this.focusMode ? ' on' : '');
+    expandBtn.id = 'btn-focus-mode';
+    expandBtn.innerHTML = iconSvg(this.focusMode ? 'minimize' : 'maximize', { size: 13 });
+    expandBtn.title = this.focusMode ? 'Restore side dock' : 'Fullscreen chart';
+    expandBtn.setAttribute('aria-label', 'Toggle fullscreen chart');
+    expandBtn.setAttribute('aria-pressed', String(this.focusMode));
 
     const lockBtn = document.createElement('button');
     lockBtn.className = 'ws-preset-btn';
@@ -377,7 +383,7 @@ export class Layout7D {
     lockBtn.innerHTML = `${iconSvg('lock', { size: 13 })}<span>Lock</span>`;
     lockBtn.title = 'Lock Layout — prevent accidental layout or drawing edits';
 
-    document.getElementById('tabstrip').append(dwBtn, select, link, focusBtn, lockBtn);
+    document.getElementById('tabstrip').append(dwBtn, select, link, expandBtn, lockBtn);
 
     dwBtn.onclick = async () => {
       if (this.tab?.locked) return;
@@ -401,7 +407,7 @@ export class Layout7D {
       await this.loadTab(this.tab);
       this.store.save();
     };
-    focusBtn.onclick = () => this.toggleFocusMode();
+    expandBtn.onclick = () => this.toggleFocusMode();
     lockBtn.onclick = () => this.toggleLockLayout();
 
     return new Proxy(this, {
@@ -446,10 +452,13 @@ export class Layout7D {
 
   toggleFocusMode(force = null) {
     this.focusMode = force != null ? Boolean(force) : !this.focusMode;
+    try { localStorage.setItem('7d.ws.cleanChart.v1', this.focusMode ? '1' : '0'); } catch { /* ignore */ }
     document.body.classList.toggle('focus-mode', this.focusMode);
     const btn = document.getElementById('btn-focus-mode');
     if (btn) {
       btn.classList.toggle('on', this.focusMode);
+      btn.innerHTML = iconSvg(this.focusMode ? 'minimize' : 'maximize', { size: 13 });
+      btn.title = this.focusMode ? 'Restore side dock' : 'Fullscreen chart';
       btn.setAttribute('aria-pressed', String(this.focusMode));
     }
     this.onFocusChange(this.focusMode);

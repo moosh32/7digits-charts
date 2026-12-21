@@ -19,6 +19,7 @@ import { CalendarUI } from './calendar.js';
 import { MarketEnvUI } from './market-env.js';
 import { CotDrawer } from './cot-drawer.js';
 import { FocusDockUI, SymbolSidePanelsUI } from './workspace-panels.js';
+import { RightPanelUI, IndustryPeersUI } from './right-panel.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -146,12 +147,27 @@ async function boot() {
     tabs.setSymbol(sym);
   };
 
-  // ── watchlist + Focus/Stalk dock ──
+  // ── watchlist + right panel + peers ──
   let focusDock = null;
+  let rightPanel = null;
+  let peersUI = null;
   const wl = new WatchlistUI(pickSymbol, {
     getActiveSymbol: () => tabsStore.active()?.symbol || null,
     onChange: () => { focusDock?.render(); },
   });
+  peersUI = new IndustryPeersUI({
+    api,
+    onPickSymbol: pickSymbol,
+  });
+  rightPanel = new RightPanelUI({
+    onResize: () => setTimeout(() => c7.resize(), 30),
+    onTabOpen: (tabId) => {
+      if (tabId === 'peers') peersUI.updateSymbol(tabsStore.active()?.symbol);
+      if (tabId === 'alerts') sidePanels?.renderAlerts();
+      if (tabId === 'details') sidePanels?.renderDetails(false);
+    },
+  });
+  rightPanel.init();
   focusDock = new FocusDockUI({
     onPick: pickSymbol,
     getQuotes: () => wl.quotes,
@@ -162,10 +178,16 @@ async function boot() {
   wl.render();
   wl.refreshQuotes();
   setInterval(() => wl.refreshQuotes(), 60000);
-  wireWatchlistButtons(wl);
+  wireWatchlistButtons(wl, {
+    onToggle: () => rightPanel.toggleCollapse(),
+    onClose: () => rightPanel.toggleCollapse(),
+  });
 
   const focusDockBtn = $('btn-focus-dock');
-  if (focusDockBtn) focusDockBtn.onclick = () => focusDock.toggle();
+  if (focusDockBtn) focusDockBtn.onclick = () => {
+    if (c7.focusMode) c7.toggleFocusMode(false);
+    focusDock.toggle();
+  };
 
   // ── shared COT Detail Drawer (opened from Game Plan strip or Market Environment cards) ──
   const cotDrawer = new CotDrawer({
@@ -253,7 +275,11 @@ async function boot() {
     getDrawings: () => c7.panes?.[0]?.chart?.serializeDrawings?.() || null,
   });
   alerts.onPick = pickSymbol;
-  alerts.onBadgeChange = (n) => { shell.syncAlertsBadge(n); sidePanels?.renderAlerts(); };
+  alerts.onBadgeChange = (n) => {
+    shell.syncAlertsBadge(n);
+    rightPanel?.syncAlertsDot(n);
+    sidePanels?.renderAlerts();
+  };
   alerts.wire();
 
   sidePanels = new SymbolSidePanelsUI({
@@ -294,6 +320,7 @@ async function boot() {
     wl.setActiveSymbolHighlight();
     focusDock.render();
     sidePanels.updateSymbol(sym);
+    peersUI.updateSymbol(sym);
     await refreshQuote();
   }
 
@@ -313,7 +340,12 @@ async function boot() {
   wireShortcuts({ shell, search, pine, alerts, chart: c7, tabs, wl: { stepSymbol: stepNav }, activeTabId: () => tabsStore.activeId });
 
   // ── resize / unload ──
-  window.addEventListener('resize', () => { if (shell.activeView === 'workspace') c7.resize(); });
+  window.addEventListener('resize', () => {
+    if (shell.activeView === 'workspace') {
+      rightPanel?.applyDetailsHeight(rightPanel.detailsH);
+      c7.resize();
+    }
+  });
   window.addEventListener('beforeunload', () => tabs.persistDrawings());
 
   // ── clock (US Eastern + Israel) ──
@@ -339,7 +371,7 @@ async function boot() {
 
   if (shell.activeView === 'settings') shell.renderSettingsView();
   window.__7d = {
-    shell, gamePlan, themes, calendar, marketEnv, adapters, alerts, c7, tabs, wl, focusDock, sidePanels, scan, search, pine, api,
+    shell, gamePlan, themes, calendar, marketEnv, adapters, alerts, c7, tabs, wl, focusDock, sidePanels, rightPanel, peersUI, scan, search, pine, api,
     stores: { tabsStore, wlStore, scanStore, plansStore },
   };
 
@@ -347,6 +379,7 @@ async function boot() {
   wl.setActiveSymbolHighlight();
   focusDock.render();
   sidePanels.updateSymbol(t0.symbol);
+  peersUI.updateSymbol(t0.symbol);
   refreshQuote();
   setInterval(refreshQuote, 60000);
   await c7.loadTab(t0);

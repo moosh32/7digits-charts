@@ -228,8 +228,11 @@ export class SymbolSidePanelsUI {
   }
 
   renderDetails(loading = false) {
-    const box = document.getElementById('ws-symbol-details');
-    if (!box) return;
+    const targets = [
+      document.getElementById('ws-symbol-details'),
+      document.getElementById('ws-details-full'),
+    ].filter(Boolean);
+    if (!targets.length) return;
     const sym = this.currentSymbol || '—';
     const info = this.info;
     const q = this.quote;
@@ -239,7 +242,6 @@ export class SymbolSidePanelsUI {
     const src = q?.source || info?.source || 'Unavailable';
     const asOf = q?.asOf || info?.asOf || null;
     const chgCls = chg == null ? '' : chg >= 0 ? 'up' : 'dn';
-    const monogram = sym.replace(/[^A-Z0-9]/g, '').slice(0, 2) || '?';
     const exchange = info?.exchange || 'US';
     const secType = (info?.type || 'stock').toUpperCase();
     const sectorLine = (info?.sector || info?.industry)
@@ -250,9 +252,9 @@ export class SymbolSidePanelsUI {
       ? `ER ${er.date}${er.timing && er.timing !== 'TBD' ? ' ' + er.timing : ''}${er.daysUntil != null ? ` (${er.daysUntil === 0 ? 'today' : er.daysUntil + 'd'})` : ''}`
       : null;
 
-    box.innerHTML = `
+    const html = `
       <div class="ws-side-head">
-        <span class="ws-side-title">Symbol Details</span>
+        <span class="ws-side-title">Details</span>
         <span class="sd-type-pill">${esc(secType)}</span>
       </div>
       <div class="sd-body">
@@ -278,14 +280,15 @@ export class SymbolSidePanelsUI {
         </div>
 
         <div class="sd-metrics num">
+          <div class="sd-kv"><span>Mkt Cap</span><b>${info?.marketCap ? '$' + formatCompact(info.marketCap) : '—'}</b></div>
+          <div class="sd-kv"><span>$ Vol 50d</span><b>${info?.avgDollarVolume50 != null ? '$' + formatCompact(info.avgDollarVolume50) : '—'}</b></div>
           <div class="sd-kv"><span>52w High</span><b>${info?.hi52 != null ? formatPrice(info.hi52) : '—'}</b></div>
           <div class="sd-kv"><span>Off High</span><b class="${info?.distHigh52Pct != null && info.distHigh52Pct >= -5 ? 'up' : ''}">${info?.distHigh52Pct != null ? info.distHigh52Pct.toFixed(1) + '%' : '—'}</b></div>
           <div class="sd-kv"><span>Rel Vol</span><b>${info?.relVol != null ? info.relVol.toFixed(1) + 'x' : '—'}</b></div>
           <div class="sd-kv"><span>APTR %</span><b>${info?.atrPct != null ? info.atrPct.toFixed(2) + '%' : '—'}</b></div>
-          <div class="sd-kv"><span>$ Vol 50d</span><b>${info?.avgDollarVolume50 != null ? '$' + formatCompact(info.avgDollarVolume50) : '—'}</b></div>
-          <div class="sd-kv"><span>Mkt Cap</span><b>${info?.marketCap ? '$' + formatCompact(info.marketCap) : '—'}</b></div>
         </div>
       </div>
     `;
+    for (const box of targets) box.innerHTML = html;
   }
 }

@@ -1,0 +1,346 @@
+// right-panel.js — TradingView-clean Right Icon Rail, Collapsible Deep Panels,
+// Draggable Symbol Details Splitter, Watchlist Overflow Menu, and Industry Peers Panel.
+// Zero external dependencies; pure helpers exported for offline unit tests.
+import { iconSvg } from './icons.js';
+import { logoChip } from './logos.js';
+import { formatPrice, formatSignedPct, formatSnapshotDate } from './metrics.js';
+
+export const LS_RP_TAB = '7d.rightPanel.tab.v1';
+export const LS_RP_COLLAPSED = '7d.rightPanel.collapsed.v1';
+export const LS_RP_DETAILS_H = '7d.rightPanel.detailsH.v1';
+export const LS_PEERS_SORT = '7d.peers.sort.v1';
+
+export const DEFAULT_DETAILS_HEIGHT = 188;
+export const MIN_DETAILS_HEIGHT = 96;
+export const MAX_DETAILS_RATIO = 0.62;
+export const RP_TABS = Object.freeze(['watchlist', 'peers', 'details', 'alerts']);
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+export function clampDetailsHeight(px, panelHeight = 760) {
+  const safePanel = typeof panelHeight === 'number' && Number.isFinite(panelHeight) && panelHeight > 220 ? panelHeight : 760;
+  const maxH = Math.max(MIN_DETAILS_HEIGHT + 40, Math.round(safePanel * MAX_DETAILS_RATIO));
+  const val = Number(px);
+  if (!Number.isFinite(val)) return Math.min(DEFAULT_DETAILS_HEIGHT, maxH);
+  return Math.max(MIN_DETAILS_HEIGHT, Math.min(maxH, Math.round(val)));
+}
+
+export function nextRightPanelTab(currentTab, isCollapsed, clickedTab) {
+  if (!RP_TABS.includes(clickedTab)) return { tab: currentTab || 'watchlist', collapsed: Boolean(isCollapsed) };
+  if (!isCollapsed && currentTab === clickedTab) {
+    return { tab: clickedTab, collapsed: true };
+  }
+  return { tab: clickedTab, collapsed: false };
+}
+
+export function loadRightPanelPrefs(storage = null) {
+  const st = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  let tab = 'watchlist';
+  let collapsed = false;
+  let detailsH = DEFAULT_DETAILS_HEIGHT;
+  let peersSort = 'rs';
+  if (st) {
+    try {
+      const t = st.getItem(LS_RP_TAB);
+      if (RP_TABS.includes(t)) tab = t;
+      const c = st.getItem(LS_RP_COLLAPSED);
+      if (c === '1') collapsed = true;
+      const h = Number(st.getItem(LS_RP_DETAILS_H));
+      if (Number.isFinite(h) && h > 0) detailsH = h;
+      const ps = st.getItem(LS_PEERS_SORT);
+      if (['rs', 'chg', 'perf5'].includes(ps)) peersSort = ps;
+    } catch { /* ignore */ }
+  }
+  return { tab, collapsed, detailsH: clampDetailsHeight(detailsH), peersSort };
+}
+
+export function saveRightPanelPref(key, value, storage = null) {
+  const st = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  if (!st) return;
+  try { st.setItem(key, String(value)); } catch { /* ignore */ }
+}
+
+function rsPillClass(rs) {
+  if (rs == null) return 'rs-pending';
+  if (rs >= 80) return 'rs-high';
+  if (rs >= 60) return 'rs-mid-high';
+  if (rs <= 25) return 'rs-low';
+  return 'rs-mid';
+}
+
+export class IndustryPeersUI {
+  constructor(opts = {}) {
+    this.api = opts.api;
+    this.onPickSymbol = opts.onPickSymbol || (() => {});
+    const prefs = loadRightPanelPrefs();
+    this.sort = prefs.peersSort;
+    this.symbol = null;
+    this.data = null;
+    this.loading = false;
+    this._reqId = 0;
+  }
+
+  async updateSymbol(symbol) {
+    const sym = String(symbol || '').trim().toUpperCase();
+    if (!sym) return;
+    this.symbol = sym;
+    const reqId = ++this._reqId;
+    this.loading = true;
+    this.render();
+    try {
+      const res = await this.api.symbolPeers(sym, this.sort, 150);
+      if (reqId !== this._reqId) return;
+      this.data = res;
+    } catch (e) {
+      if (reqId !== this._reqId) return;
+      this.data = { symbol: sym, available: false, reason: e?.message || 'Failed to load industry peers', peers: [] };
+    } finally {
+      if (reqId === this._reqId) {
+        this.loading = false;
+        this.render();
+      }
+    }
+  }
+
+  setSort(sort) {
+    if (!['rs', 'chg', 'perf5'].includes(sort)) return;
+    this.sort = sort;
+    saveRightPanelPref(LS_PEERS_SORT, sort);
+    if (this.symbol) this.updateSymbol(this.symbol);
+  }
+
+  render() {
+    const box = document.getElementById('ws-peers-panel');
+    if (!box) return;
+    const d = this.data;
+    const sym = this.symbol || '—';
+    const dateStr = d?.asOf ? formatSnapshotDate(d.asOf) : '';
+    const metricKey = this.sort === 'perf5' ? 'perf5' : 'chg';
+    const metricLbl = this.sort === 'perf5' ? '1W' : '1D';
+
+    box.innerHTML = `
+      <div class="rp-pane-head">
+        <div class="rp-head-col">
+          <span class="rp-pane-title">Industry Peers</span>
+          <span class="rp-pane-sub" title="${esc(d?.industry || '')}">${esc(d?.available ? d.industry : (this.loading ? 'Loading...' : 'Classification pending'))}</span>
+        </div>
+        ${d?.available && d.symbolRank != null ? `
+          <span class="rp-rank-badge num" title="${esc(`${sym} rank by RS inside ${d.industry}`)}">#${d.symbolRank} / ${d.totalCount}</span>
+        ` : ''}
+      </div>
+
+      <div class="peers-toolbar">
+        <div class="peers-sort" role="group" aria-label="Sort peers">
+          <button type="button" data-peer-sort="rs" class="${this.sort === 'rs' ? 'active' : ''}">RS</button>
+          <button type="button" data-peer-sort="chg" class="${this.sort === 'chg' ? 'active' : ''}">1D %</button>
+          <button type="button" data-peer-sort="perf5" class="${this.sort === 'perf5' ? 'active' : ''}">1W %</button>
+        </div>
+        <span class="peers-cnt num muted">${d?.available ? `${d.peerCount} peers` : ''}</span>
+      </div>
+
+      <div class="peers-col-head num">
+        <span>Ticker</span>
+        <span>Last / ${metricLbl}</span>
+        <span>RS</span>
+      </div>
+
+      <div class="peers-list">
+        ${this.loading && !d ? `<div class="rp-empty">Loading peers for ${esc(sym)}...</div>`
+          : !d?.available ? `<div class="rp-empty">${esc(d?.reason || `Industry classification pending for ${sym}.`)}</div>`
+          : !d.peers?.length ? `<div class="rp-empty">${esc(sym)} is the only listed stock in ${esc(d.industry)}.</div>`
+          : d.peers.map((p) => {
+              const mv = p[metricKey];
+              const cls = mv == null ? '' : mv >= 0 ? 'up' : 'dn';
+              return `
+                <button type="button" class="peer-row" data-peer-sym="${esc(p.symbol)}" title="${esc(`${p.symbol} · ${p.name}`)}">
+                  <span class="peer-id">
+                    ${logoChip(p.symbol, 'wl-logo')}
+                    <span class="peer-txt">
+                      <b>${esc(p.symbol)}</b>
+                      <span class="peer-name">${esc(p.name)}</span>
+                    </span>
+                  </span>
+                  <span class="peer-vals num">
+                    <span class="peer-px">${p.price != null ? formatPrice(p.price) : '—'}</span>
+                    <span class="peer-chg ${cls}">${mv != null ? formatSignedPct(mv) : '—'}</span>
+                  </span>
+                  <span class="rs-pill ${rsPillClass(p.rsRating)} num">${p.rsRating ?? '—'}</span>
+                </button>
+              `;
+            }).join('')}
+      </div>
+
+      <div class="peers-foot num muted">
+        ${d?.source ? esc(d.source) : 'EOD Snapshot'}${dateStr ? ` · ${esc(dateStr)}` : ''}
+      </div>
+    `;
+
+    box.querySelectorAll('[data-peer-sort]').forEach((b) => {
+      b.onclick = () => this.setSort(b.dataset.peerSort);
+    });
+    box.querySelectorAll('[data-peer-sym]').forEach((b) => {
+      b.onclick = () => this.onPickSymbol(b.dataset.peerSym);
+    });
+  }
+}
+
+export class RightPanelUI {
+  constructor(opts = {}) {
+    this.onResize = opts.onResize || (() => {});
+    this.onTabOpen = opts.onTabOpen || (() => {});
+    const prefs = loadRightPanelPrefs();
+    this.activeTab = prefs.tab;
+    this.collapsed = prefs.collapsed;
+    this.detailsH = prefs.detailsH;
+    this.menuOpen = false;
+  }
+
+  init() {
+    this._wireRail();
+    this._wireMenu();
+    this._wireSplitter();
+    this.applyState();
+    this.applyDetailsHeight(this.detailsH);
+  }
+
+  selectTab(tab) {
+    const next = nextRightPanelTab(this.activeTab, this.collapsed, tab);
+    this.activeTab = next.tab;
+    this.collapsed = next.collapsed;
+    saveRightPanelPref(LS_RP_TAB, this.activeTab);
+    saveRightPanelPref(LS_RP_COLLAPSED, this.collapsed ? '1' : '0');
+    this.applyState();
+    if (!this.collapsed) this.onTabOpen(this.activeTab);
+    this.onResize();
+  }
+
+  openTab(tab) {
+    if (!RP_TABS.includes(tab)) return;
+    this.activeTab = tab;
+    this.collapsed = false;
+    saveRightPanelPref(LS_RP_TAB, this.activeTab);
+    saveRightPanelPref(LS_RP_COLLAPSED, '0');
+    this.applyState();
+    this.onTabOpen(this.activeTab);
+    this.onResize();
+  }
+
+  toggleCollapse() {
+    this.collapsed = !this.collapsed;
+    saveRightPanelPref(LS_RP_COLLAPSED, this.collapsed ? '1' : '0');
+    this.applyState();
+    this.onResize();
+  }
+
+  applyState() {
+    const panel = document.getElementById('watchlist-panel');
+    if (panel) panel.classList.toggle('collapsed', this.collapsed);
+
+    const panes = {
+      watchlist: document.getElementById('rp-pane-watchlist'),
+      peers: document.getElementById('rp-pane-peers'),
+      details: document.getElementById('rp-pane-details'),
+      alerts: document.getElementById('rp-pane-alerts'),
+    };
+    for (const [id, el] of Object.entries(panes)) {
+      if (el) el.hidden = id !== this.activeTab;
+    }
+
+    document.querySelectorAll('#right-rail [data-rp-tab]').forEach((btn) => {
+      const isAct = !this.collapsed && btn.dataset.rpTab === this.activeTab;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-pressed', String(isAct));
+    });
+  }
+
+  applyDetailsHeight(px) {
+    const panel = document.getElementById('watchlist-panel');
+    const drawer = document.getElementById('ws-symbol-details');
+    if (!drawer) return;
+    const clamped = clampDetailsHeight(px, panel?.clientHeight || 760);
+    this.detailsH = clamped;
+    drawer.style.height = `${clamped}px`;
+    drawer.style.flexBasis = `${clamped}px`;
+  }
+
+  syncAlertsDot(count) {
+    const dot = document.getElementById('rr-alerts-dot');
+    if (dot) dot.hidden = !count;
+  }
+
+  _wireRail() {
+    document.querySelectorAll('#right-rail [data-rp-tab]').forEach((btn) => {
+      btn.onclick = () => this.selectTab(btn.dataset.rpTab);
+    });
+  }
+
+  _wireMenu() {
+    const btn = document.getElementById('wl-menu-btn');
+    const pop = document.getElementById('wl-menu-popover');
+    if (!btn || !pop) return;
+
+    const setOpen = (open) => {
+      this.menuOpen = Boolean(open);
+      pop.hidden = !this.menuOpen;
+      btn.classList.toggle('active', this.menuOpen);
+      btn.setAttribute('aria-expanded', String(this.menuOpen));
+    };
+
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      setOpen(pop.hidden);
+    };
+    pop.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('click', () => { if (!pop.hidden) setOpen(false); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !pop.hidden) setOpen(false);
+    });
+  }
+
+  _wireSplitter() {
+    const splitter = document.getElementById('rp-splitter');
+    const panel = document.getElementById('watchlist-panel');
+    const drawer = document.getElementById('ws-symbol-details');
+    if (!splitter || !panel || !drawer) return;
+
+    let dragging = false;
+    let startY = 0;
+    let startH = DEFAULT_DETAILS_HEIGHT;
+
+    const onMove = (e) => {
+      if (!dragging) return;
+      const dy = startY - e.clientY; // drag UP increases bottom drawer height
+      this.applyDetailsHeight(startH + dy);
+    };
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      splitter.classList.remove('dragging');
+      document.body.classList.remove('rp-resizing');
+      saveRightPanelPref(LS_RP_DETAILS_H, this.detailsH);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    splitter.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      dragging = true;
+      startY = e.clientY;
+      startH = drawer.getBoundingClientRect().height || this.detailsH;
+      splitter.classList.add('dragging');
+      document.body.classList.add('rp-resizing');
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+
+    splitter.addEventListener('dblclick', () => {
+      this.applyDetailsHeight(DEFAULT_DETAILS_HEIGHT);
+      saveRightPanelPref(LS_RP_DETAILS_H, this.detailsH);
+    });
+  }
+}

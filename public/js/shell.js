@@ -278,9 +278,11 @@ export class PlatformShell {
     if (marketEnvView) marketEnvView.hidden = !isMarketEnv;
     if (shellView) shellView.hidden = !isShellView;
 
-    // Watchlist panel & Focus dock sit on the sides in Workspace; full canvas on other views
+    // Watchlist panel, right icon rail & Focus dock sit on the sides in Workspace; full canvas on other views
     const wlPanel = document.getElementById('watchlist-panel');
     if (wlPanel) wlPanel.classList.toggle('view-hidden', !isWorkspace);
+    const rightRail = document.getElementById('right-rail');
+    if (rightRail) rightRail.classList.toggle('view-hidden', !isWorkspace);
     const wlBtn = document.getElementById('btn-wl');
     if (wlBtn) wlBtn.hidden = !isWorkspace;
     const focusDock = document.getElementById('focus-dock');

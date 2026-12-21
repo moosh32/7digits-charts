@@ -9,6 +9,7 @@ Base: same origin. All JSON. Errors: `{error: "message"}` (never invent data; un
 - `GET /api/quote?symbol=NVDA` → `{symbol,price,changePct,dayHigh,dayLow,volume,source?,asOf?}` (nulls when unavailable)
 - `GET /api/quotes?symbols=NVDA,AAPL` → `{NVDA:{...}}` (max 100 symbols)
 - `GET /api/symbol-info?symbol=NVDA` (additive v1.2) → `{symbol,name,exchange,type,inSnapshot,sector,industry,price,prevClose,changePct,dayHigh,dayLow,dayOpen,volume,avgVolume20,dollarVolume,avgDollarVolume20,avgDollarVolume50,marketCap,adr20,atrPct,ema20,ema50,sma20,sma50,sma200,hi52,lo52,distHigh52Pct,relVol,source,asOf}` (nulls when unavailable; never fabricated)
+- `GET /api/symbol-peers?symbol=NVDA&sort=rs|chg|perf5&limit=120` (additive v1.10) → `{symbol,available,inSnapshot,industry,sector,symbolRank,symbolRs,symbolChg,symbolPerf5,totalCount,peerCount,sort,asOf,source,reason?,peers:[{symbol,name,price,chg,perf5,perf21,perf63,rsRating,relVol,marketCap,offHigh52Pct}]}` (excludes selected symbol; honest empty state if industry unknown or outside stock snapshot)
 
 ## Custom scans (public run; saved scans are personal → protected)
 - `POST /api/scan/run` `{criteria:[{field,op,value,value2?}], orGroups?:[[{field,op,value,value2?}]], assetType?:'stocks'|'etfs'|'all', allowEmpty?:bool, sort?:{field,dir}, limit?:200}`

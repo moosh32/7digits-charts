@@ -850,3 +850,101 @@ export function getRotationMembers(snap, kind, name, limit = 120) {
     members: members.slice(0, limit),
   };
 }
+
+// ── 5) Industry Peers for Right Panel (Ticket 12) ────────────────────────────
+export function sortPeersList(rows, sort = 'rs') {
+  const key = sort === 'chg' ? 'chg' : sort === 'perf5' ? 'perf5' : 'rsRating';
+  return [...(rows || [])].sort((a, b) => {
+    const av = a[key], bv = b[key];
+    const aOk = isNum(av), bOk = isNum(bv);
+    if (!aOk && !bOk) return (b.rsRating ?? -1) - (a.rsRating ?? -1);
+    if (!aOk) return 1;
+    if (!bOk) return -1;
+    if (av !== bv) return bv - av;
+    return (b.rsRating ?? -1) - (a.rsRating ?? -1) || (b.chg ?? -999) - (a.chg ?? -999);
+  });
+}
+
+export function getIndustryPeers(snap, rawSymbol, opts = {}) {
+  const sym = String(rawSymbol || '').trim().toUpperCase();
+  if (!snap || !sym) return null;
+  const feats = snap.feats || {};
+  const sort = ['rs', 'chg', 'perf5'].includes(String(opts.sort || 'rs').toLowerCase())
+    ? String(opts.sort || 'rs').toLowerCase()
+    : 'rs';
+  const limit = Math.max(10, Math.min(300, Number(opts.limit) || 120));
+  const f = feats[sym] || null;
+  const industry = f?.industry || null;
+
+  if (!industry) {
+    return {
+      symbol: sym,
+      available: false,
+      inSnapshot: Boolean(f),
+      industry: null,
+      sector: f?.sector || null,
+      symbolRank: null,
+      symbolRs: null,
+      totalCount: 0,
+      peerCount: 0,
+      sort,
+      asOf: snap.asOf || null,
+      source: snap.metadataSource ? `EOD Snapshot + ${snap.metadataSource}` : 'EOD Snapshot',
+      reason: f ? `Industry classification pending for ${sym}.` : `${sym} is not in the EOD stock snapshot (ETF or outside universe).`,
+      peers: [],
+    };
+  }
+
+  let rsMap = _indRsCache.get(snap);
+  if (!rsMap) {
+    rsMap = buildUniverseRsMap(feats);
+    _indRsCache.set(snap, rsMap);
+  }
+
+  const all = [];
+  for (const s of Object.keys(feats)) {
+    const row = feats[s];
+    if (row?.industry !== industry) continue;
+    all.push({
+      symbol: row.s || s,
+      name: row.name || s,
+      price: r2(row.price),
+      chg: r2(row.chg),
+      perf5: r2(row.perf5),
+      perf21: r2(row.perf21),
+      perf63: r2(row.perf63),
+      rsRating: rsMap.get(s) ?? null,
+      relVol: r2(row.relVol),
+      marketCap: isNum(row.mcap) ? row.mcap : null,
+      offHigh52Pct: (isNum(row.hi52) && row.hi52 > 0 && isNum(row.price)) ? r2((row.price / row.hi52 - 1) * 100) : null,
+    });
+  }
+
+  // Always compute the selected symbol's strength rank (RS desc, tie-break perf63 desc)
+  const rankedByRs = [...all].sort((a, b) =>
+    ((b.rsRating ?? -1) - (a.rsRating ?? -1)) || ((b.perf63 ?? -999) - (a.perf63 ?? -999)),
+  );
+  const rankIdx = rankedByRs.findIndex((r) => r.symbol === sym);
+  const symbolRank = rankIdx >= 0 ? rankIdx + 1 : null;
+  const symbolRs = rankIdx >= 0 ? rankedByRs[rankIdx].rsRating : null;
+
+  const others = sortPeersList(all.filter((r) => r.symbol !== sym), sort);
+  return {
+    symbol: sym,
+    available: true,
+    inSnapshot: true,
+    industry,
+    sector: f?.sector || null,
+    symbolRank,
+    symbolRs,
+    symbolChg: r2(f?.chg),
+    symbolPerf5: r2(f?.perf5),
+    totalCount: all.length,
+    peerCount: others.length,
+    sort,
+    asOf: snap.asOf || null,
+    source: snap.metadataSource ? `EOD Snapshot + ${snap.metadataSource}` : 'EOD Snapshot',
+    peers: others.slice(0, limit),
+  };
+}
+

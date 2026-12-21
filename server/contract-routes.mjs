@@ -76,6 +76,7 @@ const send = (res, r) => res.status(r.status).json(r.body);
 // ----- public snapshot reads (watchlist stats, symbol details, themes, earnings, macro, holidays, market-env, cot, macro-series, exclusions, breadth) -----
 router.get('/api/wl-stats', (req, res) => send(res, H.hWatchlistStats({ symbols: req.query.symbols }, deps)));
 router.get('/api/symbol-info', (req, res) => send(res, H.hSymbolInfo({ symbol: req.query.symbol }, deps)));
+router.get('/api/symbol-peers', (req, res) => send(res, H.hSymbolPeers(req.query, deps)));
 router.get('/api/breadth/summary', async (req, res) => send(res, await H.hBreadthSummary(deps)));
 router.get('/api/market-env', async (req, res) => send(res, await H.hMarketEnv(deps)));
 router.get('/api/cot', (req, res) => send(res, H.hCotGet(deps)));

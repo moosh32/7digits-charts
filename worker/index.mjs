@@ -141,6 +141,8 @@ export default {
                 return json(...toTuple(H.hWatchlistStats({ symbols: qp('symbols') }, deps)));
             if (method === 'GET' && pathname === '/api/symbol-info')
                 return json(...toTuple(H.hSymbolInfo({ symbol: qp('symbol') }, deps)));
+            if (method === 'GET' && pathname === '/api/symbol-peers')
+                return json(...toTuple(H.hSymbolPeers({ symbol: qp('symbol'), sort: qp('sort'), limit: qp('limit') }, deps)));
             if (method === 'GET' && pathname === '/api/market-env')
                 return json(...toTuple(await H.hMarketEnv(deps)));
             if (method === 'GET' && pathname === '/api/cot')

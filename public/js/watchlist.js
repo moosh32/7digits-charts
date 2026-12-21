@@ -325,15 +325,15 @@ export class WatchlistUI {
   }
 }
 
-export function wireWatchlistButtons(ui) {
+export function wireWatchlistButtons(ui, opts = {}) {
   document.getElementById('wl-import').onclick = () => ui.pasteImport();
   document.getElementById('wl-add-list').onclick = () => ui.createList();
   document.getElementById('wl-rename').onclick = () => ui.renameList();
   document.getElementById('wl-del-list').onclick = () => ui.removeList();
   const inp = document.getElementById('wl-add-input');
   inp.onkeydown = (e) => { if (e.key === 'Enter') { ui.add(inp.value); inp.value = ''; } };
-  document.getElementById('btn-wl').onclick = () => toggleWatchlist();
-  document.getElementById('wl-close').onclick = () => closeWatchlistDrawer();
+  document.getElementById('btn-wl').onclick = () => (opts.onToggle ? opts.onToggle() : toggleWatchlist());
+  document.getElementById('wl-close').onclick = () => (opts.onClose ? opts.onClose() : closeWatchlistDrawer());
   document.getElementById('wl-backdrop').onclick = () => closeWatchlistDrawer();
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && isNarrowWatchlist() &&

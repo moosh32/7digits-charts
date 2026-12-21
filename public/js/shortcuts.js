@@ -17,10 +17,16 @@ export function wireShortcuts(ctx) {
     if (modK) { e.preventDefault(); ctx.search.open(); return; }
     if (e.key === 'Escape') {
       if (ctx.search.isOpen) { ctx.search.close(); return; }
+      const wlMenu = document.getElementById('wl-menu-popover');
+      if (wlMenu && !wlMenu.hidden) {
+        wlMenu.hidden = true;
+        const mb = document.getElementById('wl-menu-btn');
+        if (mb) { mb.classList.remove('active'); mb.setAttribute('aria-expanded', 'false'); }
+        return;
+      }
       if (!document.getElementById('pine-modal').hidden) { ctx.pine.close(); return; }
       if (ctx.alerts.isOpen) { ctx.alerts.close(); return; }
       if (!help.hidden) { help.hidden = true; return; }
-      if (ctx.chart?.focusMode) { ctx.chart.toggleFocusMode(false); return; }
       if (ctx.shell?.activeView === 'workspace') {
         ctx.chart.deselect();
         ctx.chart.armTool('select');

@@ -71,11 +71,10 @@
       <button id="btn-help" class="tb-btn tb-icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
         <span class="ico-slot" data-icon="help"></span>
       </button>
-      <button id="btn-focus-dock" class="tb-btn tb-icon-label" title="Toggle Focus / Stalk dock" aria-label="Toggle Focus dock">
-        <span class="ico-slot" data-icon="activity"></span>
-        <span>Focus</span>
+      <button id="btn-focus-dock" class="tb-btn tb-icon-only" title="Side list dock" aria-label="Toggle side list dock">
+        <span class="ico-slot" data-icon="layout2h"></span>
       </button>
-      <button id="btn-wl" class="tb-btn tb-icon-only" title="Toggle watchlist panel" aria-label="Toggle watchlist panel">
+      <button id="btn-wl" class="tb-btn tb-icon-only" title="Toggle right panel" aria-label="Toggle right panel">
         <span class="ico-slot" data-icon="panelRight"></span>
       </button>
     </header>
@@ -119,62 +118,116 @@
         <div id="shell-view" hidden></div>
       </section>
 
-      <!-- ═══ Right Watchlist Panel ═══ -->
-      <aside id="watchlist-panel" aria-label="Watchlist">
-        <div class="wl-head">
-          <select id="wl-select" aria-label="Active watchlist"></select>
-          <button id="wl-add-list" class="icon-btn" title="New watchlist" aria-label="New watchlist">
-            <span class="ico-slot" data-icon="plus"></span>
-          </button>
-          <button id="wl-rename" class="icon-btn" title="Rename watchlist" aria-label="Rename watchlist">
-            <span class="ico-slot" data-icon="edit"></span>
-          </button>
-          <button id="wl-del-list" class="icon-btn danger" title="Delete watchlist" aria-label="Delete watchlist">
-            <span class="ico-slot" data-icon="trash"></span>
-          </button>
-          <button id="wl-close" class="icon-btn" title="Close watchlist" aria-label="Close watchlist">
-            <span class="ico-slot" data-icon="close"></span>
-          </button>
+      <!-- ═══ Right Deep Panel (TradingView-clean: Watchlist | Peers | Details | Alerts) ═══ -->
+      <aside id="watchlist-panel" aria-label="Workspace right panel">
+        <!-- Pane 1: Watchlist (minimal surface; management/filter/flags/cols inside ⋯ menu) -->
+        <div id="rp-pane-watchlist" class="rp-pane">
+          <div class="wl-head rp-wl-head">
+            <select id="wl-select" aria-label="Active watchlist"></select>
+            <button id="wl-menu-btn" class="icon-btn" title="Watchlist options & management" aria-label="Watchlist options" aria-expanded="false" aria-controls="wl-menu-popover">
+              <span class="ico-slot" data-icon="more"></span>
+            </button>
+            <button id="wl-close" class="icon-btn" title="Collapse panel" aria-label="Collapse panel">
+              <span class="ico-slot" data-icon="close"></span>
+            </button>
+
+            <div id="wl-menu-popover" class="wl-menu-pop" hidden>
+              <div class="wl-menu-sec">
+                <span class="wl-menu-lbl">Lists</span>
+                <div class="wl-menu-acts">
+                  <button id="wl-add-list" class="wl-menu-btn" type="button" title="New watchlist">
+                    <span class="ico-slot" data-icon="plus" data-size="13"></span><span>New</span>
+                  </button>
+                  <button id="wl-rename" class="wl-menu-btn" type="button" title="Rename watchlist">
+                    <span class="ico-slot" data-icon="edit" data-size="13"></span><span>Rename</span>
+                  </button>
+                  <button id="wl-del-list" class="wl-menu-btn danger" type="button" title="Delete watchlist">
+                    <span class="ico-slot" data-icon="trash" data-size="13"></span><span>Delete</span>
+                  </button>
+                </div>
+                <button id="wl-import" class="wl-menu-row" type="button">
+                  <span class="ico-slot" data-icon="upload" data-size="13"></span>
+                  <span>Import Tickers...</span>
+                </button>
+              </div>
+              <div class="wl-menu-sec">
+                <span class="wl-menu-lbl">Filter &amp; Sort</span>
+                <div class="wl-tools wl-tools-pop">
+                  <input id="wl-filter" type="text" placeholder="Filter symbols..." autocomplete="off">
+                  <select id="wl-sort" aria-label="Sort watchlist">
+                    <option value="manual">Manual</option>
+                    <option value="symbol">Symbol</option>
+                    <option value="change">Chg %</option>
+                    <option value="volume">Volume</option>
+                    <option value="relVol">Rel Vol</option>
+                    <option value="atr">ATR %</option>
+                    <option value="hi52">Near 52w High</option>
+                  </select>
+                </div>
+              </div>
+              <div class="wl-menu-sec">
+                <span class="wl-menu-lbl">Flag Color</span>
+                <div class="wl-tags" id="wl-tags" aria-label="Filter by color flag">
+                  <button data-tag="" class="tag-filter active" title="All symbols">All</button>
+                  <button data-tag="red" class="tag-filter" title="Red flag"><span class="dot red"></span></button>
+                  <button data-tag="orange" class="tag-filter" title="Orange flag"><span class="dot orange"></span></button>
+                  <button data-tag="yellow" class="tag-filter" title="Yellow flag"><span class="dot yellow"></span></button>
+                  <button data-tag="green" class="tag-filter" title="Green flag"><span class="dot green"></span></button>
+                  <button data-tag="blue" class="tag-filter" title="Blue flag"><span class="dot blue"></span></button>
+                </div>
+              </div>
+              <div class="wl-menu-sec">
+                <span class="wl-menu-lbl">Columns</span>
+                <div class="wl-cols" id="wl-cols"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="wl-add" class="rp-wl-add">
+            <input id="wl-add-input" type="text" placeholder="+ Add symbol (Enter)" autocomplete="off">
+          </div>
+
+          <ul id="wl-items"></ul>
+
+          <!-- Horizontal drag handle between watchlist and Symbol Details -->
+          <div id="rp-splitter" class="rp-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize symbol details" title="Drag to resize · Double-click to reset">
+            <span class="rp-grip"></span>
+          </div>
+
+          <section id="ws-symbol-details" class="ws-side-drawer rp-details-bottom" aria-label="Symbol details"></section>
         </div>
 
-        <div class="wl-tools">
-          <input id="wl-filter" type="text" placeholder="Filter symbols..." autocomplete="off">
-          <select id="wl-sort" aria-label="Sort watchlist">
-            <option value="manual">Manual</option>
-            <option value="symbol">Symbol</option>
-            <option value="change">Chg %</option>
-            <option value="volume">Volume</option>
-            <option value="relVol">Rel Vol</option>
-            <option value="atr">ATR %</option>
-            <option value="hi52">Near 52w High</option>
-          </select>
+        <!-- Pane 2: Industry Peers (ranked by RS / 1D% / 1W%) -->
+        <div id="rp-pane-peers" class="rp-pane" hidden>
+          <section id="ws-peers-panel" class="rp-fill-panel" aria-label="Industry peers"></section>
         </div>
 
-        <div class="wl-tags" id="wl-tags" aria-label="Filter by color flag">
-          <button data-tag="" class="tag-filter active" title="All symbols">All</button>
-          <button data-tag="red" class="tag-filter" title="Red flag"><span class="dot red"></span></button>
-          <button data-tag="orange" class="tag-filter" title="Orange flag"><span class="dot orange"></span></button>
-          <button data-tag="yellow" class="tag-filter" title="Yellow flag"><span class="dot yellow"></span></button>
-          <button data-tag="green" class="tag-filter" title="Green flag"><span class="dot green"></span></button>
-          <button data-tag="blue" class="tag-filter" title="Blue flag"><span class="dot blue"></span></button>
+        <!-- Pane 3: Symbol Details (full-height) -->
+        <div id="rp-pane-details" class="rp-pane" hidden>
+          <section id="ws-details-full" class="rp-fill-panel" aria-label="Full symbol details"></section>
         </div>
 
-        <div class="wl-cols" id="wl-cols"></div>
+        <!-- Pane 4: Alerts (for current symbol) -->
+        <div id="rp-pane-alerts" class="rp-pane" hidden>
+          <section id="ws-alerts-drawer" class="ws-side-drawer rp-fill-panel" aria-label="Active alerts for symbol"></section>
+        </div>
+      </aside>
 
-        <button id="wl-import" class="btn-ghost wl-import" type="button">
-          <span class="ico-slot" data-icon="upload"></span>
-          <span>Import Tickers</span>
+      <!-- ═══ Far-Right Slim Icon Rail (TradingView 1:1) ═══ -->
+      <aside id="right-rail" aria-label="Right panel switcher">
+        <button type="button" class="rr-btn active" data-rp-tab="watchlist" title="Watchlist" aria-label="Watchlist" aria-pressed="true">
+          <span class="ico-slot" data-icon="list" data-size="16"></span>
         </button>
-
-        <div id="wl-add">
-          <input id="wl-add-input" type="text" placeholder="Add symbol... (Enter)" autocomplete="off">
-        </div>
-
-        <ul id="wl-items"></ul>
-
-        <!-- ═══ Right-Rail Active Alerts & Symbol Details Drawers (Workspace Pro) ═══ -->
-        <section id="ws-alerts-drawer" class="ws-side-drawer" aria-label="Active alerts for symbol"></section>
-        <section id="ws-symbol-details" class="ws-side-drawer" aria-label="Symbol details"></section>
+        <button type="button" class="rr-btn" data-rp-tab="peers" title="Industry Peers" aria-label="Industry Peers" aria-pressed="false">
+          <span class="ico-slot" data-icon="users" data-size="16"></span>
+        </button>
+        <button type="button" class="rr-btn" data-rp-tab="details" title="Symbol Details" aria-label="Symbol Details" aria-pressed="false">
+          <span class="ico-slot" data-icon="info" data-size="16"></span>
+        </button>
+        <button type="button" class="rr-btn rr-alerts-btn" data-rp-tab="alerts" title="Alerts" aria-label="Alerts" aria-pressed="false">
+          <span class="ico-slot" data-icon="bell" data-size="16"></span>
+          <span id="rr-alerts-dot" class="rr-dot" hidden></span>
+        </button>
       </aside>
       <div id="wl-backdrop" hidden></div>
     </div>
@@ -251,7 +304,7 @@
       <tr><td><kbd>D</kbd> / <kbd>W</kbd> / <kbd>M</kbd></td><td>Daily / Weekly / Monthly timeframe</td></tr>
       <tr><td><kbd>T</kbd> / <kbd>H</kbd> / <kbd>F</kbd></td><td>Trendline / Horizontal line / Fibonacci</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>A</kbd></td><td>Create EOD alert at cursor price</td></tr>
-      <tr><td><kbd>Esc</kbd></td><td>Exit Focus Mode / deselect / close dialog</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Restore side dock / deselect / close dialog</td></tr>
       <tr><td><kbd>Delete</kbd></td><td>Remove selected drawing</td></tr>
       <tr><td><kbd>?</kbd></td><td>Toggle shortcuts dialog</td></tr>
     </table>

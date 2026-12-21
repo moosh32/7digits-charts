@@ -16,7 +16,7 @@ import { buildThemeSummary, buildGroupSummary, getEarningsProximity } from './th
 import { enrichEarningsDoc, getUpcomingHolidays } from './calendar-engine.mjs';
 import { buildSectorRotation, queryEtfStrength } from './rotation-engine.mjs';
 import {
-    buildIndustryRotation, buildThemeRotation, buildHeatingUpBoard, getRotationMembers,
+    buildIndustryRotation, buildThemeRotation, buildHeatingUpBoard, getRotationMembers, getIndustryPeers,
 } from './heating-engine.mjs';
 import { buildUniverseRsMap } from './rs-rating.mjs';
 
@@ -193,6 +193,19 @@ export function hSymbolInfo(params, deps) {
             asOf: inSnapshot ? (snap?.asOf || null) : null,
         },
     };
+}
+
+export function hSymbolPeers(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const sym = sanitizeSymbol(params?.symbol);
+    if (!sym) return { status: 400, body: { error: 'bad symbol' } };
+    const out = getIndustryPeers(snap, sym, {
+        sort: params?.sort || 'rs',
+        limit: params?.limit != null ? Number(params.limit) : 120,
+    });
+    if (!out) return { status: 404, body: { error: 'peers unavailable' } };
+    return { status: 200, body: out };
 }
 
 // ---------- Industry, Themes, Earnings & Exclusions (public, additive v1.4) ----------
