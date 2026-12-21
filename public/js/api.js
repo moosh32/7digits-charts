@@ -112,6 +112,16 @@ export const api = {
     if (opts.minMembers != null) p.set('minMembers', String(opts.minMembers));
     return req(`/api/themes/summary?${p.toString()}`);
   },
+  sectorRotation: (benchmark = 'sector_avg') => req(`/api/rotation/sectors?benchmark=${encodeURIComponent(benchmark)}`),
+  etfStrength: (opts = {}) => {
+    const p = new URLSearchParams();
+    if (opts.filter) p.set('filter', opts.filter);
+    if (opts.q) p.set('q', opts.q);
+    if (opts.sort) p.set('sort', opts.sort);
+    if (opts.dir) p.set('dir', opts.dir);
+    if (opts.limit != null) p.set('limit', String(opts.limit));
+    return req(`/api/etfs/strength?${p.toString()}`);
+  },
   earnings: () => req('/api/earnings'),
   macroCalendar: () => req('/api/calendar/macro'),
   holidays: () => req('/api/calendar/holidays'),

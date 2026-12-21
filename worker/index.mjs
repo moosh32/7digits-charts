@@ -150,6 +150,12 @@ export default {
                     mode: qp('mode'), horizon: qp('horizon'), rankBy: qp('rankBy'),
                     members: qp('members'), minMembers: qp('minMembers'),
                 }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/sectors')
+                return json(...toTuple(H.hSectorRotation({ benchmark: qp('benchmark') }, deps)));
+            if (method === 'GET' && pathname === '/api/etfs/strength')
+                return json(...toTuple(H.hEtfStrength({
+                    filter: qp('filter'), q: qp('q'), sort: qp('sort'), dir: qp('dir'), limit: qp('limit'),
+                }, deps)));
             if (method === 'GET' && pathname === '/api/earnings')
                 return json(...toTuple(H.hEarningsGet(deps)));
             if (method === 'GET' && pathname === '/api/calendar/macro')

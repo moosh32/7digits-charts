@@ -6,6 +6,7 @@
 // - Clicking any ticker broadcasts across Workspace + Game Plan (Gemini point)
 import { iconSvg } from './icons.js';
 import { renderMarketHealthStrip } from './market-health.js';
+import { renderSectorRotationBoard, renderEtfStrengthTab } from './rotation-views.js';
 import { dialog } from './ux.js';
 import { toast } from './tabs.js';
 import { formatPrice, formatSignedPct, formatCompact, formatSnapshotDate } from './metrics.js';
@@ -49,10 +50,11 @@ export class ThemesUI {
   constructor(opts = {}) {
     this.api = opts.api;
     this.adapters = opts.adapters;
+    this.wl = opts.wl || null;
     this.onPickSymbol = opts.onPickSymbol || (() => {});
     this.onOpenInWorkspace = opts.onOpenInWorkspace || null;
 
-    this.mode = 'themes'; // 'themes' | 'sector' | 'industry'
+    this.mode = 'rotation'; // 'rotation' | 'etfs' | 'themes' | 'sector' | 'industry'
     this.horizon = '1M';
     this.rankBy = 'return'; // 'vsRsp' | 'return' | 'rs'
     this.selectedGroup = null;
@@ -60,10 +62,31 @@ export class ThemesUI {
     this.breadthEnv = null;
     this.loading = false;
     this.customThemes = loadCustomThemes();
+
+    // Ticket 10: Rotation & ETF tab state
+    this.rotBenchmark = 'sector_avg'; // 'sector_avg' | 'spy'
+    this.rotSort = 'rsRating';
+    this.rotDir = 'desc';
+    this.rotData = null;
+
+    this.etfFilter = 'all';
+    this.etfQuery = '';
+    this.etfSort = 'rsRating';
+    this.etfDir = 'desc';
+    this.etfLimit = 300;
+    this.etfData = null;
+    this._etfTimer = null;
   }
 
   root() {
     return document.getElementById('themes-view');
+  }
+
+  setMode(mode) {
+    if (!['rotation', 'etfs', 'themes', 'sector', 'industry'].includes(mode)) return;
+    this.mode = mode;
+    this.selectedGroup = null;
+    this.refresh();
   }
 
   async refresh() {
@@ -71,20 +94,45 @@ export class ThemesUI {
     this.loading = true;
     this.render();
     try {
-      const [summary, breadthEnv] = await Promise.all([
-        this.api.themesSummary({
-          mode: this.mode,
-          horizon: this.horizon,
-          rankBy: this.rankBy,
-          members: this.mode !== 'themes',
-          minMembers: this.mode === 'industry' ? 3 : 1,
-        }),
-        this.adapters.breadth.getSummary({ enrichIndexBars: false }),
-      ]);
-      this.data = summary;
-      this.breadthEnv = breadthEnv;
+      const breadthP = this.adapters.breadth.getSummary({ enrichIndexBars: false });
+      if (this.mode === 'rotation') {
+        const [rotData, breadthEnv] = await Promise.all([
+          this.api.sectorRotation(this.rotBenchmark),
+          breadthP,
+        ]);
+        this.rotData = rotData;
+        this.breadthEnv = breadthEnv;
+      } else if (this.mode === 'etfs') {
+        const [etfData, breadthEnv] = await Promise.all([
+          this.api.etfStrength({
+            filter: this.etfFilter,
+            q: this.etfQuery,
+            sort: this.etfSort,
+            dir: this.etfDir,
+            limit: this.etfLimit,
+          }),
+          breadthP,
+        ]);
+        this.etfData = etfData;
+        this.breadthEnv = breadthEnv;
+      } else {
+        const [summary, breadthEnv] = await Promise.all([
+          this.api.themesSummary({
+            mode: this.mode,
+            horizon: this.horizon,
+            rankBy: this.rankBy,
+            members: this.mode !== 'themes',
+            minMembers: this.mode === 'industry' ? 3 : 1,
+          }),
+          breadthP,
+        ]);
+        this.data = summary;
+        this.breadthEnv = breadthEnv;
+      }
     } catch (e) {
-      this.data = { error: e?.message || 'Failed to load Industry & Themes' };
+      if (this.mode === 'rotation') this.rotData = { error: e?.message || 'Failed to load Sector Rotation' };
+      else if (this.mode === 'etfs') this.etfData = { error: e?.message || 'Failed to load ETF Strength' };
+      else this.data = { error: e?.message || 'Failed to load Industry & Themes' };
     } finally {
       this.loading = false;
       this.render();
@@ -102,8 +150,11 @@ export class ThemesUI {
 
     const d = this.data;
     const isGroups = this.mode === 'sector' || this.mode === 'industry';
+    const isRot = this.mode === 'rotation';
+    const isEtf = this.mode === 'etfs';
     const rows = d?.rows || [];
-    const dateStr = d?.asOf ? formatSnapshotDate(d.asOf) : '—';
+    const activeMeta = isRot ? this.rotData : isEtf ? this.etfData : d;
+    const dateStr = activeMeta?.asOf ? formatSnapshotDate(activeMeta.asOf) : '—';
     const rsp = d?.rspBenchmark;
     const spy = d?.spyBenchmark;
     const spread = (rsp?.returnPct != null && spy?.returnPct != null) ? (spy.returnPct - rsp.returnPct) : null;
@@ -116,81 +167,100 @@ export class ThemesUI {
         <!-- Mode + Horizon + Rank Bar -->
         <div class="th-toolbar">
           <div class="sc-seg" role="tablist" aria-label="Theme aggregation mode">
-            <button type="button" data-th-mode="themes" class="${this.mode === 'themes' ? 'active' : ''}">Leading Themes (ETF)</button>
+            <button type="button" data-th-mode="rotation" class="${isRot ? 'active' : ''}">Sector Rotation</button>
+            <button type="button" data-th-mode="etfs" class="${isEtf ? 'active' : ''}">ETFs${this.etfData?.counts?.all ? ` (${this.etfData.counts.all.toLocaleString('en-US')})` : ''}</button>
+            <button type="button" data-th-mode="themes" class="${this.mode === 'themes' ? 'active' : ''}">Themes</button>
             <button type="button" data-th-mode="sector" class="${this.mode === 'sector' ? 'active' : ''}">Sectors</button>
             <button type="button" data-th-mode="industry" class="${this.mode === 'industry' ? 'active' : ''}">Industries</button>
           </div>
 
-          <div class="sc-seg" role="group" aria-label="Return horizon">
-            ${['1D', '1W', '1M', '3M', '6M', '1Y'].map((h) => `
-              <button type="button" data-th-h="${h}" class="${this.horizon === h ? 'active' : ''}">${h}</button>
-            `).join('')}
-          </div>
-
-          <div class="th-rank-wrap">
-            <span class="th-lbl">Rank by</span>
-            <div class="sc-seg">
-              <button type="button" data-th-rank="vsRsp" class="${this.rankBy === 'vsRsp' ? 'active' : ''}">vs RSP</button>
-              <button type="button" data-th-rank="return" class="${this.rankBy === 'return' ? 'active' : ''}">Return</button>
-              <button type="button" data-th-rank="rs" class="${this.rankBy === 'rs' ? 'active' : ''}">RS Score</button>
+          ${!isRot && !isEtf ? `
+            <div class="sc-seg" role="group" aria-label="Return horizon">
+              ${['1D', '1W', '1M', '3M', '6M', '1Y'].map((h) => `
+                <button type="button" data-th-h="${h}" class="${this.horizon === h ? 'active' : ''}">${h}</button>
+              `).join('')}
             </div>
-          </div>
+
+            <div class="th-rank-wrap">
+              <span class="th-lbl">Rank by</span>
+              <div class="sc-seg">
+                <button type="button" data-th-rank="vsRsp" class="${this.rankBy === 'vsRsp' ? 'active' : ''}">vs RSP</button>
+                <button type="button" data-th-rank="return" class="${this.rankBy === 'return' ? 'active' : ''}">Return</button>
+                <button type="button" data-th-rank="rs" class="${this.rankBy === 'rs' ? 'active' : ''}">RS Score</button>
+              </div>
+            </div>
+          ` : ''}
 
           <span class="tb-spacer"></span>
           ${this.mode === 'themes' ? `<button type="button" class="sc-btn" id="th-edit-curated">${iconSvg('plus', { size: 12 })} Edit My List (${this.customThemes.length})</button>` : ''}
           <span class="th-meta num">
-            ${esc(d?.universeId || 'us-full-eod-v6')} · ${esc(dateStr)}${isGroups && d?.coveragePct != null ? ` · ${d.coveragePct}% classified (${(d.classifiedCount || 0).toLocaleString('en-US')}/${(d.totalStocks || 0).toLocaleString('en-US')})` : ''}
+            ${esc(activeMeta?.universeId || 'us-full-eod-v6')} · ${esc(dateStr)}${isGroups && d?.coveragePct != null ? ` · ${d.coveragePct}% classified (${(d.classifiedCount || 0).toLocaleString('en-US')}/${(d.totalStocks || 0).toLocaleString('en-US')})` : ''}
           </span>
         </div>
 
-        <!-- Benchmark & Leading / Lagging Outliers Card -->
-        ${d && !d.error ? `
-          <div class="th-bench-row">
-            <div class="th-bench-card">
-              <span class="th-b-k">Equal-weight S&amp;P (RSP) · ${esc(this.horizon)}</span>
-              <span class="th-b-v num ${retTone(rsp?.returnPct, 5)}">${rsp?.returnPct != null ? formatSignedPct(rsp.returnPct) : '—'}</span>
-            </div>
-            <div class="th-bench-card">
-              <span class="th-b-k">SPY − RSP · ${esc(this.horizon)}</span>
-              <span class="th-b-v num">${spread != null ? `${spread >= 0 ? '+' : ''}${spread.toFixed(1)}pp` : '—'}</span>
-              <span class="th-b-note">${spread == null ? 'Benchmark pending' : Math.abs(spread) < 1.5 ? 'Cap- and equal-weight in step' : spread > 0 ? 'Mega-cap led participation' : 'Broadening beyond mega-caps'}</span>
-            </div>
-            <div class="th-outliers">
-              <div class="th-out-line">
-                <span class="th-lbl">Leading</span>
-                ${(d.leading || []).map((x) => `
-                  <button type="button" class="th-out-chip up" ${x.symbol ? `data-sym="${esc(x.symbol)}"` : `data-grp="${esc(x.name)}"`}>
-                    ${esc(x.name)} <b class="num">${x.val != null ? (x.val >= 0 ? '+' : '') + x.val.toFixed(1) + (this.rankBy === 'vsRsp' ? 'pp' : '%') : '—'}</b>
-                  </button>
-                `).join('')}
-              </div>
-              <div class="th-out-line">
-                <span class="th-lbl">Lagging</span>
-                ${(d.lagging || []).map((x) => `
-                  <button type="button" class="th-out-chip dn" ${x.symbol ? `data-sym="${esc(x.symbol)}"` : `data-grp="${esc(x.name)}"`}>
-                    ${esc(x.name)} <b class="num">${x.val != null ? (x.val >= 0 ? '+' : '') + x.val.toFixed(1) + (this.rankBy === 'vsRsp' ? 'pp' : '%') : '—'}</b>
-                  </button>
-                `).join('')}
-              </div>
-            </div>
+        ${isRot ? `
+          <div class="th-body">
+            ${renderSectorRotationBoard(this.rotData, { rotSort: this.rotSort, rotDir: this.rotDir })}
           </div>
-        ` : ''}
+        ` : isEtf ? `
+          <div class="th-body">
+            ${renderEtfStrengthTab(this.etfData, {
+              etfFilter: this.etfFilter,
+              etfQuery: this.etfQuery,
+              etfSort: this.etfSort,
+              etfDir: this.etfDir,
+            })}
+          </div>
+        ` : `
+          <!-- Benchmark & Leading / Lagging Outliers Card -->
+          ${d && !d.error ? `
+            <div class="th-bench-row">
+              <div class="th-bench-card">
+                <span class="th-b-k">Equal-weight S&amp;P (RSP) · ${esc(this.horizon)}</span>
+                <span class="th-b-v num ${retTone(rsp?.returnPct, 5)}">${rsp?.returnPct != null ? formatSignedPct(rsp.returnPct) : '—'}</span>
+              </div>
+              <div class="th-bench-card">
+                <span class="th-b-k">SPY − RSP · ${esc(this.horizon)}</span>
+                <span class="th-b-v num">${spread != null ? `${spread >= 0 ? '+' : ''}${spread.toFixed(1)}pp` : '—'}</span>
+                <span class="th-b-note">${spread == null ? 'Benchmark pending' : Math.abs(spread) < 1.5 ? 'Cap- and equal-weight in step' : spread > 0 ? 'Mega-cap led participation' : 'Broadening beyond mega-caps'}</span>
+              </div>
+              <div class="th-outliers">
+                <div class="th-out-line">
+                  <span class="th-lbl">Leading</span>
+                  ${(d.leading || []).map((x) => `
+                    <button type="button" class="th-out-chip up" ${x.symbol ? `data-sym="${esc(x.symbol)}"` : `data-grp="${esc(x.name)}"`}>
+                      ${esc(x.name)} <b class="num">${x.val != null ? (x.val >= 0 ? '+' : '') + x.val.toFixed(1) + (this.rankBy === 'vsRsp' ? 'pp' : '%') : '—'}</b>
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="th-out-line">
+                  <span class="th-lbl">Lagging</span>
+                  ${(d.lagging || []).map((x) => `
+                    <button type="button" class="th-out-chip dn" ${x.symbol ? `data-sym="${esc(x.symbol)}"` : `data-grp="${esc(x.name)}"`}>
+                      ${esc(x.name)} <b class="num">${x.val != null ? (x.val >= 0 ? '+' : '') + x.val.toFixed(1) + (this.rankBy === 'vsRsp' ? 'pp' : '%') : '—'}</b>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          ` : ''}
 
-        <!-- Source Honesty Line -->
-        <div class="th-src-line">
-          <span>${this.mode === 'themes'
-            ? 'Curated ETF baskets (editable locally — no invented stock memberships).'
-            : `Real classifications from ${esc(d?.metadataSource || 'Nasdaq Screener API')} · click any ${this.mode} row to inspect members & leaders.`}</span>
-          <span class="num">${rows.length} ${this.mode === 'themes' ? 'themes' : this.mode === 'sector' ? 'sectors' : 'industries'} ranked by ${esc(this.rankBy)} · ${esc(this.horizon)}</span>
-        </div>
+          <!-- Source Honesty Line -->
+          <div class="th-src-line">
+            <span>${this.mode === 'themes'
+              ? 'Curated ETF baskets (editable locally — no invented stock memberships).'
+              : `Real classifications from ${esc(d?.metadataSource || 'Nasdaq Screener API')} · click any ${this.mode} row to inspect members & leaders.`}</span>
+            <span class="num">${rows.length} ${this.mode === 'themes' ? 'themes' : this.mode === 'sector' ? 'sectors' : 'industries'} ranked by ${esc(this.rankBy)} · ${esc(this.horizon)}</span>
+          </div>
 
-        <!-- Body: Main Ranked Table + Optional Drill-Down Member Drawer -->
-        <div class="th-body">
-          ${this.loading && !d ? `<div class="skel">Loading Industry &amp; Themes...</div>`
-            : d?.error ? `<div class="err">${esc(d.error)}</div>`
-            : this.mode === 'themes' ? this._renderThemesTable(rows) : this._renderGroupsTable(rows)}
-          ${isGroups && this.selectedGroup ? this._renderMemberDrawer(rows.find((g) => g.name === this.selectedGroup)) : ''}
-        </div>
+          <!-- Body: Main Ranked Table + Optional Drill-Down Member Drawer -->
+          <div class="th-body">
+            ${this.loading && !d ? `<div class="skel">Loading Industry &amp; Themes...</div>`
+              : d?.error ? `<div class="err">${esc(d.error)}</div>`
+              : this.mode === 'themes' ? this._renderThemesTable(rows) : this._renderGroupsTable(rows)}
+            ${isGroups && this.selectedGroup ? this._renderMemberDrawer(rows.find((g) => g.name === this.selectedGroup)) : ''}
+          </div>
+        `}
       </div>
     `;
 
@@ -356,6 +426,68 @@ export class ThemesUI {
     root.querySelectorAll('[data-th-rank]').forEach((b) => {
       b.onclick = () => { this.rankBy = b.dataset.thRank; this.refresh(); };
     });
+
+    // Ticket 10: Sector Rotation events
+    root.querySelectorAll('[data-rot-bench]').forEach((b) => {
+      b.onclick = () => { this.rotBenchmark = b.dataset.rotBench; this.refresh(); };
+    });
+    root.querySelectorAll('[data-rot-sort]').forEach((th) => {
+      th.onclick = () => {
+        const k = th.dataset.rotSort;
+        if (this.rotSort === k) this.rotDir = this.rotDir === 'asc' ? 'desc' : 'asc';
+        else { this.rotSort = k; this.rotDir = (k === 'rank' || k === 'name' || k === 'quadrant') ? 'asc' : 'desc'; }
+        this.render();
+      };
+    });
+    root.querySelectorAll('[data-rot-drill]').forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest('[data-sym]')) return;
+        const secName = el.dataset.rotDrill;
+        this.mode = 'sector';
+        this.selectedGroup = secName;
+        this.refresh();
+      };
+    });
+
+    // Ticket 10: ETF Strength events
+    root.querySelectorAll('[data-etf-filter]').forEach((b) => {
+      b.onclick = () => { this.etfFilter = b.dataset.etfFilter; this.refresh(); };
+    });
+    root.querySelectorAll('[data-etf-sort]').forEach((th) => {
+      th.onclick = () => {
+        const k = th.dataset.etfSort;
+        if (this.etfSort === k) this.etfDir = this.etfDir === 'asc' ? 'desc' : 'asc';
+        else { this.etfSort = k; this.etfDir = (k === 'rank' || k === 'symbol') ? 'asc' : 'desc'; }
+        this.refresh();
+      };
+    });
+    const etfSearch = root.querySelector('#etf-search-input');
+    if (etfSearch) {
+      etfSearch.oninput = () => {
+        this.etfQuery = etfSearch.value;
+        clearTimeout(this._etfTimer);
+        this._etfTimer = setTimeout(() => {
+          const caret = etfSearch.selectionStart;
+          this.refresh().then(() => {
+            const inp = this.root()?.querySelector('#etf-search-input');
+            if (inp) { inp.focus(); try { inp.setSelectionRange(caret, caret); } catch { /* ignore */ } }
+          });
+        }, 200);
+      };
+    }
+    root.querySelectorAll('[data-flag-sym]').forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const sym = btn.dataset.flagSym;
+        if (this.wl && typeof this.wl.add === 'function') {
+          await this.wl.add(sym);
+          toast(`Added ${sym} to active watchlist`);
+        } else {
+          this.onPickSymbol(sym);
+        }
+      };
+    });
+
     root.querySelectorAll('[data-grp]').forEach((el) => {
       el.onclick = (e) => {
         if (e.target.closest('[data-sym]')) return;

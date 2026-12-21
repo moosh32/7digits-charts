@@ -86,6 +86,7 @@ export class MarketEnvUI {
     this.api = opts.api;
     this.onPickSymbol = opts.onPickSymbol || (() => {});
     this.cotDrawer = opts.cotDrawer || null;
+    this.onOpenThemes = opts.onOpenThemes || null;
     this.data = null;
     this.loading = false;
     this.cotFilter = 'all'; // 'all' | 'equity' | 'macro' | 'crowded'
@@ -286,8 +287,14 @@ export class MarketEnvUI {
         <!-- 6. Sector Participation Matrix (real Nasdaq Screener API classifications) -->
         <section class="me-panel">
           <div class="me-sec-head">
-            <h2>Sector Participation Matrix</h2>
-            <span class="me-sec-note num">Source: ${esc(d.sectors?.metadataSource || 'Nasdaq Screener API')} · ${d.sectors?.coveragePct ?? 0}% classified (${(d.sectors?.classifiedCount || 0).toLocaleString('en-US')}/${(d.sectors?.totalStocks || 0).toLocaleString('en-US')})</span>
+            <div>
+              <h2>Sector Participation Matrix</h2>
+              <span class="me-sec-note num">Source: ${esc(d.sectors?.metadataSource || 'Nasdaq Screener API')} · ${d.sectors?.coveragePct ?? 0}% classified (${(d.sectors?.classifiedCount || 0).toLocaleString('en-US')}/${(d.sectors?.totalStocks || 0).toLocaleString('en-US')})</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button type="button" class="gp-cot-link" data-open-themes="rotation">Rotation Board →</button>
+              <button type="button" class="gp-cot-link" data-open-themes="etfs">ETF Strength →</button>
+            </div>
           </div>
           <div class="th-table-wrap">
             <table class="th-table num">
@@ -352,6 +359,11 @@ export class MarketEnvUI {
         if (inst && this.cotDrawer) {
           this.cotDrawer.open(inst, { source: d.cot?.source, asOf: d.cot?.asOf, fromGamePlan: false });
         }
+      };
+    });
+    root.querySelectorAll('[data-open-themes]').forEach((el) => {
+      el.onclick = () => {
+        if (this.onOpenThemes) this.onOpenThemes(el.dataset.openThemes || 'rotation');
       };
     });
   }

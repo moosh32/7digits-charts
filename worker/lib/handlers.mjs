@@ -14,6 +14,7 @@ import {
 import { computeSnapshotBreadth, computeBreadthHistoryMetrics, deriveMarketRegime } from './breadth-engine.mjs';
 import { buildThemeSummary, buildGroupSummary, getEarningsProximity } from './themes-engine.mjs';
 import { enrichEarningsDoc, getUpcomingHolidays } from './calendar-engine.mjs';
+import { buildSectorRotation, queryEtfStrength } from './rotation-engine.mjs';
 import { buildUniverseRsMap } from './rs-rating.mjs';
 
 const COLORS = new Set(['red', 'orange', 'yellow', 'green', 'blue']);
@@ -205,6 +206,27 @@ export function hThemesSummary(params, deps) {
         return { status: 200, body: buildGroupSummary(snap, { mode, horizon, rankBy, minMembers, includeMembers }) };
     }
     return { status: 200, body: buildThemeSummary(snap, null, { horizon, rankBy }) };
+}
+
+export function hSectorRotation(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const benchmark = String(params?.benchmark || 'spy').toLowerCase() === 'sector_avg' ? 'sector_avg' : 'spy';
+    return { status: 200, body: buildSectorRotation(snap, { benchmark }) };
+}
+
+export function hEtfStrength(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const out = queryEtfStrength(snap, {
+        filter: params?.filter || 'all',
+        q: params?.q || '',
+        sort: params?.sort || 'rsRating',
+        dir: params?.dir || null,
+        limit: params?.limit != null ? Number(params.limit) : 500,
+    });
+    if (!out) return { status: 503, body: { error: 'snapshot not ready' } };
+    return { status: 200, body: out };
 }
 
 export function hEarningsGet(deps) {

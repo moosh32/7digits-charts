@@ -4524,4 +4524,226 @@ body.focus-mode #watchlist-panel {
 }
 .cotd-foot code { color: var(--muted); }
 
+/* ── Ticket 10: Sector Rotation Board & Full-Universe ETF Strength Tab ── */
+.rot-board, .etf-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+.rot-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rot-note { font-size: 11px; color: var(--subtle); }
+.rot-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+@media (max-width: 1120px) {
+  .rot-top-grid { grid-template-columns: 1fr; }
+}
+
+.rrg-wrap {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rrg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rrg-title { font-size: 13px; font-weight: 700; color: var(--text); display: block; }
+.rrg-sub { font-size: 10.5px; color: var(--subtle); }
+.rrg-legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 10px; font-weight: 700; }
+.rrg-leg { padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); }
+.rrg-leg.leading { color: #22C55E; border-color: rgba(34,197,94,0.4); }
+.rrg-leg.improving { color: #C9A227; border-color: rgba(201,162,39,0.4); }
+.rrg-leg.weakening { color: #F59E0B; border-color: rgba(245,158,11,0.4); }
+.rrg-leg.lagging { color: #EF4444; border-color: rgba(239,68,68,0.4); }
+.rrg-svg { display: block; width: 100%; height: auto; }
+.rrg-node { cursor: pointer; }
+.rrg-node:hover circle { stroke: #F4F4F5; }
+
+.rot-quad-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.rot-q-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rot-q-card.tone-leading { border-color: rgba(34,197,94,0.38); }
+.rot-q-card.tone-improving { border-color: rgba(201,162,39,0.38); }
+.rot-q-card.tone-weakening { border-color: rgba(245,158,11,0.35); }
+.rot-q-card.tone-lagging { border-color: rgba(239,68,68,0.35); }
+.rot-q-head { display: flex; justify-content: space-between; align-items: center; }
+.rot-q-name { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; }
+.rot-q-card.tone-leading .rot-q-name { color: #22C55E; }
+.rot-q-card.tone-improving .rot-q-name { color: #C9A227; }
+.rot-q-card.tone-weakening .rot-q-name { color: #F59E0B; }
+.rot-q-card.tone-lagging .rot-q-name { color: #EF4444; }
+.rot-q-cnt { font-size: 12px; font-weight: 700; color: var(--muted); }
+.rot-q-list { display: flex; flex-direction: column; gap: 4px; }
+.rot-q-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 4px 7px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rot-q-chip:hover { border-color: var(--gold); }
+
+.rot-q-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.rot-q-pill.tone-leading { color: #22C55E; border-color: rgba(34,197,94,0.45); background: rgba(34,197,94,0.1); }
+.rot-q-pill.tone-improving { color: #C9A227; border-color: rgba(201,162,39,0.45); background: rgba(201,162,39,0.1); }
+.rot-q-pill.tone-weakening { color: #F59E0B; border-color: rgba(245,158,11,0.4); background: rgba(245,158,11,0.08); }
+.rot-q-pill.tone-lagging { color: #EF4444; border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.1); }
+
+.rot-th-sort { cursor: pointer; user-select: none; white-space: nowrap; }
+.rot-th-sort:hover { color: var(--text); }
+.rot-th-sort.is-sort { color: var(--gold); }
+
+.rs-pill {
+  display: inline-block;
+  min-width: 28px;
+  text-align: center;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  background: #1A1C22;
+  color: var(--muted);
+}
+.rs-pill.rs-high { background: rgba(34,197,94,0.18); color: #22C55E; }
+.rs-pill.rs-mid-high { background: rgba(34,197,94,0.08); color: #86EFAC; }
+.rs-pill.rs-low { background: rgba(239,68,68,0.16); color: #EF4444; }
+
+/* ETF Strength Tab */
+.etf-movers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 1120px) {
+  .etf-movers-grid { grid-template-columns: 1fr; }
+}
+.etf-mover-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.etf-mc-head { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--text); }
+.etf-chip-strip { display: flex; flex-wrap: wrap; gap: 5px; }
+.etf-m-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 10.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+.etf-m-chip:hover { border-color: var(--gold); }
+.etf-m-chip.is-inv { border-color: rgba(239,68,68,0.38); }
+.etf-m-chip.is-lev { border-color: rgba(245,158,11,0.35); }
+.etf-tag-inv { font-size: 8.5px; font-weight: 800; color: #EF4444; }
+.etf-tag-lev { font-size: 8.5px; font-weight: 800; color: #F59E0B; }
+.rs-mini { color: #22C55E; font-weight: 700; }
+
+.etf-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.etf-filters { display: flex; flex-wrap: wrap; gap: 5px; }
+.etf-search-wrap { flex: 1; min-width: 240px; max-width: 360px; }
+.etf-search {
+  width: 100%;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: var(--text);
+  font-size: 11.5px;
+  outline: none;
+}
+.etf-search:focus { border-color: var(--gold); }
+.etf-meta-line { font-size: 11px; color: var(--subtle); }
+.etf-row-name {
+  display: block;
+  font-size: 10px;
+  max-width: 230px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.etf-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.etf-badge.inv { color: #EF4444; border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.12); }
+.etf-badge.lev { color: #F59E0B; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.10); }
+.etf-badge.cat { color: var(--muted); }
+.etf-und-chip { display: inline-flex; align-items: center; gap: 5px; }
+.etf-flag-btn {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 4px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.etf-flag-btn:hover { border-color: var(--gold); color: var(--gold); }
+
+
 

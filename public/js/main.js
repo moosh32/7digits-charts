@@ -187,10 +187,11 @@ async function boot() {
   gamePlan.render();
   if (shell.activeView === 'game-plan') gamePlan.refresh();
 
-  // ── industry & themes (live Reference Screen 4) ──
+  // ── industry & themes (Rotation Board, Full-Universe ETFs, Themes, Sectors, Industries) ──
   themes = new ThemesUI({
     api,
     adapters,
+    wl,
     onPickSymbol: pickSymbol,
     onOpenInWorkspace: (title, rows, firstSymbol) => {
       focusDock.setScanResults(title, rows);
@@ -213,6 +214,10 @@ async function boot() {
     api,
     onPickSymbol: pickSymbol,
     cotDrawer,
+    onOpenThemes: (mode) => {
+      shell.setView('themes');
+      themes.setMode(mode || 'rotation');
+    },
   });
   marketEnv.render();
   if (shell.activeView === 'market-env') marketEnv.refresh();
