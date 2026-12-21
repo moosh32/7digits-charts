@@ -12,6 +12,10 @@ import {
   LS_PEERS_SORT,
   DEFAULT_DETAILS_HEIGHT,
   MIN_DETAILS_HEIGHT,
+  DEFAULT_PANEL_WIDTH,
+  MIN_PANEL_WIDTH,
+  MAX_PANEL_WIDTH,
+  clampPanelWidth,
   clampDetailsHeight,
   nextRightPanelTab,
   loadRightPanelPrefs,
@@ -30,6 +34,14 @@ function check(name, fn) {
 }
 
 console.log('Ticket 12 Right Panel & Industry Peers Unit Tests:');
+
+check('clampPanelWidth enforces 240-440px range and 280px default', () => {
+  assert.equal(DEFAULT_PANEL_WIDTH, 280);
+  assert.equal(clampPanelWidth(120), MIN_PANEL_WIDTH);
+  assert.equal(clampPanelWidth(600), MAX_PANEL_WIDTH);
+  assert.equal(clampPanelWidth(332.6), 333);
+  assert.equal(clampPanelWidth(NaN), DEFAULT_PANEL_WIDTH);
+});
 
 check('clampDetailsHeight enforces min/max bounds and safe fallback', () => {
   assert.equal(clampDetailsHeight(10, 800), MIN_DETAILS_HEIGHT);

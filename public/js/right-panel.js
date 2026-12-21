@@ -8,15 +8,25 @@ import { formatPrice, formatSignedPct, formatSnapshotDate } from './metrics.js';
 export const LS_RP_TAB = '7d.rightPanel.tab.v1';
 export const LS_RP_COLLAPSED = '7d.rightPanel.collapsed.v1';
 export const LS_RP_DETAILS_H = '7d.rightPanel.detailsH.v1';
+export const LS_RP_WIDTH = '7d.rightPanel.width.v1';
 export const LS_PEERS_SORT = '7d.peers.sort.v1';
 
 export const DEFAULT_DETAILS_HEIGHT = 188;
 export const MIN_DETAILS_HEIGHT = 96;
 export const MAX_DETAILS_RATIO = 0.62;
+export const DEFAULT_PANEL_WIDTH = 280;
+export const MIN_PANEL_WIDTH = 240;
+export const MAX_PANEL_WIDTH = 440;
 export const RP_TABS = Object.freeze(['watchlist', 'peers', 'details', 'alerts']);
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+export function clampPanelWidth(px) {
+  const val = Number(px);
+  if (!Number.isFinite(val)) return DEFAULT_PANEL_WIDTH;
+  return Math.max(MIN_PANEL_WIDTH, Math.min(MAX_PANEL_WIDTH, Math.round(val)));
 }
 
 export function clampDetailsHeight(px, panelHeight = 760) {
@@ -122,22 +132,24 @@ export class IndustryPeersUI {
 
     box.innerHTML = `
       <div class="rp-pane-head">
-        <div class="rp-head-col">
-          <span class="rp-pane-title">Industry Peers</span>
-          <span class="rp-pane-sub" title="${esc(d?.industry || '')}">${esc(d?.available ? d.industry : (this.loading ? 'Loading...' : 'Classification pending'))}</span>
-        </div>
+        <span class="rp-pane-title">Industry Peers</span>
         ${d?.available && d.symbolRank != null ? `
-          <span class="rp-rank-badge num" title="${esc(`${sym} rank by RS inside ${d.industry}`)}">#${d.symbolRank} / ${d.totalCount}</span>
+          <span class="rp-rank-txt num" title="${esc(`${sym} rank by RS inside ${d.industry}`)}">#${d.symbolRank}/${d.totalCount}</span>
         ` : ''}
+      </div>
+
+      <div class="peers-sub-row">
+        <span class="rp-pane-sub" title="${esc(d?.industry || '')}">${esc(d?.available ? d.industry : (this.loading ? 'Loading...' : 'Industry pending'))}</span>
+        <span class="peers-cnt num">${d?.available ? `${d.peerCount}` : ''}</span>
       </div>
 
       <div class="peers-toolbar">
         <div class="peers-sort" role="group" aria-label="Sort peers">
           <button type="button" data-peer-sort="rs" class="${this.sort === 'rs' ? 'active' : ''}">RS</button>
-          <button type="button" data-peer-sort="chg" class="${this.sort === 'chg' ? 'active' : ''}">1D %</button>
-          <button type="button" data-peer-sort="perf5" class="${this.sort === 'perf5' ? 'active' : ''}">1W %</button>
+          <button type="button" data-peer-sort="chg" class="${this.sort === 'chg' ? 'active' : ''}">1D</button>
+          <button type="button" data-peer-sort="perf5" class="${this.sort === 'perf5' ? 'active' : ''}">1W</button>
         </div>
-        <span class="peers-cnt num muted">${d?.available ? `${d.peerCount} peers` : ''}</span>
+        <span class="peers-src num">${d?.source ? esc(d.source) : 'EOD'}${dateStr ? ` · ${esc(dateStr)}` : ''}</span>
       </div>
 
       <div class="peers-col-head num">
@@ -147,9 +159,9 @@ export class IndustryPeersUI {
       </div>
 
       <div class="peers-list">
-        ${this.loading && !d ? `<div class="rp-empty">Loading peers for ${esc(sym)}...</div>`
-          : !d?.available ? `<div class="rp-empty">${esc(d?.reason || `Industry classification pending for ${sym}.`)}</div>`
-          : !d.peers?.length ? `<div class="rp-empty">${esc(sym)} is the only listed stock in ${esc(d.industry)}.</div>`
+        ${this.loading && !d ? `<div class="rp-empty"><span>Loading peers for ${esc(sym)}...</span></div>`
+          : !d?.available ? `<div class="rp-empty"><span>No industry peers for ${esc(sym)}</span><button type="button" class="rp-empty-act" data-peer-action="screener">Open Screener</button></div>`
+          : !d.peers?.length ? `<div class="rp-empty"><span>Only listed stock in ${esc(d.industry)}</span><button type="button" class="rp-empty-act" data-peer-action="screener">Open Screener</button></div>`
           : d.peers.map((p) => {
               const mv = p[metricKey];
               const cls = mv == null ? '' : mv >= 0 ? 'up' : 'dn';
@@ -166,14 +178,10 @@ export class IndustryPeersUI {
                     <span class="peer-px">${p.price != null ? formatPrice(p.price) : '—'}</span>
                     <span class="peer-chg ${cls}">${mv != null ? formatSignedPct(mv) : '—'}</span>
                   </span>
-                  <span class="rs-pill ${rsPillClass(p.rsRating)} num">${p.rsRating ?? '—'}</span>
+                  <span class="peer-rs ${rsPillClass(p.rsRating)} num">${p.rsRating ?? '—'}</span>
                 </button>
               `;
             }).join('')}
-      </div>
-
-      <div class="peers-foot num muted">
-        ${d?.source ? esc(d.source) : 'EOD Snapshot'}${dateStr ? ` · ${esc(dateStr)}` : ''}
       </div>
     `;
 
@@ -182,6 +190,9 @@ export class IndustryPeersUI {
     });
     box.querySelectorAll('[data-peer-sym]').forEach((b) => {
       b.onclick = () => this.onPickSymbol(b.dataset.peerSym);
+    });
+    box.querySelectorAll('[data-peer-action="screener"]').forEach((b) => {
+      b.onclick = () => document.getElementById('btn-scan')?.click();
     });
   }
 }
@@ -194,15 +205,38 @@ export class RightPanelUI {
     this.activeTab = prefs.tab;
     this.collapsed = prefs.collapsed;
     this.detailsH = prefs.detailsH;
+    this.panelW = this._loadWidth();
     this.menuOpen = false;
+  }
+
+  _loadWidth() {
+    try {
+      const w = Number(localStorage.getItem(LS_RP_WIDTH));
+      if (Number.isFinite(w) && w > 0) return clampPanelWidth(w);
+    } catch { /* ignore */ }
+    return DEFAULT_PANEL_WIDTH;
+  }
+
+  applyPanelWidth(px) {
+    const clamped = clampPanelWidth(px);
+    this.panelW = clamped;
+    document.documentElement.style.setProperty('--wl-w', `${clamped}px`);
   }
 
   init() {
     this._wireRail();
     this._wireMenu();
     this._wireSplitter();
+    this._wireWidthResizer();
+    this.applyPanelWidth(this.panelW);
     this.applyState();
     this.applyDetailsHeight(this.detailsH);
+  }
+
+  _emitResize() {
+    this.onResize();
+    clearTimeout(this._resizeT);
+    this._resizeT = setTimeout(() => this.onResize(), 160);
   }
 
   selectTab(tab) {
@@ -213,7 +247,7 @@ export class RightPanelUI {
     saveRightPanelPref(LS_RP_COLLAPSED, this.collapsed ? '1' : '0');
     this.applyState();
     if (!this.collapsed) this.onTabOpen(this.activeTab);
-    this.onResize();
+    this._emitResize();
   }
 
   openTab(tab) {
@@ -224,14 +258,14 @@ export class RightPanelUI {
     saveRightPanelPref(LS_RP_COLLAPSED, '0');
     this.applyState();
     this.onTabOpen(this.activeTab);
-    this.onResize();
+    this._emitResize();
   }
 
   toggleCollapse() {
     this.collapsed = !this.collapsed;
     saveRightPanelPref(LS_RP_COLLAPSED, this.collapsed ? '1' : '0');
     this.applyState();
-    this.onResize();
+    this._emitResize();
   }
 
   applyState() {
@@ -341,6 +375,52 @@ export class RightPanelUI {
     splitter.addEventListener('dblclick', () => {
       this.applyDetailsHeight(DEFAULT_DETAILS_HEIGHT);
       saveRightPanelPref(LS_RP_DETAILS_H, this.detailsH);
+    });
+  }
+
+  _wireWidthResizer() {
+    const handle = document.getElementById('rp-width-resizer');
+    const panel = document.getElementById('watchlist-panel');
+    if (!handle || !panel) return;
+
+    let dragging = false;
+    let startX = 0;
+    let startW = DEFAULT_PANEL_WIDTH;
+
+    const onMove = (e) => {
+      if (!dragging) return;
+      const dx = startX - e.clientX; // drag LEFT widens right panel
+      this.applyPanelWidth(startW + dx);
+    };
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('dragging');
+      document.body.classList.remove('rp-resizing-w');
+      saveRightPanelPref(LS_RP_WIDTH, this.panelW);
+      this.onResize();
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || this.collapsed) return;
+      e.preventDefault();
+      dragging = true;
+      startX = e.clientX;
+      startW = panel.getBoundingClientRect().width || this.panelW;
+      handle.classList.add('dragging');
+      document.body.classList.add('rp-resizing-w');
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+
+    handle.addEventListener('dblclick', () => {
+      this.applyPanelWidth(DEFAULT_PANEL_WIDTH);
+      saveRightPanelPref(LS_RP_WIDTH, this.panelW);
+      this.onResize();
     });
   }
 }

@@ -162,7 +162,11 @@ export class WatchlistUI {
     ul.innerHTML = '';
     const rows = this.rows();
     if (!rows.length) {
-      ul.innerHTML = '<li class="wl-empty">No symbols in this watchlist.<br>Type a symbol above and press Enter.</li>';
+      const li = document.createElement('li');
+      li.className = 'wl-empty';
+      li.innerHTML = `<span>No symbols in this watchlist</span><button type="button" class="rp-empty-act" id="wl-empty-add">Add symbol</button>`;
+      li.querySelector('#wl-empty-add').onclick = () => document.getElementById('wl-add-input')?.focus();
+      ul.appendChild(li);
       return;
     }
 
@@ -189,12 +193,26 @@ export class WatchlistUI {
         const li = document.createElement('li');
         li.className = 'wl-row' + (this.showNames ? ' wl-2line' : '') + (activeSym && activeSym === item.symbol ? ' active-row' : '');
         li.dataset.symbol = item.symbol;
+        const q = this.quotes[item.symbol];
         const st = this.stats[item.symbol];
         const compName = st?.name && st.name !== item.symbol ? st.name : '';
-        const subHtml = this.showNames && compName ? `<span class="wl-sub">${escHtml(compName)}</span>` : '';
+        const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : null);
+        const chg = q?.changePct ?? st?.changePct;
+        const chgCls = chg == null ? '' : chg >= 0 ? 'up' : 'dn';
+        const chgTxt = chg == null ? '—' : `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%`;
+
+        let rightHtml = '';
+        if (this.showNames) {
+          const extraCols = this.cols.filter((k) => k !== 'px' && k !== 'chg').map((k) => this.cell(k, item)).join('');
+          rightHtml = `<span class="wl-val-stack num"><span class="wl-px-top">${px != null ? px.toFixed(2) : '—'}</span><span class="wl-chg-bot ${chgCls}">${chgTxt}</span></span>${extraCols}`;
+        } else {
+          rightHtml = this.cols.map((k) => this.cell(k, item)).join('');
+        }
+
+        const subHtml = this.showNames ? `<span class="wl-sub">${escHtml(compName || item.symbol)}</span>` : '';
         li.innerHTML = `
           <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${logoChip(item.symbol, 'wl-logo')}<span class="sym-txt"><span class="sym-code">${escHtml(item.symbol)}</span>${subHtml}</span></span>
-          ${this.cols.map((k) => this.cell(k, item)).join('')}
+          ${rightHtml}
           <button class="note-btn" title="Category & note for ${item.symbol}" aria-label="Edit category and note">${iconSvg('edit', { size: 12 })}</button>
           <button class="rm" title="Remove symbol" aria-label="Remove">${iconSvg('close', { size: 12 })}</button>`;
         const tipParts = [item.symbol];

@@ -203,17 +203,17 @@ export class SymbolSidePanelsUI {
       <div class="ws-al-body">
         ${!serverOk ? `
           <div class="ws-side-empty">
-            <span>Server sync required for EOD alerts.</span>
-            <button type="button" class="ws-link-btn" id="ws-al-tok">Configure token</button>
+            <span>Server sync required for alerts</span>
+            <button type="button" class="rp-empty-act" id="ws-al-tok">Configure token</button>
           </div>
         ` : this.alertTab === 'active' ? (
           symActive.length
-            ? symActive.slice(0, 4).map((a) => `<div class="ws-al-item"><span>${esc(a.type)}</span><b class="num">${esc(a.value)}</b></div>`).join('')
-            : `<div class="ws-side-empty">No active alerts for ${esc(sym)}.</div>`
+            ? symActive.slice(0, 8).map((a) => `<div class="ws-al-item"><span>${esc(a.type)}</span><b class="num">${esc(a.value)}</b></div>`).join('')
+            : `<div class="ws-side-empty"><span>No active alerts for ${esc(sym)}</span><button type="button" class="rp-empty-act" id="ws-al-empty-add">New alert</button></div>`
         ) : (
           symFired.length
-            ? symFired.slice(0, 4).map((e) => `<div class="ws-al-item"><span>${esc(e.label)}</span><span class="num">${esc(String(e.firedAt || '').slice(5, 10))}</span></div>`).join('')
-            : `<div class="ws-side-empty">No fired alerts for ${esc(sym)}.</div>`
+            ? symFired.slice(0, 8).map((e) => `<div class="ws-al-item"><span>${esc(e.label)}</span><span class="num">${esc(String(e.firedAt || '').slice(5, 10))}</span></div>`).join('')
+            : `<div class="ws-side-empty"><span>No fired alerts for ${esc(sym)}</span><button type="button" class="rp-empty-act" id="ws-al-empty-add">New alert</button></div>`
         )}
       </div>
     `;
@@ -223,6 +223,8 @@ export class SymbolSidePanelsUI {
     });
     const addBtn = box.querySelector('#ws-al-add');
     if (addBtn) addBtn.onclick = () => this.alerts?.open({ symbol: sym });
+    const emptyAdd = box.querySelector('#ws-al-empty-add');
+    if (emptyAdd) emptyAdd.onclick = () => this.alerts?.open({ symbol: sym });
     const tokBtn = box.querySelector('#ws-al-tok');
     if (tokBtn) tokBtn.onclick = () => this.onOpenTokenModal();
   }
@@ -246,7 +248,7 @@ export class SymbolSidePanelsUI {
     const secType = (info?.type || 'stock').toUpperCase();
     const sectorLine = (info?.sector || info?.industry)
       ? [info.sector, info.industry].filter(Boolean).join(' · ')
-      : 'Sector / Industry: source pending';
+      : 'Sector / Industry pending';
     const er = info?.nextEarnings;
     const erLine = er
       ? `ER ${er.date}${er.timing && er.timing !== 'TBD' ? ' ' + er.timing : ''}${er.daysUntil != null ? ` (${er.daysUntil === 0 ? 'today' : er.daysUntil + 'd'})` : ''}`
@@ -255,13 +257,13 @@ export class SymbolSidePanelsUI {
     const html = `
       <div class="ws-side-head">
         <span class="ws-side-title">Details</span>
-        <span class="sd-type-pill">${esc(secType)}</span>
+        <span class="sd-type-txt">${esc(secType)}</span>
       </div>
       <div class="sd-body">
         <div class="sd-id-row">
           ${logoChip(sym, 'sd-avatar')}
           <div class="sd-id-meta">
-            <div class="sd-sym-line"><b>${esc(sym)}</b> <span class="sd-exch">${esc(exchange)}</span></div>
+            <div class="sd-sym-line"><b>${esc(sym)}</b><span class="sd-exch">${esc(exchange)}</span></div>
             <div class="sd-name" title="${esc(info?.name || sym)}">${esc(loading ? 'Loading...' : (info?.name || sym))}</div>
             <div class="sd-sector ${info?.sector || info?.industry ? '' : 'pending'}" title="${esc(info?.metadataSource ? `Source: ${info.metadataSource}` : 'Classification source pending')}">${esc(sectorLine)}</div>
           </div>
@@ -275,7 +277,7 @@ export class SymbolSidePanelsUI {
 
         <div class="sd-provenance num">
           <span>${esc(src)}${asOf ? ` · ${formatSnapshotDate(asOf)}` : ''}</span>
-          ${info && !info.inSnapshot ? `<span class="sd-ext-tag" title="${esc(info.exclusionReason || 'Outside EOD snapshot')}">Outside snapshot${info.exclusionReason ? ': ' + esc(info.exclusionReason) : ''}</span>` : ''}
+          ${info && !info.inSnapshot ? `<span class="sd-ext-tag" title="${esc(info.exclusionReason || 'Outside EOD snapshot')}">Outside snapshot</span>` : ''}
           ${erLine ? `<span class="sd-er-tag${er.isNear ? ' near' : ''}" title="${esc(`Source: ${er.source}${er.epsForecast ? ' · EPS est ' + er.epsForecast : ''}`)}">${esc(erLine)}</span>` : ''}
         </div>
 

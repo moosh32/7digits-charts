@@ -27,7 +27,8 @@ function hydrateStaticIcons() {
   document.querySelectorAll('.ico-slot[data-icon]').forEach((slot) => {
     const name = slot.dataset.icon;
     const size = Number(slot.dataset.size) || 15;
-    slot.innerHTML = iconSvg(name, { size });
+    const strokeWidth = Number(slot.dataset.stroke) || 1.65;
+    slot.innerHTML = iconSvg(name, { size, strokeWidth });
   });
 }
 
