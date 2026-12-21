@@ -25,6 +25,8 @@ const MACRO_CALENDAR = readJsonSafe('macro-calendar.json');
 const MARKET_HOLIDAYS = readJsonSafe('market-holidays.json');
 const TREASURY_YIELDS = readJsonSafe('treasury-yields.json');
 const INDEX_BARS = readJsonSafe('index-bars.json');
+const COT_DATA = readJsonSafe('cot.json');
+const MACRO_SERIES = readJsonSafe('macro-series.json');
 const STORE_DIR = process.env.STORE_DIR || path.join(__dirname, '..', 'data', 'store');
 
 const store = makeStore({ STORE_DIR });
@@ -44,6 +46,8 @@ const deps = {
     holidays: MARKET_HOLIDAYS,
     treasury: TREASURY_YIELDS,
     indexBars: INDEX_BARS,
+    cot: COT_DATA,
+    macroSeries: MACRO_SERIES,
     twelvedataKey: (process.env.TWELVEDATA_KEY || '').trim(),
     // Express runs the real rebuild synchronously (node has no worker CPU limits).
     startRefresh: async () => {
@@ -67,11 +71,13 @@ const authMw = (req, res, next) => {
 
 const send = (res, r) => res.status(r.status).json(r.body);
 
-// ----- public snapshot reads (watchlist stats, symbol details, themes, earnings, macro, holidays, market-env, exclusions, breadth) -----
+// ----- public snapshot reads (watchlist stats, symbol details, themes, earnings, macro, holidays, market-env, cot, macro-series, exclusions, breadth) -----
 router.get('/api/wl-stats', (req, res) => send(res, H.hWatchlistStats({ symbols: req.query.symbols }, deps)));
 router.get('/api/symbol-info', (req, res) => send(res, H.hSymbolInfo({ symbol: req.query.symbol }, deps)));
 router.get('/api/breadth/summary', async (req, res) => send(res, await H.hBreadthSummary(deps)));
 router.get('/api/market-env', async (req, res) => send(res, await H.hMarketEnv(deps)));
+router.get('/api/cot', (req, res) => send(res, H.hCotGet(deps)));
+router.get('/api/macro-series', (req, res) => send(res, H.hMacroSeriesGet(deps)));
 router.get('/api/themes/summary', (req, res) => send(res, H.hThemesSummary(req.query, deps)));
 router.get('/api/earnings', (req, res) => send(res, H.hEarningsGet(deps)));
 router.get('/api/calendar/macro', (req, res) => send(res, H.hMacroCalendarGet(deps)));

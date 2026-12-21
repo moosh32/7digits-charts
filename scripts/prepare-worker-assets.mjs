@@ -25,6 +25,8 @@ const ASSET_MAP = [
   { name: 'market-holidays.json', src: path.join(DATA_DIR, 'market-holidays.json'), required: true },
   { name: 'treasury-yields.json', src: path.join(DATA_DIR, 'treasury-yields.json'), required: true },
   { name: 'index-bars.json', src: path.join(DATA_DIR, 'index-bars.json'), required: true },
+  { name: 'cot.json', src: path.join(DATA_DIR, 'cot.json'), required: false },
+  { name: 'macro-series.json', src: path.join(DATA_DIR, 'macro-series.json'), required: false },
   { name: 'breadth-history.json', src: path.join(DATA_DIR, 'breadth-history.json'), required: false },
 ];
 

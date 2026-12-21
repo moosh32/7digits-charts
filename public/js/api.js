@@ -116,6 +116,8 @@ export const api = {
   macroCalendar: () => req('/api/calendar/macro'),
   holidays: () => req('/api/calendar/holidays'),
   marketEnv: () => req('/api/market-env'),
+  cot: () => req('/api/cot'),
+  macroSeries: () => req('/api/macro-series'),
   snapshotExclusions: () => req('/api/snapshot/exclusions'),
 
   // ── watchlists v2 ──

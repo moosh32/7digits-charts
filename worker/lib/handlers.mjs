@@ -255,6 +255,40 @@ export function hHolidaysGet(deps) {
     };
 }
 
+export function hCotGet(deps) {
+    const doc = deps.cot;
+    if (!doc) {
+        return {
+            status: 200,
+            body: {
+                available: false,
+                source: 'CFTC Commitments of Traders',
+                asOf: null,
+                instruments: [],
+                reason: 'COT positioning snapshot not generated yet. Run: node scripts/refresh-cot-and-macro.mjs',
+            },
+        };
+    }
+    return { status: 200, body: { available: true, ...doc } };
+}
+
+export function hMacroSeriesGet(deps) {
+    const doc = deps.macroSeries;
+    if (!doc) {
+        return {
+            status: 200,
+            body: {
+                available: false,
+                source: 'BLS Public API v1 + NY Fed Markets API',
+                asOf: null,
+                series: [],
+                reason: 'Macro series snapshot not generated yet. Run: node scripts/refresh-cot-and-macro.mjs',
+            },
+        };
+    }
+    return { status: 200, body: { available: true, ...doc } };
+}
+
 export function hExclusionsGet(deps) {
     const snap = deps.getSnapshot();
     if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
@@ -532,6 +566,8 @@ export async function hMarketEnv(deps) {
             regime,
             sectors,
             treasury,
+            cot: deps.cot || null,
+            macroSeries: deps.macroSeries || null,
             indexBarsSource: deps.indexBars?.source || null,
             indexBarsAsOf: deps.indexBars?.asOf || null,
             historyStatus: history.nasdaq.count >= 2

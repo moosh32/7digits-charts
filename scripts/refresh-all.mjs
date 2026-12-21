@@ -85,6 +85,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 
     runStep('metadata & earnings', 'scripts/refresh-metadata-and-earnings.mjs');
     runStep('macro, holidays & yields', 'scripts/refresh-macro-and-holidays.mjs');
+    runStep('CFTC COT & macro series', 'scripts/refresh-cot-and-macro.mjs');
     runStep('full-universe 6Y snapshot & index bars', 'scripts/refresh-full-universe-snapshot.mjs');
     updateBreadthHistory();
     runStep('mirror assets & 25 MiB gate', 'scripts/prepare-worker-assets.mjs');

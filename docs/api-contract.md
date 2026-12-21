@@ -69,6 +69,11 @@ Base: same origin. All JSON. Errors: `{error: "message"}` (never invent data; un
 - `POST /api/alerts/evaluate` `{force?:bool}` → `{lastRunAt, trigger, snapshotAsOf, cadence, checked, skipped, fired, force, discord, events}` (Discord webhook hook `worker/lib/discord-hook.mjs` reads `DISCORD_WEBHOOK_URL` from server env only and stays disabled unless `DISCORD_ALERTS_ENABLED === 'true'`).
 - `POST /api/snapshot/refresh` → Express rebuilds synchronously (`200`); Worker triggers background rebuild (`202`).
 
+## COT Positioning & Macro Series (public, additive v1.7)
+- `GET /api/cot` → `{available, source, cadence, asOf, latestReportDate, totalInstruments, availableCount, crowdedCount, instruments:[{key,name,group,code,report,traderGroup,ticker,available,reportDate,long,short,net,openInterest,netPctOi,weeklyChange,weeksInHistory,percentile3y,min3y,max3y,barScaleMax,bias,crowding,crowdingTone,extreme,flowVerb,summary,history:[[date,net]]}]}` (10 focused futures: TFF Leveraged Funds + Disaggregated Managed Money; weekly CFTC cadence, never real-time; 52w sparkline pruned for small asset size).
+- `GET /api/macro-series` → `{available, source, asOf, fredKeyConfigured, liveCount, pendingCount, series:[{id,label,unit,freq,available,status?,source,sourceSeries,latestValue,prevValue,delta,deltaUnit,latestDate,periodLabel,subLabel,reason?,history:[[date,value]]}]}` (keyless BLS v1 CPI/Core CPI/Payrolls/Unemployment + NY Fed EFFR; optional `FRED_API_KEY` unlocks Core PCE `PCEPILFE` and Real GDP `A191RL1Q225SBEA` — otherwise honest `status: "pending_key"`).
+- `GET /api/market-env` now also includes `cot` and `macroSeries` additively.
+
 ## Auth & storage
 - Single user (Israel). All personal/mutating endpoints (`/api/watchlists*`, `/api/tabs`, `/api/scans/custom*`, `/api/plans*`, `POST /api/breadth`) require `Authorization: Bearer <API_SECRET>`. If `API_SECRET` is unset → 503; the client then falls back to localStorage-only mode.
 - Storage abstraction: `Store {get,set,del}`. `KVStore` over Cloudflare KV binding `SEVEND_KV` when present; otherwise `FileStore` (JSON files, atomic write) for the express/dev target. Same code path selects automatically.

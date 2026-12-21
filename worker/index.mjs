@@ -77,7 +77,7 @@ export default {
         let deps;
         try {
             await ensureSnapshot(env, origin, ctx);
-            const [universe, sectorMeta, earnings, macroCalendar, holidays, treasury, indexBars] = await Promise.all([
+            const [universe, sectorMeta, earnings, macroCalendar, holidays, treasury, indexBars, cot, macroSeries] = await Promise.all([
                 getUniverse(env, origin),
                 getAssetJson(env, origin, '/data/sector-metadata.json', null),
                 getAssetJson(env, origin, '/data/earnings.json', null),
@@ -85,6 +85,8 @@ export default {
                 getAssetJson(env, origin, '/data/market-holidays.json', null),
                 getAssetJson(env, origin, '/data/treasury-yields.json', null),
                 getAssetJson(env, origin, '/data/index-bars.json', null),
+                getAssetJson(env, origin, '/data/cot.json', null),
+                getAssetJson(env, origin, '/data/macro-series.json', null),
             ]);
             deps = {
                 env,
@@ -98,6 +100,8 @@ export default {
                 holidays,
                 treasury,
                 indexBars,
+                cot,
+                macroSeries,
                 twelvedataKey: (env.TWELVEDATA_KEY || '').trim(),
                 startRefresh: () => {
                     ctx.waitUntil((async () => {
@@ -137,6 +141,10 @@ export default {
                 return json(...toTuple(H.hSymbolInfo({ symbol: qp('symbol') }, deps)));
             if (method === 'GET' && pathname === '/api/market-env')
                 return json(...toTuple(await H.hMarketEnv(deps)));
+            if (method === 'GET' && pathname === '/api/cot')
+                return json(...toTuple(H.hCotGet(deps)));
+            if (method === 'GET' && pathname === '/api/macro-series')
+                return json(...toTuple(H.hMacroSeriesGet(deps)));
             if (method === 'GET' && pathname === '/api/themes/summary')
                 return json(...toTuple(H.hThemesSummary({
                     mode: qp('mode'), horizon: qp('horizon'), rankBy: qp('rankBy'),

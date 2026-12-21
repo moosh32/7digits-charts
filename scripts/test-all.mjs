@@ -21,6 +21,7 @@ const SUITES = [
   { name: 'alerts', file: 'alerts-test.mjs' },
   { name: 'ticket7', file: 'ticket7-test.mjs' },
   { name: 'logos', file: 'logos-test.mjs' },
+  { name: 'cot-macro', file: 'cot-macro-test.mjs' },
 ];
 
 let passed = 0;

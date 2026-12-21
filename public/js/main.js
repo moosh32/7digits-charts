@@ -173,6 +173,7 @@ async function boot() {
     onPickSymbol: pickSymbol,
     onOpenTokenModal: () => openTokenModal(),
     onOpenAlerts: () => alerts?.open(),
+    onOpenMarketEnv: () => shell.setView('market-env'),
     onPlansChange: () => c7.refreshPlanOverlays(),
   });
   gamePlan.render();
