@@ -33,6 +33,7 @@ export class GamePlanUI {
     this.onOpenTokenModal = opts.onOpenTokenModal || (() => {});
     this.onOpenAlerts = opts.onOpenAlerts || (() => {});
     this.onOpenMarketEnv = opts.onOpenMarketEnv || (() => {});
+    this.cotDrawer = opts.cotDrawer || null;
     this.onPlansChange = opts.onPlansChange || (() => {});
 
     this.breadthEnv = null;
@@ -231,24 +232,26 @@ export class GamePlanUI {
         <div class="gp-cot-head">
           <div class="gp-cot-title">
             <span>CFTC Positioning</span>
-            <span class="gp-cot-meta num">Weekly (${esc(repDate)}) · Not real-time · ${cot.crowdedCount || 0} at 3Y extreme</span>
+            <span class="gp-cot-meta num">Weekly (${esc(repDate)}) · Not real-time · <b>${cot.crowdedCount || 0}</b> crowded · Click any tile for details</span>
           </div>
-          <button type="button" class="gp-cot-link" data-open-market-env="1">Full COT &amp; Macro →</button>
+          <button type="button" class="gp-cot-link" data-open-market-env="1">All 10 COT →</button>
         </div>
         <div class="gp-cot-row num">
           ${picks.map((i) => {
-            const isLong = i.net >= 0;
-            const chg = i.weeklyChange;
-            const arrow = chg == null || chg === 0 ? '' : chg > 0 ? `▲ ${fmtK(chg)}` : `▼ ${fmtK(chg)}`;
+            const isExt = Boolean(i.extreme);
+            const toneCls = isExt && i.crowdingTone === 'extreme-long' ? 'loud-up'
+              : isExt && i.crowdingTone === 'extreme-short' ? 'loud-dn'
+              : 'muted';
+            const shortVerdict = !isExt ? 'No crowding' : (i.crowding || 'Crowded');
             return `
-              <button type="button" class="gp-cot-tile ${i.extreme ? 'is-extreme' : ''}" data-open-market-env="1" title="${esc(`${i.name} (${i.traderGroup}) · ${i.summary} · ${i.reportDate}`)}">
+              <button type="button" class="gp-cot-tile ${isExt ? `is-extreme tone-${esc(i.crowdingTone)}` : 'is-noise'}" data-cot-key="${esc(i.key)}" title="${esc(`${i.name} (${i.traderGroup}) · ${i.verdict || shortVerdict} · Net ${fmtK(i.net)} · ${i.reportDate}`)}">
                 <span class="gp-cot-t-left">
                   <span class="gp-cot-t-key">${esc(i.key)}</span>
-                  <span class="gp-cot-t-pct">${i.percentile3y != null ? `${ord(i.percentile3y)} pct` : '—'}${i.extreme ? ' · EXT' : ''}</span>
+                  <span class="gp-cot-t-verdict">${esc(shortVerdict)}</span>
                 </span>
                 <span class="gp-cot-t-right">
-                  <span class="${isLong ? 'loud-up' : 'loud-dn'}">${fmtK(i.net)}</span>
-                  <span class="gp-cot-t-pct">${esc(arrow)}</span>
+                  <span class="gp-cot-t-big ${toneCls}">${i.percentile3y != null ? ord(i.percentile3y) : '—'}</span>
+                  <span class="gp-cot-t-pct">${isExt ? 'EXT' : '3Y pct'}</span>
                 </span>
               </button>
             `;
@@ -633,6 +636,18 @@ export class GamePlanUI {
 
     root.querySelectorAll('[data-open-market-env]').forEach((el) => {
       el.onclick = () => this.onOpenMarketEnv();
+    });
+
+    root.querySelectorAll('[data-cot-key]').forEach((el) => {
+      el.onclick = () => {
+        const key = el.dataset.cotKey;
+        const inst = (this.cotData?.instruments || []).find((i) => i.key === key);
+        if (inst && this.cotDrawer) {
+          this.cotDrawer.open(inst, { source: this.cotData?.source, asOf: this.cotData?.asOf, fromGamePlan: true });
+        } else {
+          this.onOpenMarketEnv();
+        }
+      };
     });
 
     // Proxy tiles & index cells -> open symbol in Workspace

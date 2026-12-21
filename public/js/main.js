@@ -17,6 +17,7 @@ import { GamePlanUI } from './game-plan.js';
 import { ThemesUI } from './themes.js';
 import { CalendarUI } from './calendar.js';
 import { MarketEnvUI } from './market-env.js';
+import { CotDrawer } from './cot-drawer.js';
 import { FocusDockUI, SymbolSidePanelsUI } from './workspace-panels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -166,6 +167,12 @@ async function boot() {
   const focusDockBtn = $('btn-focus-dock');
   if (focusDockBtn) focusDockBtn.onclick = () => focusDock.toggle();
 
+  // ── shared COT Detail Drawer (opened from Game Plan strip or Market Environment cards) ──
+  const cotDrawer = new CotDrawer({
+    onPickSymbol: pickSymbol,
+    onOpenMarketEnv: () => shell.setView('market-env'),
+  });
+
   // ── game plan (live breadth, proxy tape, movers, manual trade plans) ──
   gamePlan = new GamePlanUI({
     adapters,
@@ -174,6 +181,7 @@ async function boot() {
     onOpenTokenModal: () => openTokenModal(),
     onOpenAlerts: () => alerts?.open(),
     onOpenMarketEnv: () => shell.setView('market-env'),
+    cotDrawer,
     onPlansChange: () => c7.refreshPlanOverlays(),
   });
   gamePlan.render();
@@ -204,6 +212,7 @@ async function boot() {
   marketEnv = new MarketEnvUI({
     api,
     onPickSymbol: pickSymbol,
+    cotDrawer,
   });
   marketEnv.render();
   if (shell.activeView === 'market-env') marketEnv.refresh();

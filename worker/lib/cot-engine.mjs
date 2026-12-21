@@ -175,6 +175,123 @@ export function computePercentileRank(values, value, minObs = 10) {
   return Math.round((lessOrEq / clean.length) * 100);
 }
 
+// Linear-interpolated quantile (0..1) over numeric array.
+export function computeQuantile(values, q) {
+  const clean = (values || []).filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
+  if (!clean.length) return null;
+  if (clean.length === 1) return Math.round(clean[0]);
+  const pos = (clean.length - 1) * Math.max(0, Math.min(1, q));
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  const val = clean[base + 1] !== undefined ? clean[base] + rest * (clean[base + 1] - clean[base]) : clean[base];
+  return Math.round(val);
+}
+
+// Clamp percentile gauge position to 0..100 with crowded-zone metadata (Jason Shapiro framing: >=90 or <=10).
+export function computeGaugeState(percentile) {
+  if (typeof percentile !== 'number' || !Number.isFinite(percentile)) {
+    return { pct: null, zone: 'unknown', isCrowded: false };
+  }
+  const pct = Math.max(0, Math.min(100, Math.round(percentile)));
+  if (pct >= 90) return { pct, zone: 'crowded-high', isCrowded: true };
+  if (pct <= 10) return { pct, zone: 'crowded-low', isCrowded: true };
+  return { pct, zone: 'noise', isCrowded: false };
+}
+
+function fmtShortContracts(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return 'n/a';
+  const sign = n > 0 ? '+' : n < 0 ? '−' : '';
+  const abs = Math.abs(n);
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1)}K`;
+  return `${sign}${Math.round(abs).toLocaleString('en-US')}`;
+}
+
+// One-sentence plain-English Shapiro-style verdict for 3-second card scanning.
+// Only >=90th and <=10th percentiles are flagged as crowded; middle 11-89 = noise ("No crowding").
+export function describeCotVerdict({ net, percentile3y }) {
+  const isShort = net < 0;
+  const isLong = net > 0;
+  if (percentile3y == null) {
+    if (isLong) return 'Net long (insufficient 3Y history)';
+    if (isShort) return 'Net short (insufficient 3Y history)';
+    return 'Balanced (insufficient 3Y history)';
+  }
+  if (percentile3y >= 90) {
+    return isShort ? 'Least short in 3 years' : 'Funds crowded long';
+  }
+  if (percentile3y <= 10) {
+    return isLong ? 'Lightest long in 3 years' : 'Funds crowded short';
+  }
+  return 'No crowding';
+}
+
+function ordPct(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return 'n/a';
+  const r = Math.round(n);
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = r % 100;
+  return `${r}${s[(v - 20) % 10] || s[v] || s[0]}`;
+}
+
+// Generate 4 short, data-backed Shapiro-style bullets for the COT Detail Drawer.
+// Never fabricates price action or events — strictly derived from actual COT numbers.
+export function buildHowToRead({ traderGroup, net, weeklyChange, percentile3y, p10, p90, weeksInHistory }) {
+  const grp = traderGroup || 'Speculators';
+  const wks = weeksInHistory || 0;
+  const horizonLabel = wks >= 140 ? '3-year' : `${wks}-week`;
+  const isShort = net < 0;
+  const wow = typeof weeklyChange === 'number' ? weeklyChange : null;
+  const pctTxt = ordPct(percentile3y);
+  const flowLine = wow == null
+    ? 'Weekly change unavailable for this report.'
+    : wow > 0
+      ? `Latest week shifted ${fmtShortContracts(wow)} contracts (${isShort ? 'shorts covering' : 'funds adding long'}).`
+      : wow < 0
+        ? `Latest week shifted ${fmtShortContracts(wow)} contracts (${isShort ? 'funds pressing shorts' : 'funds trimming longs'}).`
+        : 'Net positioning was essentially flat week over week.';
+
+  if (percentile3y == null) {
+    return [
+      { label: 'Who is crowded', text: `Not enough history (${wks} weeks) to call a 3-year crowding extreme.` },
+      { label: 'News-failure test', text: 'Wait for a larger sample before using positioning as a contrarian filter.' },
+      { label: 'Invalidation', text: 'No active crowding signal to invalidate.' },
+      { label: 'Weekly flow', text: flowLine },
+    ];
+  }
+
+  if (percentile3y >= 90) {
+    const basisNote = isShort
+      ? `${grp} are still net short (${fmtShortContracts(net)}), but at the ${pctTxt} percentile — the least short in the ${horizonLabel} window (often hedged/basis-trade exposure).`
+      : `${grp} sit at the ${pctTxt} percentile (${fmtShortContracts(net)}) — crowded long vs the ${horizonLabel} range (90th pct at ${fmtShortContracts(p90)}).`;
+    return [
+      { label: 'Who is crowded', text: basisNote },
+      { label: 'News-failure test', text: 'Contrarian downside watch: look for bullish headlines or catalysts that fail to push price to new highs.' },
+      { label: 'Invalidation', text: 'Strong upside follow-through on bullish news, or positioning cooling back inside the 25th–75th percentile zone.' },
+      { label: 'Weekly flow', text: flowLine },
+    ];
+  }
+
+  if (percentile3y <= 10) {
+    const longNote = !isShort
+      ? `${grp} are still net long (${fmtShortContracts(net)}), but at the ${pctTxt} percentile — the lightest long positioning in the ${horizonLabel} window.`
+      : `${grp} sit at the ${pctTxt} percentile (${fmtShortContracts(net)}) — crowded short vs the ${horizonLabel} range (10th pct at ${fmtShortContracts(p10)}).`;
+    return [
+      { label: 'Who is crowded', text: longNote },
+      { label: 'News-failure test', text: 'Contrarian upside watch: look for bearish headlines or weak data that fail to break price lower.' },
+      { label: 'Invalidation', text: 'Persistent breakdown on bearish news, or positioning normalizing back inside the 25th–75th percentile zone.' },
+      { label: 'Weekly flow', text: flowLine },
+    ];
+  }
+
+  return [
+    { label: 'Who is crowded', text: `${grp} sit at the ${pctTxt} percentile (${fmtShortContracts(net)}) — middle of the ${horizonLabel} range (${fmtShortContracts(p10)} to ${fmtShortContracts(p90)}). Noise, not a crowded extreme.` },
+    { label: 'News-failure test', text: 'No contrarian COT edge while positioning sits between the 10th and 90th percentiles. Wait for an extreme.' },
+    { label: 'Invalidation', text: `Becomes actionable only if net positioning crosses above ${fmtShortContracts(p90)} (90th pct) or below ${fmtShortContracts(p10)} (10th pct).` },
+    { label: 'Weekly flow', text: flowLine },
+  ];
+}
+
 // Plain-English interpretation distinguishing BOTH absolute net direction (long vs short)
 // AND relative 3-year percentile so basis-trade hedged markets (e.g. ES net short at 99th pct)
 // never mislead the reader.
@@ -250,13 +367,16 @@ export function describeCotPositioning({ net, weeklyChange, percentile3y }) {
     extreme,
     flowVerb,
     summary,
+    verdict: describeCotVerdict({ net, percentile3y }),
   };
 }
 
-// Build a compact instrument summary from sorted/unsorted history rows.
-// Keeps full 3Y (~156w) for percentile/min/max math, prunes emitted history to 52w for tiny JSON.
+// Build instrument summary from history rows.
+// Emits compact 156w history tuples [date, net, wow] for the interactive 3Y detail chart
+// plus last 12 weeks full rows for the history table — keeps cot.json tiny (< 100 KB total).
 export function buildCotInstrumentSummary(meta, rows, opts = {}) {
-  const maxSparkWeeks = opts.maxSparkWeeks || 52;
+  const maxHistoryWeeks = opts.maxHistoryWeeks || opts.maxSparkWeeks || 156;
+  const recentTableWeeks = opts.recentTableWeeks || 12;
   const minPctObs = opts.minPctObs || 26;
   const byDate = new Map();
   for (const r of (rows || [])) {
@@ -277,29 +397,59 @@ export function buildCotInstrumentSummary(meta, rows, opts = {}) {
     };
   }
 
-  // Dedupe & compute weekly change fallback if Socrata omitted change columns.
-  const latest = sorted[sorted.length - 1];
-  const prev = sorted.length >= 2 ? sorted[sorted.length - 2] : null;
-  const weeklyChange = latest.weeklyChange != null
-    ? latest.weeklyChange
-    : (prev ? latest.net - prev.net : null);
+  // Dedupe & fill weekly change fallback if Socrata omitted change columns.
+  const enriched = sorted.map((r, idx) => {
+    const prev = idx > 0 ? sorted[idx - 1] : null;
+    const weeklyChange = r.weeklyChange != null ? r.weeklyChange : (prev ? r.net - prev.net : null);
+    return { ...r, weeklyChange };
+  });
 
-  // Use trailing 3 years (156 weekly reports) for percentile + min/max bar range.
-  const lookback = sorted.slice(-156);
+  const latest = enriched[enriched.length - 1];
+  const lookback = enriched.slice(-156);
   const nets = lookback.map((r) => r.net);
   const percentile3y = computePercentileRank(nets, latest.net, minPctObs);
   const min3y = Math.min(...nets);
   const max3y = Math.max(...nets);
+  const p10 = computeQuantile(nets, 0.10);
+  const p90 = computeQuantile(nets, 0.90);
   const rangeAbs = Math.max(Math.abs(min3y), Math.abs(max3y), 1);
 
   const label = describeCotPositioning({
     net: latest.net,
-    weeklyChange,
+    weeklyChange: latest.weeklyChange,
     percentile3y,
   });
+  const howToRead = buildHowToRead({
+    name: meta.name,
+    traderGroup: meta.traderGroup,
+    net: latest.net,
+    weeklyChange: latest.weeklyChange,
+    percentile3y,
+    p10,
+    p90,
+    weeksInHistory: lookback.length,
+  });
 
-  // Compact history for inline sparkline: [date, net] pairs, last 52 weeks only.
-  const spark = sorted.slice(-maxSparkWeeks).map((r) => [r.date, r.net]);
+  // Trailing 156 weeks compact tuples: [date, net, weeklyChange] (p[0]/p[1] backward compatible).
+  const history = enriched.slice(-maxHistoryWeeks).map((r) => [r.date, r.net, r.weeklyChange ?? 0]);
+
+  // Last 12 weeks detailed table rows (newest first), with authentic rolling percentile from available lookback.
+  const startIdx = Math.max(0, enriched.length - recentTableWeeks);
+  const recentWeeks = [];
+  for (let i = enriched.length - 1; i >= startIdx; i--) {
+    const r = enriched[i];
+    const winStart = Math.max(0, i - 155);
+    const winNets = enriched.slice(winStart, i + 1).map((x) => x.net);
+    recentWeeks.push({
+      date: r.date,
+      long: r.long,
+      short: r.short,
+      net: r.net,
+      weeklyChange: r.weeklyChange,
+      percentile: computePercentileRank(winNets, r.net, minPctObs),
+      windowWeeks: winNets.length,
+    });
+  }
 
   return {
     key: meta.key,
@@ -316,13 +466,17 @@ export function buildCotInstrumentSummary(meta, rows, opts = {}) {
     net: latest.net,
     openInterest: latest.oi,
     netPctOi: latest.netPctOi,
-    weeklyChange,
+    weeklyChange: latest.weeklyChange,
     weeksInHistory: lookback.length,
     percentile3y,
     min3y,
     max3y,
+    p10,
+    p90,
     barScaleMax: rangeAbs,
     ...label,
-    history: spark,
+    howToRead,
+    history,
+    recentWeeks,
   };
 }

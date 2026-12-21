@@ -6,6 +6,7 @@
 // - Sector Participation Matrix (Nasdaq Screener API real classifications) — click leader ticker opens Workspace
 import { iconSvg } from './icons.js';
 import { formatSnapshotDate, formatSignedPct, formatPrice } from './metrics.js';
+import { describeCotVerdict } from '../../worker/lib/cot-engine.mjs';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -84,6 +85,7 @@ export class MarketEnvUI {
   constructor(opts = {}) {
     this.api = opts.api;
     this.onPickSymbol = opts.onPickSymbol || (() => {});
+    this.cotDrawer = opts.cotDrawer || null;
     this.data = null;
     this.loading = false;
     this.cotFilter = 'all'; // 'all' | 'equity' | 'macro' | 'crowded'
@@ -343,6 +345,15 @@ export class MarketEnvUI {
         this.render();
       };
     });
+    root.querySelectorAll('[data-cot-key]').forEach((el) => {
+      el.onclick = () => {
+        const key = el.dataset.cotKey;
+        const inst = (d.cot?.instruments || []).find((i) => i.key === key);
+        if (inst && this.cotDrawer) {
+          this.cotDrawer.open(inst, { source: d.cot?.source, asOf: d.cot?.asOf, fromGamePlan: false });
+        }
+      };
+    });
   }
 
   _renderMacroSeries(ms) {
@@ -437,14 +448,14 @@ export class MarketEnvUI {
         <div class="me-sec-head me-cot-head">
           <div>
             <h2>Speculator Positioning (CFTC COT)</h2>
-            <span class="me-sec-note num">${esc(cot.cadence)} · Positions as of <b>${esc(repDate)}</b> · Source: ${esc(cot.source)}</span>
+            <span class="me-sec-note num">Click any card for 3Y chart, history &amp; Shapiro read · Positions <b>${esc(repDate)}</b> · Weekly (not real-time)</span>
           </div>
           <div class="me-cot-filters">
             ${[
               ['all', `All (${cot.availableCount})`],
+              ['crowded', `Crowded (${cot.crowdedCount})`],
               ['equity', 'Indices & Vol'],
               ['macro', 'Metals / Oil / FX / Rates'],
-              ['crowded', `3Y Extreme (${cot.crowdedCount})`],
             ].map(([id, lbl]) => `
               <button type="button" class="me-cot-pill ${filter === id ? 'is-active' : ''}" data-cot-filter="${id}">${esc(lbl)}</button>
             `).join('')}
@@ -458,62 +469,43 @@ export class MarketEnvUI {
   }
 
   _renderCotCard(i) {
-    const scaleMax = i.barScaleMax || Math.max(Math.abs(i.net || 0), 1);
-    const barHalfPct = Math.min(48, Math.max(2, (Math.abs(i.net) / scaleMax) * 48));
-    const isLong = i.net >= 0;
+    const isExt = Boolean(i.extreme);
+    const verdict = i.verdict || describeCotVerdict({ net: i.net, percentile3y: i.percentile3y });
+    const sparkVals = (i.history || []).slice(-52).map((p) => p[1]);
+    const sparkColor = isExt && i.crowdingTone === 'extreme-long' ? '#22C55E'
+      : isExt && i.crowdingTone === 'extreme-short' ? '#EF4444'
+      : '#52525B';
+    const pctCls = isExt && i.crowdingTone === 'extreme-long' ? 'loud-up'
+      : isExt && i.crowdingTone === 'extreme-short' ? 'loud-dn'
+      : 'muted';
     const chg = i.weeklyChange;
-    const chgCls = chg == null || chg === 0 ? 'muted' : chg > 0 ? 'soft-up' : 'soft-dn';
-    const chgArrow = chg == null || chg === 0 ? '—' : chg > 0 ? `▲ ${fmtContracts(chg)}` : `▼ ${fmtContracts(chg)}`;
-    const sparkVals = (i.history || []).map((p) => p[1]);
-    const sparkColor = i.crowdingTone === 'extreme-long' ? '#22C55E'
-      : i.crowdingTone === 'extreme-short' ? '#EF4444'
-      : isLong ? 'rgba(34,197,94,0.85)' : 'rgba(239,68,68,0.85)';
-    const repLabel = i.reportDate ? formatSnapshotDate(`${i.reportDate}T12:00:00Z`) : '—';
+    const chgTxt = chg == null || chg === 0 ? 'flat WoW' : `${chg > 0 ? '▲' : '▼'} ${fmtContracts(chg)} WoW`;
 
     return `
-      <div class="me-cot-card ${i.extreme ? `is-extreme tone-${esc(i.crowdingTone)}` : ''}">
-        <div class="me-cot-top">
-          <div class="me-cot-title">
-            <button type="button" class="me-cot-sym" data-sym="${esc(i.ticker || '')}" title="Open ${esc(i.ticker)} proxy chart">${esc(i.key)}</button>
-            <div>
-              <div class="me-cot-name">${esc(i.name)}</div>
-              <div class="me-cot-grp">${esc(i.traderGroup)}</div>
-            </div>
+      <button type="button" class="me-cot-card is-simple ${isExt ? `is-extreme tone-${esc(i.crowdingTone)}` : 'is-noise'}" data-cot-key="${esc(i.key)}" aria-label="${esc(`${i.name}: ${verdict}, ${ordinal(i.percentile3y)} percentile. Click for details.`)}">
+        <div class="cot-s-top">
+          <div class="cot-s-id">
+            <span class="cot-s-key">${esc(i.key)}</span>
+            <span class="cot-s-name">${esc(i.name)}</span>
           </div>
-          <span class="me-cot-badge tone-${esc(i.crowdingTone)}">${i.extreme ? 'EXTREME · ' : ''}${esc(i.crowding)}</span>
+          ${isExt ? `<span class="me-cot-badge tone-${esc(i.crowdingTone)}">EXTREME</span>` : ''}
         </div>
 
-        <div class="me-cot-metrics">
-          <div>
-            <span class="me-cot-net ${isLong ? 'loud-up' : 'loud-dn'}">${fmtContracts(i.net)}</span>
-            <span class="me-cot-dir">${isLong ? 'NET LONG' : 'NET SHORT'}</span>
-          </div>
-          <div class="me-cot-right">
-            <span class="me-cot-chg ${chgCls}">${chgArrow} WoW</span>
-            <span class="me-cot-pct">${i.percentile3y != null ? `${ordinal(i.percentile3y)} pct (3Y)` : '—'}</span>
+        <div class="cot-s-hero">
+          <div class="cot-s-verdict ${isExt ? '' : 'is-quiet'}">${esc(verdict)}</div>
+          <div class="cot-s-pct ${pctCls}">
+            <span class="cot-s-pct-n">${i.percentile3y != null ? ordinal(i.percentile3y) : '—'}</span>
+            <span class="cot-s-pct-l">3Y pct</span>
           </div>
         </div>
 
-        <!-- Simple center-zero diverging bar scaled to trailing 3Y max absolute net -->
-        <div class="me-cot-bar-wrap" title="Centered at 0 contracts · Bar scaled to 3Y max (${fmtContracts(scaleMax)})">
-          <div class="me-cot-bar-track">
-            <span class="me-cot-bar-zero"></span>
-            <span class="me-cot-bar-fill ${isLong ? 'long' : 'short'}" style="${isLong ? `left:50%;width:${barHalfPct.toFixed(1)}%` : `right:50%;width:${barHalfPct.toFixed(1)}%`}"></span>
-          </div>
-          <div class="me-cot-bar-labels">
-            <span>Short</span>
-            <span>0</span>
-            <span>Long</span>
-          </div>
-        </div>
+        <div class="cot-s-spark">${sparkSvg(sparkVals, sparkColor, 200, 26)}</div>
 
-        <div class="me-cot-summary">${esc(i.summary)}</div>
-
-        <div class="me-cot-foot">
-          <div class="me-cot-spark">${sparkSvg(sparkVals, sparkColor, 140, 24)}</div>
-          <span class="me-cot-date">${esc(repLabel)}</span>
+        <div class="cot-s-foot">
+          <span>Net ${fmtContracts(i.net)} · ${esc(chgTxt)}</span>
+          <span class="cot-s-more">Details →</span>
         </div>
-      </div>
+      </button>
     `;
   }
 
