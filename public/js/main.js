@@ -1,28 +1,79 @@
-// main.js — bootstrap for the 7D charting platform.
+// main.js — bootstrap for the 7-DIGITS personal trading platform.
 import { api } from './api.js';
-import { tabsStore, wlStore, scanStore } from './state.js';
+import { tabsStore, wlStore, scanStore, plansStore } from './state.js';
 import { Layout7D } from './chart.js';
 import { TabsUI, toast } from './tabs.js';
 import { WatchlistUI, wireWatchlistButtons } from './watchlist.js';
-import { ScanUI, showScanView } from './scan.js';
+import { ScanUI, showScanView, registerScanViewHandler } from './scan.js';
 import { SearchUI } from './search.js';
 import { AlertsUI } from './alerts.js';
 import { PineUI } from './pine.js';
 import { wireShortcuts } from './shortcuts.js';
+import { iconSvg } from './icons.js';
+import { PlatformShell } from './shell.js';
+import { formatPrice, formatSignedPct } from './metrics.js';
+import { createDataAdapters } from './adapters/index.js';
+import { GamePlanUI } from './game-plan.js';
+import { ThemesUI } from './themes.js';
+import { CalendarUI } from './calendar.js';
+import { MarketEnvUI } from './market-env.js';
+import { FocusDockUI, SymbolSidePanelsUI } from './workspace-panels.js';
 
 const $ = (id) => document.getElementById(id);
 
+function hydrateStaticIcons() {
+  document.querySelectorAll('.ico-slot[data-icon]').forEach((slot) => {
+    const name = slot.dataset.icon;
+    const size = Number(slot.dataset.size) || 15;
+    slot.innerHTML = iconSvg(name, { size });
+  });
+}
+
 async function boot() {
+  hydrateStaticIcons();
+
   const serverOk = await api.init();
-  paintMode();
-  // status-bar click opens the token modal (proper password field — the old
-  // native prompt() is gone so password managers can fill it)
-  wireTokenModal();
-  function paintMode() {
+  const adapters = createDataAdapters(api);
+
+  let openTokenModal = () => {};
+  const paintMode = () => {
     const ok = api.state.serverOk;
-    $('sb-mode').textContent = ok ? 'מחובר לשרת' : 'מצב מקומי';
+    $('sb-mode').textContent = ok ? 'Server Synced' : 'Local Mode';
     $('sb-mode').style.color = ok ? 'var(--up)' : 'var(--gold)';
-  }
+  };
+  paintMode();
+
+  // ── platform shell (left rail, views, freshness indicator & stale banner) ──
+  let c7 = null;
+  let alerts = null;
+  let gamePlan = null;
+  let themes = null;
+  let calendar = null;
+  let marketEnv = null;
+  let scan = null;
+  let sidePanels = null;
+  const shell = new PlatformShell({
+    api,
+    stores: { tabsStore, wlStore, scanStore, plansStore },
+    onViewChange: (viewId) => {
+      if (viewId === 'workspace' && c7) setTimeout(() => c7.resize(), 30);
+      if (viewId === 'game-plan' && gamePlan) gamePlan.refresh();
+      if (viewId === 'themes' && themes) themes.refresh();
+      if (viewId === 'calendar' && calendar) calendar.refresh();
+      if (viewId === 'market-env' && marketEnv) marketEnv.refresh();
+      if (viewId === 'screener' && scan) scan.ensureLoaded();
+    },
+    onOpenTokenModal: () => openTokenModal(),
+    onOpenAlerts: () => alerts?.open(),
+    onOpenHelp: () => { const h = $('help-modal'); if (h) h.hidden = !h.hidden; },
+  });
+  shell.init();
+
+  registerScanViewHandler((show) => {
+    shell.setView(show ? 'screener' : 'workspace');
+  });
+
+  // status-bar click opens the token modal (proper password field so password managers fill it)
   function wireTokenModal() {
     const modal = $('token-modal'), input = $('token-input');
     const open = () => {
@@ -30,9 +81,10 @@ async function boot() {
       modal.hidden = false;
       setTimeout(() => { input.focus(); input.select(); }, 30);
     };
+    openTokenModal = open;
     const close = () => { modal.hidden = true; };
     $('sb-mode').style.cursor = 'pointer';
-    $('sb-mode').title = 'לחץ להגדרת טוקן סנכרון שרת';
+    $('sb-mode').title = 'Click to configure server sync bearer token';
     $('sb-mode').onclick = open;
     modal.querySelector('.modal-close').onclick = close;
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
@@ -41,27 +93,41 @@ async function boot() {
       api.setSecret(input.value.trim() || null);
       const ok = await api.init();
       paintMode(); close();
-      toast(ok ? 'מחובר לשרת ✓' : 'מצב מקומי — הסנכרון שמור בדפדפן בלבד');
+      if (shell.activeView === 'settings') shell.renderSettingsView();
+      if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
+      if (sidePanels) sidePanels.renderAlerts();
+      toast(ok ? 'Connected to server sync' : 'Local mode — changes saved in browser only');
     };
     $('token-clear').onclick = async () => {
       api.setSecret(null); input.value = '';
       await api.init(); paintMode(); close();
-      toast('נותק מהשרת — מצב מקומי');
+      if (shell.activeView === 'settings') shell.renderSettingsView();
+      if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
+      if (sidePanels) sidePanels.renderAlerts();
+      toast('Disconnected — localStorage fallback active');
     };
   }
+  wireTokenModal();
 
-  try {
-    const h = await api.health();
-    if (h?.snapshot) $('sb-data').textContent = `נתונים: ${String(h.snapshot.asOf).slice(0, 10)} · ${h.snapshot.count} מניות`;
-  } catch { /* */ }
+  // ── health & data freshness check ──
+  async function refreshHealth() {
+    try {
+      const h = await api.health();
+      shell.updateHealth(h);
+    } catch {
+      shell.updateHealth(null);
+    }
+  }
+  await refreshHealth();
+  setInterval(refreshHealth, 5 * 60 * 1000);
 
-  await tabsStore.load();
-  await scanStore.load();
+  await Promise.all([tabsStore.load(), wlStore.load(), scanStore.load(), plansStore.load()]);
 
-  // ── chart ──
-  const c7 = new Layout7D($('chart'), api, tabsStore);
+  // ── chart (Workspace Pro host: D+W preset, Focus Mode, Lock Layout, Swing HUD, Plan Overlays) ──
+  c7 = new Layout7D($('chart'), api, tabsStore, {
+    getPlans: () => plansStore.plans || [],
+  });
   const t0 = tabsStore.active();
-  await c7.loadTab(t0);
 
   const tabs = new TabsUI(c7, api, onTabSwitch);
   c7.onSelect = (t) => { tabs.syncToggles(t); tabs.render(); onTabSwitch(); };
@@ -73,72 +139,205 @@ async function boot() {
   tabs.syncToggles(t0);
   c7.onDrawingsChange = () => tabs.persistDrawings();
 
-  // ── watchlist ──
-  const wl = new WatchlistUI((sym) => { showScanView(false); c7.resize(); tabs.setSymbol(sym); });
-  await wl.init();
+  const pickSymbol = (sym) => {
+    shell.setView('workspace');
+    setTimeout(() => c7.resize(), 20);
+    tabs.setSymbol(sym);
+  };
+
+  // ── watchlist + Focus/Stalk dock ──
+  let focusDock = null;
+  const wl = new WatchlistUI(pickSymbol, {
+    getActiveSymbol: () => tabsStore.active()?.symbol || null,
+    onChange: () => { focusDock?.render(); },
+  });
+  focusDock = new FocusDockUI({
+    onPick: pickSymbol,
+    getQuotes: () => wl.quotes,
+    getStats: () => wl.stats,
+    getActiveSymbol: () => tabsStore.active()?.symbol || null,
+    onResize: () => setTimeout(() => c7.resize(), 30),
+  });
+  wl.render();
+  wl.refreshQuotes();
+  setInterval(() => wl.refreshQuotes(), 60000);
   wireWatchlistButtons(wl);
 
-  // ── scan ──
-  const scan = new ScanUI((sym) => { showScanView(false); c7.resize(); tabs.setSymbol(sym); }, wl);
+  const focusDockBtn = $('btn-focus-dock');
+  if (focusDockBtn) focusDockBtn.onclick = () => focusDock.toggle();
+
+  // ── game plan (live breadth, proxy tape, movers, manual trade plans) ──
+  gamePlan = new GamePlanUI({
+    adapters,
+    api,
+    onPickSymbol: pickSymbol,
+    onOpenTokenModal: () => openTokenModal(),
+    onOpenAlerts: () => alerts?.open(),
+    onPlansChange: () => c7.refreshPlanOverlays(),
+  });
+  gamePlan.render();
+  if (shell.activeView === 'game-plan') gamePlan.refresh();
+
+  // ── industry & themes (live Reference Screen 4) ──
+  themes = new ThemesUI({
+    api,
+    adapters,
+    onPickSymbol: pickSymbol,
+    onOpenInWorkspace: (title, rows, firstSymbol) => {
+      focusDock.setScanResults(title, rows);
+      pickSymbol(firstSymbol || rows[0]?.symbol);
+    },
+  });
+  themes.render();
+  if (shell.activeView === 'themes') themes.refresh();
+
+  // ── calendar (live Earnings, Macro, Holidays — Reference Screen 5) ──
+  calendar = new CalendarUI({
+    api,
+    onPickSymbol: pickSymbol,
+  });
+  calendar.render();
+  if (shell.activeView === 'calendar') calendar.refresh();
+
+  // ── market environment (live Regime, Breadth, Index Dist Days, Yields — Reference Screen 2) ──
+  marketEnv = new MarketEnvUI({
+    api,
+    onPickSymbol: pickSymbol,
+  });
+  marketEnv.render();
+  if (shell.activeView === 'market-env') marketEnv.refresh();
+
+  // ── screener pro ──
+  scan = new ScanUI(pickSymbol, wl, {
+    onOpenInWorkspace: (title, rows, firstSymbol) => {
+      focusDock.setScanResults(title, rows);
+      pickSymbol(firstSymbol || rows[0]?.symbol);
+    },
+  });
   scan.render();
+  if (shell.activeView === 'screener') scan.ensureLoaded();
   $('btn-scan').onclick = () => {
-    const showing = $('scan-view').hidden;
+    const showing = shell.activeView !== 'screener';
     showScanView(showing);
     if (!showing) setTimeout(() => c7.resize(), 30);
   };
 
-  // ── search / pine ──
-  const search = new SearchUI((sym) => { showScanView(false); c7.resize(); tabs.setSymbol(sym); });
+  // ── search / command palette (Cmd+K / Ctrl+K) / pine ──
+  const search = new SearchUI(pickSymbol, {
+    onSelectView: (viewId) => shell.setView(viewId),
+    onLoadScreen: (s) => { shell.setView('screener'); scan.loadSavedScreen(s); },
+  });
   search.wire();
   const pine = new PineUI(c7, () => tabsStore.active(), () => tabsStore.save(),
     () => scan.lastResult,
-    (sym) => { showScanView(false); c7.resize(); tabs.setSymbol(sym); });
+    pickSymbol);
   pine.wire();
 
-  // ── EOD alerts ──
-  const alerts = new AlertsUI(() => tabsStore.active().symbol, () => c7.cursorPrice);
-  alerts.onPick = (sym) => { showScanView(false); c7.resize(); tabs.setSymbol(sym); };
+  // ── EOD alerts + right-rail Active Alerts & Symbol Details drawers ──
+  alerts = new AlertsUI(() => tabsStore.active().symbol, () => c7.cursorPrice, {
+    getDrawings: () => c7.panes?.[0]?.chart?.serializeDrawings?.() || null,
+  });
+  alerts.onPick = pickSymbol;
+  alerts.onBadgeChange = (n) => { shell.syncAlertsBadge(n); sidePanels?.renderAlerts(); };
   alerts.wire();
+
+  sidePanels = new SymbolSidePanelsUI({
+    api,
+    adapters,
+    alerts,
+    onOpenTokenModal: () => openTokenModal(),
+  });
 
   // ── timeframe + indicator toggles ──
   document.querySelectorAll('#tf-bar button').forEach((b) => {
-    b.onclick = () => { showScanView(false); c7.resize(); tabs.setTimeframe(b.dataset.tf); };
+    b.onclick = () => { shell.setView('workspace'); c7.resize(); tabs.setTimeframe(b.dataset.tf); };
   });
   document.querySelectorAll('#ind-toggles button').forEach((b) => {
     b.onclick = () => tabs.setIndicatorToggle(b.dataset.ind, !tabsStore.active().indicators?.[b.dataset.ind]);
   });
 
-  // ── drawing tools: Vela's native toolbar (left rail inside the chart) owns
-  // tool arming, magnet and eraser — no custom rail (it duplicated the native one).
-
   // ── tab add ──
   $('tab-add').onclick = () => tabs.add();
 
-  // ── quote chip ──
+  // ── quote chip + side panel sync ──
   async function refreshQuote() {
     const t = tabsStore.active();
     try {
-      const q = await api.quote(t.symbol);
-      $('quote-chip').innerHTML = `<b>${t.symbol}</b> ${q.price.toFixed(2)} <span class="${q.changePct >= 0 ? 'up' : 'dn'}">${(q.changePct >= 0 ? '+' : '') + q.changePct.toFixed(2)}%</span>`;
+      const env = await adapters.quotes.getBatch([t.symbol]);
+      const q = env.ok ? env.data?.[t.symbol] : null;
+      if (q && typeof q.price === 'number') {
+        const chg = typeof q.changePct === 'number' ? q.changePct : null;
+        $('quote-chip').innerHTML = `<b>${t.symbol}</b> <span>${formatPrice(q.price)}</span> ${chg != null ? `<span class="${chg >= 0 ? 'up' : 'dn'}">${formatSignedPct(chg)}</span>` : ''}`;
+        $('quote-chip').title = `${q.source}${q.asOf ? ' · ' + String(q.asOf).slice(0, 10) : ''}`;
+      } else {
+        $('quote-chip').textContent = '';
+      }
     } catch { $('quote-chip').textContent = ''; }
   }
-  async function onTabSwitch() { await refreshQuote(); }
-  await refreshQuote();
-  setInterval(refreshQuote, 60000);
+  async function onTabSwitch() {
+    const sym = tabsStore.active()?.symbol;
+    wl.setActiveSymbolHighlight();
+    focusDock.render();
+    sidePanels.updateSymbol(sym);
+    await refreshQuote();
+  }
 
-  // ── shortcuts ──
-  wireShortcuts({ search, pine, alerts, chart: c7, tabs, activeTabId: () => tabsStore.activeId });
+  // ── shortcuts (Up/Down steps through active Scan list if Focus Dock is on Scan Results, else watchlist) ──
+  const stepNav = (delta) => {
+    const scanSyms = focusDock.getActiveSymbols();
+    if (scanSyms && scanSyms.length) {
+      const cur = tabsStore.active()?.symbol;
+      const idx = scanSyms.indexOf(cur);
+      const nextIdx = idx < 0 ? (delta >= 0 ? 0 : scanSyms.length - 1) : (idx + delta + scanSyms.length) % scanSyms.length;
+      const next = scanSyms[nextIdx];
+      pickSymbol(next);
+      return next;
+    }
+    return wl.stepSymbol(delta);
+  };
+  wireShortcuts({ shell, search, pine, alerts, chart: c7, tabs, wl: { stepSymbol: stepNav }, activeTabId: () => tabsStore.activeId });
 
   // ── resize / unload ──
-  window.addEventListener('resize', () => c7.resize());
+  window.addEventListener('resize', () => { if (shell.activeView === 'workspace') c7.resize(); });
   window.addEventListener('beforeunload', () => tabs.persistDrawings());
 
-  // ── clock ──
-  const tick = () => { $('sb-clock').textContent = new Date().toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }); };
-  tick(); setInterval(tick, 1000);
+  // ── clock (US Eastern + Israel) ──
+  const tick = () => {
+    const now = new Date();
+    const et = now.toLocaleTimeString('en-US', {
+      timeZone: 'America/New_York',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    const il = now.toLocaleTimeString('en-GB', {
+      timeZone: 'Asia/Jerusalem',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    $('sb-clock').textContent = `${et} ET · ${il} IL`;
+  };
+  tick();
+  setInterval(tick, 1000);
+
+  if (shell.activeView === 'settings') shell.renderSettingsView();
+  window.__7d = {
+    shell, gamePlan, themes, calendar, marketEnv, adapters, alerts, c7, tabs, wl, focusDock, sidePanels, scan, search, pine, api,
+    stores: { tabsStore, wlStore, scanStore, plansStore },
+  };
+
+  // Load initial chart bars, side panels, and top quote without blocking UI responsiveness
+  wl.setActiveSymbolHighlight();
+  focusDock.render();
+  sidePanels.updateSymbol(t0.symbol);
+  refreshQuote();
+  setInterval(refreshQuote, 60000);
+  await c7.loadTab(t0);
+  if (shell.activeView === 'workspace') setTimeout(() => c7.resize(), 40);
 
   console.info('[7d] ready. server=%s', serverOk);
-  window.__7d = { alerts, c7, tabs, wl, scan, search, pine, api, stores: { tabsStore, wlStore, scanStore } };
 }
 
 document.addEventListener('DOMContentLoaded', boot);

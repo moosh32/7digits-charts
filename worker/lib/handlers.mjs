@@ -11,8 +11,13 @@ import {
     validateScanBody, runCustomScan, watchlistStats, ScanValidationError,
     listCustomScans, saveCustomScan, updateCustomScan, deleteCustomScan, getCustomScan,
 } from './custom-scan.mjs';
+import { computeSnapshotBreadth, computeBreadthHistoryMetrics, deriveMarketRegime } from './breadth-engine.mjs';
+import { buildThemeSummary, buildGroupSummary, getEarningsProximity } from './themes-engine.mjs';
+import { enrichEarningsDoc, getUpcomingHolidays } from './calendar-engine.mjs';
+import { buildUniverseRsMap } from './rs-rating.mjs';
 
 const COLORS = new Set(['red', 'orange', 'yellow', 'green', 'blue']);
+const CATEGORIES = new Set(['INDEX', 'LONG', 'SHORT', 'FOCUS', 'TRACKING']);
 const WL_KEY = 'watchlists';
 const TABS_KEY = 'tabs';
 const SCANS_KEY = 'scans:custom'; // (kept in custom-scan.mjs too)
@@ -22,9 +27,24 @@ const BREATH_KEY = 'breadth';
 
 export function hHealth(deps) {
     const snap = deps.snapshotStatus();
+    const full = deps.getSnapshot?.();
     return {
         status: 200,
-        body: { ok: true, snapshot: { asOf: snap.asOf, count: snap.count }, kv: !!deps.env?.SEVEND_KV },
+        body: {
+            ok: true,
+            snapshot: {
+                asOf: snap.asOf,
+                count: snap.count,
+                etfCount: full?.etfFeats ? Object.keys(full.etfFeats).length : 0,
+                universeId: full?.universeId || 'us-eod-legacy',
+                refreshStatus: full?.refreshStatus || 'full',
+                metadataSource: full?.metadataSource || null,
+                exclusionsTotal: full?.exclusionsSummary?.total || 0,
+            },
+            universeCount: Array.isArray(deps.universe) ? deps.universe.length : 0,
+            earningsCount: deps.earnings?.uniqueSymbols || 0,
+            kv: !!deps.env?.SEVEND_KV,
+        },
     };
 }
 
@@ -34,11 +54,21 @@ export async function hBars(params, deps) {
     const tfKey = TIMEFRAMES.includes(params.timeframe) ? params.timeframe : 'D';
     const ck = `bars:${symbol}:${tfKey}`;
     const hit = cacheGet(ck);
-    if (hit) return { status: 200, body: { symbol, timeframe: tfKey, bars: hit, count: hit.length } };
+    if (hit) return { status: 200, body: hit };
     try {
         const bars = await getBars(symbol, tfKey, deps.twelvedataKey);
-        cacheSet(ck, bars, ['1', '5', '15', '30', '60'].includes(tfKey) ? INTRADAY_TTL : DAILY_TTL);
-        return { status: 200, body: { symbol, timeframe: tfKey, bars, count: bars.length } };
+        const last = bars[bars.length - 1];
+        const payload = {
+            symbol,
+            timeframe: tfKey,
+            bars,
+            count: bars.length,
+            source: bars._source || 'Market Data',
+            asOf: last && Number.isFinite(last.time) ? new Date(last.time).toISOString() : null,
+            delayed: true,
+        };
+        cacheSet(ck, payload, ['1', '5', '15', '30', '60'].includes(tfKey) ? INTRADAY_TTL : DAILY_TTL);
+        return { status: 200, body: payload };
     } catch (e) {
         return { status: 502, body: { error: 'data unavailable', detail: String(e.message || e).slice(0, 120) } };
     }
@@ -101,6 +131,147 @@ export function hWatchlistStats(params, deps) {
     return { status: 200, body: watchlistStats(deps.getSnapshot(), symbols) };
 }
 
+// Unified Symbol Details (full US universe + real sector/industry + earnings proximity).
+export function hSymbolInfo(params, deps) {
+    const symbol = sanitizeSymbol(params.symbol);
+    if (!symbol) return { status: 400, body: { error: 'symbol required' } };
+    const snap = deps.getSnapshot();
+    const uniItem = Array.isArray(deps.universe) ? deps.universe.find((u) => u.s === symbol) : null;
+    const f = snap?.feats?.[symbol] || snap?.etfFeats?.[symbol] || null;
+    const meta = deps.sectorMeta?.bySymbol?.[symbol] || null;
+    const inSnapshot = !!f;
+    const isEtf = Boolean(snap?.etfFeats?.[symbol] || uniItem?.t === 'etf');
+    const r2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(2) : null);
+    const excl = snap?.exclusions?.[symbol] || null;
+    const nextEarnings = deps.earnings ? getEarningsProximity(symbol, deps.earnings) : null;
+
+    return {
+        status: 200,
+        body: {
+            symbol,
+            name: f?.name || uniItem?.n || symbol,
+            exchange: uniItem?.e || null,
+            type: uniItem?.t || (isEtf ? 'etf' : 'stock'),
+            inSnapshot,
+            exclusionReason: excl ? excl.reason : null,
+            universeId: snap?.universeId || 'us-eod-legacy',
+            sector: f?.sector || meta?.sector || null,
+            industry: f?.industry || meta?.industry || null,
+            country: meta?.country || null,
+            ipoYear: meta?.ipoYear || null,
+            metadataSource: (f?.sector || meta?.sector) ? (snap?.metadataSource || deps.sectorMeta?.source || 'Nasdaq Screener API') : null,
+            metadataAsOf: (f?.sector || meta?.sector) ? (snap?.metadataAsOf || deps.sectorMeta?.asOf || null) : null,
+            nextEarnings,
+            price: r2(f?.price),
+            prevClose: r2(f?.prevClose),
+            changePct: r2(f?.chg),
+            dayHigh: r2(f?.dayHigh),
+            dayLow: r2(f?.dayLow),
+            dayOpen: r2(f?.dayOpen),
+            volume: f?.vol ?? null,
+            avgVolume20: f?.avgV20 ?? null,
+            dollarVolume: (f?.vol != null && f?.price != null) ? Math.round(f.vol * f.price) : null,
+            avgDollarVolume20: f?.dvol20 ?? null,
+            avgDollarVolume50: f?.dvol50 ?? null,
+            marketCap: f?.mcap || meta?.mcap || null,
+            adr20: r2(f?.adr20),
+            atrPct: r2(f?.atrPct),
+            ema20: r2(f?.ema20),
+            ema50: r2(f?.ema50),
+            sma20: r2(f?.sma20),
+            sma50: r2(f?.sma50),
+            sma200: r2(f?.sma200),
+            hi52: r2(f?.hi52),
+            lo52: r2(f?.lo52),
+            distHigh52Pct: (f?.hi52 > 0 && f?.price != null) ? r2((f.price / f.hi52 - 1) * 100) : null,
+            relVol: f?.relVol != null ? +f.relVol.toFixed(2) : null,
+            source: inSnapshot ? 'EOD Snapshot' : (uniItem ? 'Nasdaq Trader Directory' : 'Unlisted / On-Demand'),
+            asOf: inSnapshot ? (snap?.asOf || null) : null,
+        },
+    };
+}
+
+// ---------- Industry, Themes, Earnings & Exclusions (public, additive v1.4) ----------
+
+export function hThemesSummary(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const mode = String(params.mode || 'themes').toLowerCase();
+    const horizon = params.horizon || '1M';
+    const rankBy = params.rankBy || (mode === 'themes' ? 'return' : 'rs');
+    const includeMembers = params.members === '1' || params.members === 'true';
+    const minMembers = params.minMembers != null ? Math.max(1, Number(params.minMembers) || 1) : undefined;
+    if (mode === 'sector' || mode === 'industry') {
+        return { status: 200, body: buildGroupSummary(snap, { mode, horizon, rankBy, minMembers, includeMembers }) };
+    }
+    return { status: 200, body: buildThemeSummary(snap, null, { horizon, rankBy }) };
+}
+
+export function hEarningsGet(deps) {
+    const snap = deps.getSnapshot?.();
+    const rsMap = snap?.feats ? buildUniverseRsMap(snap.feats) : null;
+    return { status: 200, body: enrichEarningsDoc(deps.earnings, snap, deps.sectorMeta, rsMap) };
+}
+
+export function hMacroCalendarGet(deps) {
+    const doc = deps.macroCalendar;
+    if (!doc) {
+        return {
+            status: 200,
+            body: {
+                available: false,
+                source: 'Nasdaq Economic Calendar',
+                asOf: null,
+                byDate: {},
+                reason: 'Macro calendar snapshot not generated yet. Run: node scripts/refresh-macro-and-holidays.mjs',
+            },
+        };
+    }
+    return { status: 200, body: { available: true, ...doc } };
+}
+
+export function hHolidaysGet(deps) {
+    const doc = deps.holidays;
+    if (!doc) {
+        return {
+            status: 200,
+            body: {
+                available: false,
+                source: 'Nasdaq Stock Market Holiday Schedule',
+                asOf: null,
+                items: [],
+                upcoming: [],
+                reason: 'Holiday schedule not generated yet. Run: node scripts/refresh-macro-and-holidays.mjs',
+            },
+        };
+    }
+    return {
+        status: 200,
+        body: {
+            available: true,
+            ...doc,
+            upcoming: getUpcomingHolidays(doc),
+        },
+    };
+}
+
+export function hExclusionsGet(deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const entries = Object.entries(snap.exclusions || {}).map(([symbol, info]) => ({ symbol, ...info }));
+    return {
+        status: 200,
+        body: {
+            universeId: snap.universeId || 'us-eod-legacy',
+            refreshStatus: snap.refreshStatus || 'full',
+            partialInfo: snap.partialInfo || null,
+            asOf: snap.asOf,
+            summary: snap.exclusionsSummary || { total: entries.length, byReason: {}, byType: {} },
+            items: entries.slice(0, 500),
+        },
+    };
+}
+
 // ---------- prebuilt scanners (public; existing shapes) ----------
 
 export function hScansList() {
@@ -119,7 +290,12 @@ export function hPrebuiltScan(id) {
 export function hCustomScanRun(body, deps) {
     try {
         const v = validateScanBody(body);
-        const out = runCustomScan(deps.getSnapshot(), v.criteria, v.sort, v.limit);
+        const out = runCustomScan(deps.getSnapshot(), v.criteria, v.sort, v.limit, {
+            orGroups: v.orGroups,
+            assetType: v.assetType,
+            universe: deps.universe,
+            earnings: deps.earnings || null,
+        });
         if (out.error) return { status: 503, body: out };
         return { status: 200, body: out };
     } catch (e) {
@@ -162,8 +338,13 @@ export async function hCustomDelete(id, deps) {
 export async function hCustomRunSaved(id, body, deps) {
     const scan = await getCustomScan(deps.store, id);
     if (!scan) return { status: 404, body: { error: 'unknown scan' } };
-    const limit = body?.limit == null ? 200 : Math.max(1, Math.min(1000, Math.floor(Number(body.limit)) || 200));
-    const out = runCustomScan(deps.getSnapshot(), scan.criteria, scan.sort, limit);
+    const limit = body?.limit == null ? 500 : Math.max(1, Math.min(5000, Math.floor(Number(body.limit)) || 500));
+    const out = runCustomScan(deps.getSnapshot(), scan.criteria, scan.sort, limit, {
+        orGroups: scan.orGroups || [],
+        assetType: scan.assetType || 'stocks',
+        universe: deps.universe,
+        earnings: deps.earnings || null,
+    });
     if (out.error) return { status: 503, body: out };
     return { status: 200, body: out };
 }
@@ -183,7 +364,11 @@ function cleanWlItem(x) {
     const symbol = sanitizeSymbol(x?.symbol);
     if (!symbol) return null;
     const color = x?.color == null ? null : String(x.color).toLowerCase();
-    return { symbol, color: color && COLORS.has(color) ? color : null, note: String(x?.note || '').trim().slice(0, 500) };
+    const rawCat = x?.category == null ? null : String(x.category).trim().toUpperCase();
+    const category = rawCat && CATEGORIES.has(rawCat) ? rawCat : null;
+    const item = { symbol, color: color && COLORS.has(color) ? color : null, note: String(x?.note || '').trim().slice(0, 500) };
+    if (category) item.category = category;
+    return item;
 }
 
 export async function hWatchlistsGet(deps) {
@@ -298,6 +483,62 @@ export async function hBreadthPost(body, deps) {
         return { status: 500, body: { error: 'write failed' } };
     }
     return { status: 200, body: { ok: true, upserted: clean.length, total: records.length } };
+}
+
+// Additive breadth summary computed from the EOD snapshot + optional index daily bars + breadth history store.
+export async function hBreadthSummary(deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const summary = computeSnapshotBreadth(snap, { indexBars: deps.indexBars || null });
+    let history = { nasdaq: computeBreadthHistoryMetrics([]), nyse: computeBreadthHistoryMetrics([]) };
+    try {
+        const d = await deps.store.get(BREATH_KEY);
+        const recs = Array.isArray(d?.records) ? d.records : [];
+        history = {
+            nasdaq: computeBreadthHistoryMetrics(recs.filter((r) => r.exchange === 'nasdaq')),
+            nyse: computeBreadthHistoryMetrics(recs.filter((r) => r.exchange === 'nyse')),
+        };
+    } catch { /* no history store available */ }
+    return { status: 200, body: { ...summary, history } };
+}
+
+// Cohesive Market Environment endpoint (Ticket 6, Reference Screen 2, additive v1.5).
+export async function hMarketEnv(deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const breadth = computeSnapshotBreadth(snap, { indexBars: deps.indexBars || null });
+    let history = { nasdaq: computeBreadthHistoryMetrics([]), nyse: computeBreadthHistoryMetrics([]) };
+    try {
+        const d = await deps.store.get(BREATH_KEY);
+        const recs = Array.isArray(d?.records) ? d.records : [];
+        history = {
+            nasdaq: computeBreadthHistoryMetrics(recs.filter((r) => r.exchange === 'nasdaq')),
+            nyse: computeBreadthHistoryMetrics(recs.filter((r) => r.exchange === 'nyse')),
+        };
+    } catch { /* no history store available */ }
+
+    const sectors = buildGroupSummary(snap, { mode: 'sector', horizon: '1M', rankBy: 'rs', includeMembers: false });
+    const treasury = deps.treasury || null;
+    const regime = deriveMarketRegime(breadth, treasury);
+
+    return {
+        status: 200,
+        body: {
+            asOf: snap.asOf,
+            universeId: snap.universeId || 'us-full-eod-v6',
+            refreshStatus: snap.refreshStatus || 'full',
+            source: deps.indexBars?.source ? `EOD Snapshot + ${deps.indexBars.source}` : 'EOD Snapshot',
+            breadth: { ...breadth, history },
+            regime,
+            sectors,
+            treasury,
+            indexBarsSource: deps.indexBars?.source || null,
+            indexBarsAsOf: deps.indexBars?.asOf || null,
+            historyStatus: history.nasdaq.count >= 2
+                ? { available: true, count: history.nasdaq.count, source: '/api/breadth' }
+                : { available: false, count: history.nasdaq.count, reason: 'Cumulative A/D line requires >= 2 historical daily records posted to /api/breadth.' },
+        },
+    };
 }
 
 // ---------- snapshot refresh (protected) ----------

@@ -10,6 +10,7 @@ import {
 } from './lib/snapshot-state.mjs';
 import * as H from './lib/handlers.mjs';
 import * as A from './lib/alerts.mjs';
+import * as P from './lib/plans.mjs';
 
 const json = (body, status = 200) =>
     new Response(JSON.stringify(body), {
@@ -37,6 +38,21 @@ async function getUniverse(env, origin) {
     return universeCache;
 }
 
+const assetJsonCache = new Map();
+async function getAssetJson(env, origin, relPath, fallback = null) {
+    const hit = assetJsonCache.get(relPath);
+    if (hit && Date.now() - hit.at < UNIVERSE_TTL) return hit.data;
+    try {
+        const r = await env.ASSETS.fetch(new Request(new URL(relPath, origin)));
+        if (!r.ok) throw new Error(`${relPath} ${r.status}`);
+        const j = await r.json();
+        assetJsonCache.set(relPath, { data: j, at: Date.now() });
+        return j;
+    } catch {
+        return hit?.data ?? fallback;
+    }
+}
+
 async function readJson(request) {
     try {
         return await request.json();
@@ -61,18 +77,29 @@ export default {
         let deps;
         try {
             await ensureSnapshot(env, origin, ctx);
+            const [universe, sectorMeta, earnings, macroCalendar, holidays, treasury, indexBars] = await Promise.all([
+                getUniverse(env, origin),
+                getAssetJson(env, origin, '/data/sector-metadata.json', null),
+                getAssetJson(env, origin, '/data/earnings.json', null),
+                getAssetJson(env, origin, '/data/macro-calendar.json', null),
+                getAssetJson(env, origin, '/data/market-holidays.json', null),
+                getAssetJson(env, origin, '/data/treasury-yields.json', null),
+                getAssetJson(env, origin, '/data/index-bars.json', null),
+            ]);
             deps = {
                 env,
                 store: makeStore(env),
                 getSnapshot: peekSnapshot,
                 snapshotStatus,
-                universe: await getUniverse(env, origin),
+                universe,
+                sectorMeta,
+                earnings,
+                macroCalendar,
+                holidays,
+                treasury,
+                indexBars,
                 twelvedataKey: (env.TWELVEDATA_KEY || '').trim(),
                 startRefresh: () => {
-                    // A full rebuild (4,400+ symbols) exceeds worker CPU limits;
-                    // run it best-effort in the background and persist to KV.
-                    // The reliable rebuild path is the node target (express /
-                    // scripts), whose output is published as the static asset.
                     ctx.waitUntil((async () => {
                         const { buildSnapshot } = await import('./lib/scan-engine.mjs');
                         const snap = await buildSnapshot(peekSnapshot(), () => {});
@@ -106,6 +133,23 @@ export default {
 
             if (method === 'GET' && pathname === '/api/wl-stats')
                 return json(...toTuple(H.hWatchlistStats({ symbols: qp('symbols') }, deps)));
+            if (method === 'GET' && pathname === '/api/symbol-info')
+                return json(...toTuple(H.hSymbolInfo({ symbol: qp('symbol') }, deps)));
+            if (method === 'GET' && pathname === '/api/market-env')
+                return json(...toTuple(await H.hMarketEnv(deps)));
+            if (method === 'GET' && pathname === '/api/themes/summary')
+                return json(...toTuple(H.hThemesSummary({
+                    mode: qp('mode'), horizon: qp('horizon'), rankBy: qp('rankBy'),
+                    members: qp('members'), minMembers: qp('minMembers'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/earnings')
+                return json(...toTuple(H.hEarningsGet(deps)));
+            if (method === 'GET' && pathname === '/api/calendar/macro')
+                return json(...toTuple(H.hMacroCalendarGet(deps)));
+            if (method === 'GET' && pathname === '/api/calendar/holidays')
+                return json(...toTuple(H.hHolidaysGet(deps)));
+            if (method === 'GET' && pathname === '/api/snapshot/exclusions')
+                return json(...toTuple(H.hExclusionsGet(deps)));
 
             // ----- scans -----
             if (method === 'POST' && pathname === '/api/scan/run') {
@@ -174,6 +218,8 @@ export default {
                 });
 
             // ----- breadth -----
+            if (pathname === '/api/breadth/summary' && method === 'GET')
+                return json(...toTuple(await H.hBreadthSummary(deps)));
             if (pathname === '/api/breadth' && method === 'GET')
                 return json(...toTuple(await H.hBreadthGet({ exchange: qp('exchange') }, deps)));
             if (pathname === '/api/breadth' && method === 'POST')
@@ -210,6 +256,31 @@ export default {
                 });
             if (al && method === 'DELETE')
                 return need(async () => json(...toTuple(await A.hAlertsDelete(decodeURIComponent(al[1]), deps))));
+
+            // ----- Manual trade plans (protected; NO broker) -----
+            if (pathname === '/api/plans' && method === 'GET')
+                return need(async () => json(...toTuple(await P.hPlansGet(deps))));
+            if (pathname === '/api/plans/settings' && method === 'PUT')
+                return need(async () => {
+                    const body = await readJson(request);
+                    if (body.__badJson) return json({ error: 'bad json' }, 400);
+                    return json(...toTuple(await P.hPlansSettingsPut(body, deps)));
+                });
+            if (pathname === '/api/plans' && method === 'POST')
+                return need(async () => {
+                    const body = await readJson(request);
+                    if (body.__badJson) return json({ error: 'bad json' }, 400);
+                    return json(...toTuple(await P.hPlansCreate(body, deps)));
+                });
+            const pl = pathname.match(/^\/api\/plans\/([^/]+)$/);
+            if (pl && method === 'PUT')
+                return need(async () => {
+                    const body = await readJson(request);
+                    if (body.__badJson) return json({ error: 'bad json' }, 400);
+                    return json(...toTuple(await P.hPlansUpdate(decodeURIComponent(pl[1]), body, deps)));
+                });
+            if (pl && method === 'DELETE')
+                return need(async () => json(...toTuple(await P.hPlansDelete(decodeURIComponent(pl[1]), deps))));
 
             // ----- snapshot refresh (protected) -----
             if (pathname === '/api/snapshot/refresh' && method === 'POST')

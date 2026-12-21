@@ -6,6 +6,7 @@ const LS = {
   tabs: '7d.tabs.v1',        // full tab docs incl. drawings/indicators (server holds minimal)
   watchlists: '7d.watchlists.v1',
   scans: '7d.scans.v1',
+  plans: '7d.plans.v1',
 };
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
@@ -87,7 +88,19 @@ export const wlStore = {
     if (doc && Array.isArray(doc.lists) && doc.lists.length) {
       this.lists = doc.lists; this.activeListId = doc.activeListId;
     } else {
-      const l = { id: uid('wl'), name: 'מעקב', items: ['SPY', 'QQQ', 'NVDA', 'AAPL', 'TSLA', 'MSFT'].map((s) => ({ symbol: s, color: null })) };
+      const l = {
+        id: uid('wl'),
+        name: 'Main Watchlist',
+        items: [
+          { symbol: 'SPY', color: null, category: 'INDEX' },
+          { symbol: 'QQQ', color: null, category: 'INDEX' },
+          { symbol: 'IWM', color: null, category: 'INDEX' },
+          { symbol: 'NVDA', color: 'green', category: 'FOCUS' },
+          { symbol: 'TSLA', color: 'orange', category: 'FOCUS' },
+          { symbol: 'AAPL', color: null, category: 'TRACKING' },
+          { symbol: 'MSFT', color: null, category: 'TRACKING' },
+        ],
+      };
       this.lists = [l]; this.activeListId = l.id;
     }
     if (!this.lists.some((l) => l.id === this.activeListId)) this.activeListId = this.lists[0]?.id ?? null;
@@ -109,7 +122,7 @@ export const wlStore = {
   },
   async create(name) {
     if (api.state.serverOk) { try { const l = await api.wlCreate(name); this.lists.push(l); this.activeListId = l.id; this.saveLocal(); return l; } catch { /* fall through */ } }
-    const l = { id: uid('wl'), name: name || 'רשימה חדשה', items: [] };
+    const l = { id: uid('wl'), name: name || 'New Watchlist', items: [] };
     this.lists.push(l); this.activeListId = l.id; this.save();
     return l;
   },
@@ -137,17 +150,128 @@ export const scanStore = {
     this.scans = Array.isArray(server) ? server : local;
   },
   saveLocal() { write(LS.scans, this.scans); },
-  async saveScan(name, criteria, sort) {
+  async saveScan(name, criteria, sort, opts = {}) {
     if (api.state.serverOk) {
-      try { const r = await api.scanSave(name, criteria, sort); this.scans.push(r); this.saveLocal(); return r; }
+      try { const r = await api.scanSave(name, criteria, sort, opts); this.scans.push(r); this.saveLocal(); return r; }
       catch { /* fall through */ }
     }
-    const r = { id: uid('sc'), name, criteria, sort, createdAt: Date.now(), updatedAt: Date.now() };
+    const r = {
+      id: uid('sc'),
+      name,
+      criteria,
+      ...(opts.orGroups?.length ? { orGroups: opts.orGroups } : {}),
+      ...(opts.assetType && opts.assetType !== 'stocks' ? { assetType: opts.assetType } : {}),
+      sort,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
     this.scans.push(r); this.saveLocal(); return r;
   },
   async delete(id) {
     if (api.state.serverOk) { try { await api.scanDelete(id); } catch { /* fall through */ } }
     this.scans = this.scans.filter((x) => x.id !== id);
+    this.saveLocal();
+  },
+};
+
+// ═══ Manual trade plans (NO broker; server KV with localStorage fallback) ═══
+export const plansStore = {
+  accountEquity: 100_000,
+  plans: [],
+
+  async load() {
+    const local = read(LS.plans, null);
+    let server = null;
+    if (api.state.serverOk) {
+      try { server = await api.plansGet(); } catch { server = null; }
+    }
+    const doc = server && Array.isArray(server.plans) ? server : local;
+    if (doc && typeof doc === 'object') {
+      const eq = Number(doc.accountEquity);
+      this.accountEquity = Number.isFinite(eq) && eq > 0 ? eq : 100_000;
+      this.plans = Array.isArray(doc.plans) ? doc.plans : [];
+    } else {
+      this.accountEquity = 100_000;
+      this.plans = [];
+    }
+    this.saveLocal();
+  },
+
+  saveLocal() {
+    write(LS.plans, { accountEquity: this.accountEquity, plans: this.plans });
+  },
+
+  async setEquity(val) {
+    const eq = Number(val);
+    if (!Number.isFinite(eq) || eq <= 0) return false;
+    this.accountEquity = +eq.toFixed(2);
+    this.saveLocal();
+    if (api.state.serverOk) {
+      try { await api.plansSettingsPut(this.accountEquity); } catch { /* stay local */ }
+    }
+    return true;
+  },
+
+  async create(body) {
+    if (api.state.serverOk) {
+      try {
+        const created = await api.planCreate(body);
+        this.plans.push(created);
+        this.saveLocal();
+        return created;
+      } catch (e) {
+        if (e.code === 400) throw e;
+      }
+    }
+    const now = new Date().toISOString();
+    const plan = {
+      id: uid('pl'),
+      symbol: String(body.symbol || '').trim().toUpperCase(),
+      direction: body.direction === 'short' ? 'short' : 'long',
+      entry: +Number(body.entry).toFixed(4),
+      stop: +Number(body.stop).toFixed(4),
+      targets: Array.isArray(body.targets) ? body.targets : [],
+      riskPct: +Number(body.riskPct).toFixed(4),
+      notes: String(body.notes || '').trim().slice(0, 500),
+      status: body.status || 'watching',
+      checklist: Array.isArray(body.checklist) ? body.checklist : [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.plans.push(plan);
+    this.saveLocal();
+    return plan;
+  },
+
+  async update(id, patch) {
+    const idx = this.plans.findIndex((p) => p.id === id);
+    if (idx < 0) return null;
+    if (api.state.serverOk) {
+      try {
+        const updated = await api.planUpdate(id, patch);
+        this.plans[idx] = updated;
+        this.saveLocal();
+        return updated;
+      } catch (e) {
+        if (e.code === 400) throw e;
+      }
+    }
+    const updated = {
+      ...this.plans[idx],
+      ...patch,
+      id,
+      updatedAt: new Date().toISOString(),
+    };
+    this.plans[idx] = updated;
+    this.saveLocal();
+    return updated;
+  },
+
+  async remove(id) {
+    if (api.state.serverOk) {
+      try { await api.planDelete(id); } catch { /* stay local */ }
+    }
+    this.plans = this.plans.filter((p) => p.id !== id);
     this.saveLocal();
   },
 };

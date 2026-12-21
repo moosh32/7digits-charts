@@ -3,19 +3,22 @@
 // Pure evaluation (evaluateAlerts) is separate from storage so it can be tested
 // without a store. Framework-free: shared by the worker and the express target.
 
+import { dispatchDiscordAlerts } from './discord-hook.mjs';
+
 export const ALERTS_KEY = 'alerts:list';
 export const HISTORY_KEY = 'alerts:history';
 export const STATE_KEY = 'alerts:state';
 export const MAX_ALERTS = 200;
 export const MAX_HISTORY = 300;
+export const EVALUATION_CADENCE_LABEL = 'EOD snapshot (once daily after close refresh, or manual check — not real-time)';
 
 export const ALERT_TYPES = {
-    price_up: 'מחיר חוצה כלפי מעלה',
-    price_down: 'מחיר חוצה כלפי מטה',
-    chg_up: 'עלייה יומית ב-%',
-    chg_down: 'ירידה יומית ב-%',
-    rel_vol: 'ווליום חריג (נפח יחסי)',
-    ema_touch: 'נגיעה בממוצע EMA',
+    price_up: 'Price crosses above',
+    price_down: 'Price crosses below',
+    chg_up: 'Daily gain %',
+    chg_down: 'Daily drop %',
+    rel_vol: 'Relative volume',
+    ema_touch: 'EMA touch',
 };
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -23,14 +26,70 @@ const r2 = (v) => (num(v) == null ? null : Math.round(v * 100) / 100);
 
 export function alertLabel(a) {
     switch (a.type) {
-        case 'price_up': return `${a.symbol} חצה מעלה ${a.value}`;
-        case 'price_down': return `${a.symbol} חצה מטה ${a.value}`;
-        case 'chg_up': return `${a.symbol} עלה ${a.value}%+`;
-        case 'chg_down': return `${a.symbol} ירד ${a.value}%+`;
-        case 'rel_vol': return `${a.symbol} נפח יחסי ${a.value}x+`;
-        case 'ema_touch': return `${a.symbol} נגע ב-EMA${a.value}`;
+        case 'price_up': return `${a.symbol} crossed above ${a.value}`;
+        case 'price_down': return `${a.symbol} crossed below ${a.value}`;
+        case 'chg_up': return `${a.symbol} up ${a.value}%+`;
+        case 'chg_down': return `${a.symbol} down ${a.value}%+`;
+        case 'rel_vol': return `${a.symbol} RelVol ${a.value}x+`;
+        case 'ema_touch': return `${a.symbol} touched EMA${a.value}`;
         default: return a.symbol;
     }
+}
+
+// Extract horizontal price-line alerts cleanly from a Vela `drawings.toJSON()` payload.
+// Trendlines remain pending because slope crossings require time-projected intraday evaluation.
+export function extractHlineAlertsFromDrawings(symbol, drawingsDoc, currentPrice = null) {
+    const list = Array.isArray(drawingsDoc?.drawings) ? drawingsDoc.drawings : [];
+    const out = [];
+    for (const d of list) {
+        if (!d || d.type !== 'hline') continue;
+        const rawPrice = d.anchors?.[0]?.price ?? d.price;
+        const price = r2(Number(rawPrice));
+        if (price == null || price <= 0) continue;
+        const type = currentPrice != null && price < currentPrice ? 'price_down' : 'price_up';
+        out.push({ symbol, type, value: price, note: d.label || 'From horizontal chart line', drawingId: d.id || null });
+    }
+    return out;
+}
+
+// Helper to build one-click alert suggestions from a Manual Trade Plan (entry, stop, targets).
+export function planToAlertSpecs(plan) {
+    if (!plan || !plan.symbol) return [];
+    const isShort = plan.direction === 'short';
+    const specs = [];
+    if (num(plan.entry) > 0) {
+        specs.push({
+            key: 'entry',
+            label: `Entry (${isShort ? 'below' : 'above'} ${r2(plan.entry)})`,
+            symbol: plan.symbol,
+            type: isShort ? 'price_down' : 'price_up',
+            value: r2(plan.entry),
+            note: `Plan entry (${plan.direction})`,
+        });
+    }
+    if (num(plan.stop) > 0) {
+        specs.push({
+            key: 'stop',
+            label: `Stop (${isShort ? 'above' : 'below'} ${r2(plan.stop)})`,
+            symbol: plan.symbol,
+            type: isShort ? 'price_up' : 'price_down',
+            value: r2(plan.stop),
+            note: `Plan stop (${plan.direction})`,
+        });
+    }
+    for (const [idx, t] of (plan.targets || []).entries()) {
+        if (num(t) > 0) {
+            specs.push({
+                key: `target-${idx + 1}`,
+                label: `T${idx + 1} (${isShort ? 'below' : 'above'} ${r2(t)})`,
+                symbol: plan.symbol,
+                type: isShort ? 'price_down' : 'price_up',
+                value: r2(t),
+                note: `Plan target T${idx + 1} (${plan.direction})`,
+            });
+        }
+    }
+    return specs;
 }
 
 // f = snapshot feature row for the symbol. Returns { hit, skip, actual }.
@@ -206,9 +265,14 @@ export async function runAlertEvaluation(deps, { force = false, trigger = 'manua
         const hist = await readHistory(deps.store);
         await deps.store.set(HISTORY_KEY, { events: [...events, ...hist].slice(0, MAX_HISTORY) });
     }
+    const discord = events.length
+        ? await dispatchDiscordAlerts(events, deps.env, { asOf: snap.asOf, trigger })
+        : { sent: false, reason: 'no_events' };
     const state = {
         lastRunAt: new Date().toISOString(), trigger, snapshotAsOf: snap.asOf || null,
+        cadence: EVALUATION_CADENCE_LABEL,
         checked, skipped, fired: events.length, force: !!force,
+        discord,
     };
     await deps.store.set(STATE_KEY, state);
     return { status: 200, body: { ...state, events } };

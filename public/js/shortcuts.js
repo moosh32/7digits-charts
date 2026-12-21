@@ -1,4 +1,14 @@
-// shortcuts.js — global keyboard: Ctrl+K, Alt+T/W/[/], Esc, Delete, ?.
+// shortcuts.js — global keyboard: Ctrl+K, Alt+1..7, Alt+T/W/[/]/A, D/W/M, T/H/F, Esc, Delete, ?.
+const VIEW_KEYS = {
+  '1': 'game-plan',
+  '2': 'workspace',
+  '3': 'screener',
+  '4': 'themes',
+  '5': 'calendar',
+  '6': 'market-env',
+  '7': 'settings',
+};
+
 export function wireShortcuts(ctx) {
   const help = document.getElementById('help-modal');
   document.addEventListener('keydown', (e) => {
@@ -10,18 +20,36 @@ export function wireShortcuts(ctx) {
       if (!document.getElementById('pine-modal').hidden) { ctx.pine.close(); return; }
       if (ctx.alerts.isOpen) { ctx.alerts.close(); return; }
       if (!help.hidden) { help.hidden = true; return; }
-      ctx.chart.deselect();
-      ctx.chart.armTool('select');
+      if (ctx.chart?.focusMode) { ctx.chart.toggleFocusMode(false); return; }
+      if (ctx.shell?.activeView === 'workspace') {
+        ctx.chart.deselect();
+        ctx.chart.armTool('select');
+      }
       return;
     }
     if (inInput || document.activeElement?.isContentEditable) return;
-    if (document.querySelector('.modal:not([hidden])') || !document.getElementById('scan-view').hidden) return;
+    if (document.querySelector('.modal:not([hidden])')) return;
+
+    // Platform navigation shortcuts (Alt+1..7) work from any view
+    if (e.altKey && VIEW_KEYS[e.key] && ctx.shell) {
+      e.preventDefault();
+      ctx.shell.setView(VIEW_KEYS[e.key]);
+      return;
+    }
+    if (e.key === '?') { help.hidden = !help.hidden; return; }
+
+    // Chart/tab/watchlist shortcuts apply only while Workspace is active
+    const inWorkspace = ctx.shell ? ctx.shell.activeView === 'workspace' : document.getElementById('scan-view').hidden;
+    if (!inWorkspace) return;
+
     if (!e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (e.key === 'ArrowDown' && ctx.wl) { e.preventDefault(); ctx.wl.stepSymbol(1); return; }
+      if (e.key === 'ArrowUp' && ctx.wl) { e.preventDefault(); ctx.wl.stepSymbol(-1); return; }
       const key = e.key.toLowerCase();
-      const tf = {d:'D',w:'W',m:'M'}[key];
-      if(tf) { e.preventDefault(); ctx.tabs.setTimeframe(tf); return; }
-      const tool = {t:'trendline',h:'hline',f:'fibretracement'}[key];
-      if(tool) { e.preventDefault(); ctx.chart.armTool(tool); return; }
+      const tf = { d: 'D', w: 'W', m: 'M' }[key];
+      if (tf) { e.preventDefault(); ctx.tabs.setTimeframe(tf); return; }
+      const tool = { t: 'trendline', h: 'hline', f: 'fibretracement' }[key];
+      if (tool) { e.preventDefault(); ctx.chart.armTool(tool); return; }
     }
     if (e.altKey && (e.code === 'KeyA' || e.key.toLowerCase() === 'a')) { e.preventDefault(); ctx.alerts.openAtCursor(); }
     else if (e.altKey && e.key.toLowerCase() === 't') { e.preventDefault(); ctx.tabs.add(); }
@@ -35,7 +63,6 @@ export function wireShortcuts(ctx) {
         if (id) ctx.chart.chart.drawings.remove(id);
       } catch { /* */ }
     }
-    else if (e.key === '?') { help.hidden = !help.hidden; }
   });
   document.getElementById('btn-help').onclick = () => { help.hidden = !help.hidden; };
 }

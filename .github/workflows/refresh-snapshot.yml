@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       refresh:
-        description: 'Rebuild the snapshot before deploying (false = deploy current main as is)'
+        description: 'Rebuild full universe snapshot + metadata + macro + yields (false = deploy current main as is)'
         type: boolean
         default: true
 
@@ -31,27 +31,31 @@ jobs:
         with:
           node-version: 22
 
-      - name: Rebuild scan snapshot and universe
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+
+      - name: Rebuild full-universe data (metadata, earnings, macro, holidays, yields, 6Y snapshot, breadth)
         if: github.event_name == 'schedule' || inputs.refresh
-        run: node scripts/refresh-snapshot.mjs
+        run: node scripts/refresh-all.mjs
 
-      - name: Install and build
+      - name: Run full offline test suite (gate before commit/deploy)
+        run: npm test
+
+      - name: Build frontend and mirror all assets to dist/data (25 MiB gate)
         run: |
-          npm install --no-audit --no-fund
           npm run build
-
-      - name: Prepare worker assets
-        run: node scripts/prepare-worker-assets.mjs
+          node scripts/prepare-worker-assets.mjs --copy-dist
 
       - name: Commit refreshed data
+        if: github.event_name == 'schedule' || inputs.refresh
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/scan-snapshot.json server/universe.json worker-assets/data
+          git add data/*.json server/universe.json worker-assets/data/*.json
           if git diff --cached --quiet; then
             echo "no data changes"
           else
-            git commit -m "chore: daily snapshot refresh $(date -u +%F)"
+            git commit -m "chore: daily full-universe refresh $(date -u +%F)"
             git pull --rebase origin main
             git push origin HEAD:main
           fi
@@ -61,8 +65,7 @@ jobs:
           SEVEND_KV_ID: ${{ secrets.SEVEND_KV_ID }}
         run: |
           sed -e "s/PASTE_KV_NAMESPACE_ID_HERE/${SEVEND_KV_ID}/" worker/wrangler.example.toml > wrangler.toml
-          mkdir -p dist/data
-          cp worker-assets/data/scan-snapshot.json worker-assets/data/universe.json dist/data/
+          ls -lh dist/data/
 
       - name: Deploy worker sevend-charts
         env:
@@ -74,6 +77,20 @@ jobs:
         run: |
           sleep 5
           curl -fsS https://sevend-charts.mooshkriss2005.workers.dev/api/health
+
+      - name: Append daily breadth record to Worker KV (/api/breadth)
+        if: github.event_name == 'schedule' || inputs.refresh
+        env:
+          API_SECRET: ${{ secrets.SEVEND_API_SECRET }}
+        run: |
+          test -n "$API_SECRET"
+          echo "::add-mask::$API_SECRET"
+          payload=$(jq '{records: [.records[-1]]}' data/breadth-history.json)
+          curl -fsS -X POST \
+            https://sevend-charts.mooshkriss2005.workers.dev/api/breadth \
+            -H "Authorization: Bearer ${API_SECRET}" \
+            -H "Content-Type: application/json" \
+            --data "$payload"
 
       - name: Evaluate EOD alerts
         env:
@@ -92,5 +109,5 @@ jobs:
               (.checked | type == "number") and
               (.skipped | type == "number") and
               (.fired | type == "number")
-            ) | {lastRunAt, checked, skipped, fired}
+            ) | {lastRunAt, checked, skipped, fired, discord}
           '

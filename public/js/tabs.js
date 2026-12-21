@@ -1,5 +1,6 @@
 // tabs.js — tab strip UI + per-tab state (symbol, timeframe, drawings, indicators, pine).
 import { tabsStore } from './state.js';
+import { iconSvg } from './icons.js';
 
 export class TabsUI {
   constructor(chart7d, api, onSwitch) {
@@ -15,17 +16,33 @@ export class TabsUI {
       b.className = 'tab' + (t.id === tabsStore.activeId ? ' active' : '');
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', t.id === tabsStore.activeId);
       b.draggable = true;
-      b.ondragstart = e => { e.dataTransfer.setData('text/plain',t.id); b.classList.add('dragging'); };
+      b.ondragstart = (e) => { e.dataTransfer.setData('text/plain', t.id); b.classList.add('dragging'); };
       b.ondragend = () => b.classList.remove('dragging');
-      b.ondragover = e => { e.preventDefault(); };
-      b.ondrop = e => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); const from = tabsStore.tabs.findIndex(x=>x.id===id); const to = tabsStore.tabs.findIndex(x=>x.id===t.id); if(from<0 || from===to) return; const [tab] = tabsStore.tabs.splice(from,1); tabsStore.tabs.splice(to,0,tab); tabsStore.save(); this.render(); };
-      b.title = t.symbol + (t.linked ? ' · מקושרת' : '');
-      if (t.linked) b.classList.add('linked');
+      b.ondragover = (e) => { e.preventDefault(); };
+      b.ondrop = (e) => {
+        e.preventDefault();
+        const id = e.dataTransfer.getData('text/plain');
+        const from = tabsStore.tabs.findIndex((x) => x.id === id);
+        const to = tabsStore.tabs.findIndex((x) => x.id === t.id);
+        if (from < 0 || from === to) return;
+        const [tab] = tabsStore.tabs.splice(from, 1);
+        tabsStore.tabs.splice(to, 0, tab);
+        tabsStore.save();
+        this.render();
+      };
+      b.title = t.symbol + (t.linked ? ' · Linked' : '');
+      if (t.linked) {
+        b.classList.add('linked');
+        const lico = document.createElement('span');
+        lico.className = 'tab-link-ico';
+        lico.innerHTML = iconSvg('link', { size: 11 });
+        b.appendChild(lico);
+      }
       const nm = document.createElement('span');
-      nm.className = 'tab-name'; nm.textContent = (t.linked ? '🔗 ' : '') + t.name; nm.dir = 'ltr';
+      nm.className = 'tab-name'; nm.textContent = t.name;
       b.appendChild(nm);
       const x = document.createElement('span');
-      x.className = 'tab-x'; x.textContent = '✕'; x.title = 'סגור (Alt+W)';
+      x.className = 'tab-x'; x.innerHTML = iconSvg('close', { size: 11 }); x.title = 'Close (Alt+W)';
       x.onclick = (e) => { e.stopPropagation(); this.close(t.id); };
       b.appendChild(x);
       b.onclick = () => this.activate(t.id);
@@ -62,7 +79,7 @@ export class TabsUI {
 
   async loadTab(t) {
     if (this.c7.loadTab) { await this.c7.loadTab(t); this.syncToggles(t); return; }
-    this.c7.status('טוען ' + t.symbol + '…');
+    this.c7.status('Loading ' + t.symbol + '...');
     try {
       const j = await this.api.bars(t.symbol, t.timeframe);
       await this.c7.setMarket(t.symbol, t.timeframe, j.bars || []);
@@ -71,9 +88,9 @@ export class TabsUI {
       for (const src of t.pine || []) {
         try { this.c7.trackPine('pine-' + Date.now().toString(36), this.c7.runPine(src)); } catch { /* skip */ }
       }
-      this.c7.status(`${t.symbol} · ${t.timeframe} · ${j.count ?? j.bars?.length ?? 0} נרות`);
-    } catch (e) {
-      this.c7.status('שגיאה בטעינת ' + t.symbol, true);
+      this.c7.status(`${t.symbol} · ${t.timeframe} · ${j.count ?? j.bars?.length ?? 0} bars`);
+    } catch {
+      this.c7.status('Failed to load ' + t.symbol, true);
     }
     this.syncToggles(t);
   }
@@ -96,7 +113,7 @@ export class TabsUI {
       x.symbol = sym;
       if (x.name === old) x.name = sym; // keep manual renames
     }
-    tabsStore.save(); this.render();
+    tabsStore.save(); this.render(); this.syncToggles(t);
     await this.loadTab(t);
     this.onSwitch && this.onSwitch(t);
   }
@@ -123,7 +140,9 @@ export class TabsUI {
     t.linked = !t.linked;
     tabsStore.save(); this.render(); this.syncLinkBtn();
     const n = tabsStore.tabs.filter((x) => x.linked).length;
-    toast(t.linked ? (n > 1 ? `מקושרת · ${n} לשוניות מקושרות` : 'מקושרת · קשר גם לשונית נוספת כדי לסנכרן סימבול') : 'הקישור בוטל');
+    toast(t.linked
+      ? (n > 1 ? `Linked · ${n} tabs synced` : 'Linked · link another tab to sync symbol changes')
+      : 'Tab unlinked');
   }
   syncLinkBtn() {
     const b = document.getElementById('tab-link'); if (!b) return;
@@ -133,14 +152,14 @@ export class TabsUI {
 
   duplicate() {
     this.persistDrawings(); const source = structuredClone(tabsStore.active());
-    const t = tabsStore.add(source.symbol); if(!t) { toast('מקסימום 30 לשוניות'); return; }
-    Object.assign(t, source, {id:t.id, name:source.name + ' עותק'}); tabsStore.save(); this.render(); this.activate(t.id,{force:true});
+    const t = tabsStore.add(source.symbol); if (!t) { toast('Maximum 30 tabs'); return; }
+    Object.assign(t, source, { id: t.id, name: source.name + ' Copy' }); tabsStore.save(); this.render(); this.activate(t.id, { force: true });
   }
 
   add(symbol) {
     this.persistDrawings();
     const t = tabsStore.add(symbol || 'NVDA');
-    if (!t) { toast('מקסימום 30 לשוניות'); return; }
+    if (!t) { toast('Maximum 30 tabs'); return; }
     this.render();
     this.activate(t.id, { force: true });
   }
@@ -155,7 +174,7 @@ export class TabsUI {
   startRename(btn, t) {
     const nm = btn.querySelector('.tab-name');
     const inp = document.createElement('input');
-    inp.value = t.name; inp.dir = 'auto';
+    inp.value = t.name;
     nm.replaceWith(inp); inp.focus(); inp.select();
     const commit = () => { tabsStore.rename(t.id, inp.value || t.name); this.render(); };
     inp.onkeydown = (e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') this.render(); e.stopPropagation(); };

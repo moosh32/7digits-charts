@@ -131,40 +131,55 @@ function djylab(C, H, L, V, n) {
 
 export function computeFeatures(sym, name, bars, meta = {}) {
     const n = bars.length;
-    if (n < 60) return null;
+    const minBars = meta.minBars != null ? meta.minBars : 60;
+    if (n < minBars || n < 2) return null;
     const C = bars.map((b) => b.close), H = bars.map((b) => b.high),
         L = bars.map((b) => b.low), V = bars.map((b) => b.volume);
     const last = bars[n - 1], prev = bars[n - 2];
     const perf = (k) => {
         if (n - 1 - k < 0 || C[n - 1 - k] <= 0) return null;
         const v = (last.close / C[n - 1 - k] - 1) * 100;
-        // a listed $2+ stock cannot lose more than 99.99% — such prints are split-adjustment artifacts
+        // a listed stock cannot lose more than 99.99% — such prints are split-adjustment artifacts
         return v < -99.99 ? null : v;
     };
     const rets = [];
-    for (let i = Math.max(1, n - 22); i < n; i++) rets.push(C[i] / C[i - 1] - 1);
+    for (let i = Math.max(1, n - 22); i < n; i++) {
+        if (C[i - 1] > 0) rets.push(C[i] / C[i - 1] - 1);
+    }
     const std = (a) => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); };
-    // ATR14
-    const trs = [];
-    for (let i = Math.max(1, n - 15); i < n; i++)
-        trs.push(Math.max(H[i] - L[i], Math.abs(H[i] - C[i - 1]), Math.abs(L[i] - C[i - 1])));
-    const atr14 = trs.length ? trs.reduce((a, b) => a + b, 0) / trs.length : null;
-    // ADR20 (intraday range only, no gaps — Qullamaggie style)
-    let adr = 0, adrn = 0;
-    for (let i = n - Math.min(20, n); i < n; i++) { adr += (H[i] - L[i]) / C[i]; adrn++; }
+    // ATR14 (requires >= 14 sessions; null otherwise — never silently estimated)
+    let atr14 = null;
+    if (n >= 15) {
+        const trs = [];
+        for (let i = n - 15; i < n; i++)
+            trs.push(Math.max(H[i] - L[i], Math.abs(H[i] - C[i - 1]), Math.abs(L[i] - C[i - 1])));
+        atr14 = trs.reduce((a, b) => a + b, 0) / trs.length;
+    }
+    // ADR20 (intraday range only, no gaps — Qullamaggie style; requires >= 20 sessions)
+    let adr20 = null;
+    if (n >= 20) {
+        let adr = 0, adrn = 0;
+        for (let i = n - 20; i < n; i++) {
+            if (C[i] > 0) { adr += (H[i] - L[i]) / C[i]; adrn++; }
+        }
+        adr20 = adrn ? (adr / adrn) * 100 : null;
+    }
     const avgV = (k) => sma(V, k);
-    const dvol = (k) => { const m = Math.min(k, n); let s = 0; for (let i = n - m; i < n; i++) s += C[i] * V[i]; return s / m; };
+    const dvol = (k) => { const m = Math.min(k, n); let s = 0; for (let i = n - m; i < n; i++) s += C[i] * V[i]; return m ? s / m : null; };
     let upDays = 0;
     for (let i = n - 1; i > 0 && C[i] > C[i - 1]; i--) upDays++;
     const h52 = hi(H, Math.min(252, n)), l52 = lo(L, Math.min(252, n));
     // ---- ported builder scans (part 1): RS / inside bars / volume extremes ----
-    // t-1, t-2 bar extremes (double inside bar)
-    const hi1 = H[n - 2], lo1 = L[n - 2], hi2 = H[n - 3], lo2 = L[n - 3];
+    const hi1 = n >= 2 ? H[n - 2] : null;
+    const lo1 = n >= 2 ? L[n - 2] : null;
+    const hi2 = n >= 3 ? H[n - 3] : null;
+    const lo2 = n >= 3 ? L[n - 3] : null;
     // volume extremes: 252d incl t ; all history excl first (IPO) bar
-    const volMax252 = Math.max(...V.slice(-252));
-    const volMaxAll = Math.max(...V.slice(1));
+    const volMax252 = n >= 252 ? Math.max(...V.slice(-252)) : (n >= 2 ? Math.max(...V) : null);
+    const volMaxAll = n >= 60 ? Math.max(...V.slice(1)) : null;
     // liquidity flag — informational only, NEVER a pre-filter (builder spec)
-    const liqFlag = last.close >= 10 && dvol(20) >= 5_000_000;
+    const dvol20Val = dvol(20);
+    const liqFlag = last.close >= 10 && dvol20Val >= 5_000_000;
     // split suspect: one-day close jump > 40%
     const chg1d = prev.close ? ((last.close / prev.close) - 1) * 100 : 0;
     const splitSuspect = chg1d > 40;
@@ -179,7 +194,6 @@ export function computeFeatures(sym, name, bars, meta = {}) {
             if (sp && C[i] > 0) rsv.push(C[i] / sp);
         }
         rsShared = rsv.length;
-        // RS score vs SPY (0-100): PERCENTRANK of today's close/SPY ratio within the last k ratios (Jeff Sun method, k=21 ~1M, k=63 ~3M).
         const prk = (k) => { if (rsv.length < k) return null; const w = rsv.slice(-k), x = w[k - 1]; let lt = 0; for (const y of w) if (y < x) lt++; return (lt / (k - 1)) * 100; };
         rsScore21 = prk(21); rsScore63 = prk(63);
         if (rsShared >= 252) {
@@ -192,11 +206,15 @@ export function computeFeatures(sym, name, bars, meta = {}) {
     const rsGap = maxClose252 > 0 ? ((maxClose252 - last.close) / maxClose252) * 100 : null;
     // ---- ported builder scans (part 2): flag / HTF-DJYLAB trend EMAs ----
     const ema10 = emaAt(C, 10, n - 1), ema10Lag3 = emaAt(C, 10, n - 4), ema20Lag3 = emaAt(C, 20, n - 4);
-    const flag40 = flagScan(C, H, L, V, n, 40, 20);
-    const flagHtf = flagScan(C, H, L, V, n, 90, 40);
-    const djy = djylab(C, H, L, V, n);
+    const flag40 = n >= 60 ? flagScan(C, H, L, V, n, 40, 20) : null;
+    const flagHtf = n >= 60 ? flagScan(C, H, L, V, n, 90, 40) : null;
+    const djy = n >= 60 ? djylab(C, H, L, V, n) : null;
+    const avgV20Val = avgV(20);
+    const avgV50Val = avgV(50);
     return {
         s: sym, name,
+        ...(meta.sector ? { sector: meta.sector } : {}),
+        ...(meta.industry ? { industry: meta.industry } : {}),
         mcap: meta.mcap || 0, etf: !!meta.etf,
         price: last.close, prevClose: prev.close,
         dayHigh: last.high, dayLow: last.low, dayOpen: last.open,
@@ -208,28 +226,29 @@ export function computeFeatures(sym, name, bars, meta = {}) {
         chg: prev.close ? (last.close / prev.close - 1) * 100 : 0,
         gap: prev.close ? (last.open / prev.close - 1) * 100 : 0,
         vol: last.volume, volPrev: prev.volume,
-        avgV20: avgV(20), avgV40: avgV(40), avgV60: avgV(60),
-        relVol: avgV(20) ? last.volume / avgV(20) : 0,
-        rvol50: avgV(50) ? last.volume / avgV(50) : 0, // Jeff Sun RVOL: vs 50-day avg volume
-        dvol20: dvol(20),
-        dvol50: dvol(50), // avg dollar volume, 50 sessions (close*volume)
+        avgV20: avgV20Val, avgV40: avgV(40), avgV60: avgV(60),
+        relVol: (avgV20Val != null && avgV20Val > 0) ? last.volume / avgV20Val : null,
+        rvol50: (avgV50Val != null && avgV50Val > 0) ? last.volume / avgV50Val : null,
+        dvol20: dvol20Val,
+        dvol50: dvol(50),
         perf5: perf(5), perf21: perf(21), perf63: perf(63), perf126: perf(126), perf252: perf(252), perf1260: perf(1260),
-        atrPct: atr14 && last.close ? (atr14 / last.close) * 100 : null,
-        adr20: adrn ? (adr / adrn) * 100 : null,
+        atrPct: atr14 != null && last.close ? (atr14 / last.close) * 100 : null,
+        adr20,
         mvol: rets.length > 2 ? std(rets) * 100 : null,
         wvol: (() => { const w = rets.slice(-5); return w.length > 2 ? std(w) * 100 : null; })(),
         sma20: sma(C, 20), sma50: sma(C, 50), sma200: sma(C, 200),
-        ema5: ema(C, 5), ema6: ema(C, 6), ema7: ema(C, 7), ema20: ema(C, 20), ema50: ema(C, 50), ema60: ema(C, 60), ema65: ema(C, 65),
-        hi5: hi(H, 5), lo5: lo(L, 5), hi10: hi(H, 10), lo10: lo(L, 10),
-        hi20: hi(H, 20), lo20: lo(L, 20), hi30: hi(H, 30), lo30: lo(L, 30),
-        hi60: hi(H, 60), lo60: lo(L, 60), hi90: hi(H, 90), lo90: lo(L, 90),
+        ema5: ema(C, 5), ema6: ema(C, 6), ema7: ema(C, 7), ema20: ema(C, 20), ema21: ema(C, 21), ema50: ema(C, 50), ema60: ema(C, 60), ema65: ema(C, 65),
+        hi5: n >= 5 ? hi(H, 5) : null, lo5: n >= 5 ? lo(L, 5) : null,
+        hi10: n >= 10 ? hi(H, 10) : null, lo10: n >= 10 ? lo(L, 10) : null,
+        hi20: n >= 20 ? hi(H, 20) : null, lo20: n >= 20 ? lo(L, 20) : null,
+        hi30: n >= 30 ? hi(H, 30) : null, lo30: n >= 30 ? lo(L, 30) : null,
+        hi60: n >= 60 ? hi(H, 60) : null, lo60: n >= 60 ? lo(L, 60) : null,
+        hi90: n >= 90 ? hi(H, 90) : null, lo90: n >= 90 ? lo(L, 90) : null,
         hi52: h52, lo52: l52,
         upDays, bars: n,
-        range10: (hi(H, 10) - lo(L, 10)) / last.close * 100,
-        range30: (hi(H, 30) - lo(L, 30)) / last.close * 100,
-        // min low of days [n-25, n-6] — for undercut & rally (excludes last 5 days)
-        loPrev: (() => { const seg = L.slice(Math.max(0, n - 25), Math.max(0, n - 5)); return seg.length ? Math.min(...seg) : null; })(),
-        // avg volume of the consolidation window vs earlier — for anticipation
+        range10: (n >= 10 && last.close > 0) ? (hi(H, 10) - lo(L, 10)) / last.close * 100 : null,
+        range30: (n >= 30 && last.close > 0) ? (hi(H, 30) - lo(L, 30)) / last.close * 100 : null,
+        loPrev: (() => { if (n < 10) return null; const seg = L.slice(Math.max(0, n - 25), Math.max(0, n - 5)); return seg.length ? Math.min(...seg) : null; })(),
         avgV15: sma(V, 15),
     };
 }

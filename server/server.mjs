@@ -26,25 +26,46 @@ const TF_MAP = {
 let yahooCookie = '';
 
 async function yahooGet(host, p) {
-    const attempt = (cookie) => fetch(`https://${host}${p}`, {
-        headers: { 'User-Agent': UA, ...(cookie ? { Cookie: cookie } : {}) },
-    });
-    let r = await attempt(yahooCookie);
-    if ((r.status === 401 || r.status === 403) && !yahooCookie) {
-        try {
-            const c = await fetch('https://fc.yahoo.com', { headers: { 'User-Agent': UA } });
-            const raw = typeof c.headers.getSetCookie === 'function' ? c.headers.getSetCookie() : [];
-            yahooCookie = raw.map((s) => s.split(';')[0]).join('; ');
-            if (yahooCookie) r = await attempt(yahooCookie);
-        } catch { /* fall through */ }
+    const hosts = host === 'query1.finance.yahoo.com'
+        ? ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']
+        : [host];
+    let lastStatus = 0;
+    for (const h of hosts) {
+        const attempt = (cookie) => fetch(`https://${h}${p}`, {
+            headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+        });
+        let r = await attempt(yahooCookie);
+        if ((r.status === 401 || r.status === 403) && !yahooCookie) {
+            try {
+                const c = await fetch('https://fc.yahoo.com', { headers: { 'User-Agent': 'Mozilla/5.0' } });
+                const raw = typeof c.headers.getSetCookie === 'function' ? c.headers.getSetCookie() : [];
+                yahooCookie = raw.map((s) => s.split(';')[0]).join('; ');
+                if (yahooCookie) r = await attempt(yahooCookie);
+            } catch { /* fall through */ }
+        }
+        if (r.ok) return r.json();
+        lastStatus = r.status;
     }
-    if (!r.ok) throw new Error(`yahoo ${r.status}`);
-    return r.json();
+    throw new Error(`yahoo ${lastStatus}`);
+}
+
+function toYahooSymbol(symbol) {
+    const s = String(symbol || '').trim().toUpperCase();
+    if (!s || s.startsWith('^') || s.includes('=')) return s;
+    return s.replace(/\./g, '-');
+}
+
+function withTimeout(promise, ms, label) {
+    return new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error(`${label}: timeout`)), ms);
+        promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+    });
 }
 
 async function yahooBars(symbol, tf) {
+    const ySym = toYahooSymbol(symbol);
     const j = await yahooGet('query1.finance.yahoo.com',
-        `/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${tf.interval}&range=${tf.range}`);
+        `/v8/finance/chart/${encodeURIComponent(ySym)}?interval=${tf.interval}&range=${tf.range}`);
     const result = j?.chart?.result?.[0];
     const t = result?.timestamp || [];
     const q = result?.indicators?.quote?.[0] || {};
@@ -83,9 +104,16 @@ const int = (s) => parseInt(String(s).replace(/,/g, ''), 10) || 0;
 
 async function nasdaqDaily(symbol) {
     for (const ac of ['stocks', 'etf']) {
-        const r = await fetch(
-            `https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/historical?assetclass=${ac}&fromdate=2000-01-01&limit=9999`,
-            { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 3000);
+        let r;
+        try {
+            r = await fetch(
+                `https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/historical?assetclass=${ac}&fromdate=2000-01-01&limit=9999`,
+                { headers: { 'User-Agent': UA, 'Accept': 'application/json' }, signal: ctrl.signal });
+        } finally {
+            clearTimeout(timer);
+        }
         if (!r.ok) continue;
         const rows = (await r.json())?.data?.tradesTable?.rows || [];
         const bars = rows.map((row) => ({
@@ -127,25 +155,67 @@ function resampleDaily(bars, tfKey) {
     return out;
 }
 
+let nasdaqBackoffUntil = 0;
+
 async function getBars(symbol, tfKey, tf) {
     const eod = tfKey === 'D' || tfKey === 'W' || tfKey === 'M';
     const errors = [];
-    if (eod) {
+    const tag = (bars, source) => { bars._source = source; return bars; };
+    if (eod && Date.now() >= nasdaqBackoffUntil) {
         try {
-            const d = await nasdaqDaily(symbol);
-            return tfKey === 'D' ? d : resampleDaily(d, tfKey);
-        } catch (e) { errors.push(e.message); }
+            const d = await withTimeout(nasdaqDaily(symbol), 2500, 'nasdaq');
+            return tag(tfKey === 'D' ? d : resampleDaily(d, tfKey), 'Nasdaq EOD');
+        } catch (e) {
+            if (String(e.message).includes('timeout')) nasdaqBackoffUntil = Date.now() + 60_000;
+            errors.push(e.message);
+        }
     }
     if (!eod && TD_KEY) {
         try {
-            return await twelveDataBars(symbol, tfKey);
+            return tag(await withTimeout(twelveDataBars(symbol, tfKey), 5000, 'twelvedata'), 'Twelve Data');
         } catch (e) { errors.push(e.message); }
     }
     try {
-        return await yahooBars(symbol, tf);
+        let yb = await withTimeout(yahooBars(symbol, tf), 6000, 'yahoo');
+        if ((tfKey === 'W' || tfKey === 'M') && yb.length >= 2) {
+            const avgGapDays = (yb[yb.length - 1].time - yb[0].time) / ((yb.length - 1) * 86_400_000);
+            if ((tfKey === 'W' && avgGapDays < 4) || (tfKey === 'M' && avgGapDays < 20)) {
+                yb = resampleDaily(yb, tfKey);
+            }
+        }
+        return tag(yb, eod ? 'Yahoo Finance EOD' : 'Yahoo Finance Intraday');
     } catch (e) { errors.push(e.message); }
-    if (TD_KEY) return twelveDataBars(symbol, tfKey);
+    if (TD_KEY) return tag(await twelveDataBars(symbol, tfKey), 'Twelve Data');
     throw new Error(errors.join(' | ') || 'no data');
+}
+
+async function getLiveQuote(symbol) {
+    let bars = null;
+    let source = 'Nasdaq EOD';
+    if (Date.now() >= nasdaqBackoffUntil) {
+        try {
+            const d = await withTimeout(nasdaqDaily(symbol), 2500, 'nasdaq');
+            if (d.length >= 2) bars = d;
+        } catch (e) {
+            if (String(e.message).includes('timeout')) nasdaqBackoffUntil = Date.now() + 60_000;
+        }
+    }
+    if (!bars) {
+        bars = await withTimeout(yahooBars(symbol, { interval: '1d', range: '10d' }), 5000, 'yahoo');
+        source = 'Yahoo Finance EOD';
+    }
+    if (!bars || bars.length < 2) throw new Error('no quote');
+    const last = bars[bars.length - 1], prev = bars[bars.length - 2];
+    return {
+        symbol,
+        price: +last.close.toFixed(2),
+        changePct: prev.close ? +(((last.close - prev.close) / prev.close * 100).toFixed(2)) : 0,
+        dayHigh: +last.high.toFixed(2),
+        dayLow: +last.low.toFixed(2),
+        volume: last.volume,
+        source,
+        asOf: isFinite(last.time) ? new Date(last.time).toISOString() : null,
+    };
 }
 
 // ---------- symbol universe (official Nasdaq Trader symbol directories) ----------
@@ -168,7 +238,7 @@ function searchUniverse(q, limit = 12) {
     const etfSet = snap?.etfFeats ? new Set(Object.keys(snap.etfFeats)) : null;
     return hits.slice(0, lim).map(([, it]) => ({
         symbol: it.s, name: it.n, exchange: it.e,
-        type: etfSet && etfSet.has(it.s) ? 'etf' : 'stock',
+        type: it.t || (etfSet && etfSet.has(it.s) ? 'etf' : 'stock'),
     }));
 }
 const cache = new Map();
@@ -191,15 +261,24 @@ function cacheSet(key, val, ttlMs) {
 app.get('/api/bars', async (req, res) => {
     try {
         const symbol = String(req.query.symbol || '').toUpperCase().replace(/[^A-Z0-9.\-^=]/g, '').slice(0, 12);
-        const tfKey = String(req.query.timeframe);
+        const tfKey = String(req.query.timeframe || 'D');
         const tf = TF_MAP[tfKey] || TF_MAP.D;
         if (!symbol) return res.status(400).json({ error: 'symbol required' });
         const ck = `bars:${symbol}:${tfKey}`;
         const hit = cacheGet(ck);
         if (hit) return res.json(hit);
         const bars = await getBars(symbol, tfKey, tf);
-        // contract shape: {symbol, timeframe, bars, count}
-        const out = { symbol, timeframe: tfKey, bars, count: bars.length };
+        const last = bars[bars.length - 1];
+        // contract shape: {symbol, timeframe, bars, count} + additive provenance {source, asOf, delayed}
+        const out = {
+            symbol,
+            timeframe: tfKey,
+            bars,
+            count: bars.length,
+            source: bars._source || 'Market Data',
+            asOf: last && isFinite(last.time) ? new Date(last.time).toISOString() : null,
+            delayed: true,
+        };
         cacheSet(ck, out, ['1', '5', '15', '30', '60'].includes(tfKey) ? INTRADAY_TTL : DAILY_TTL);
         res.json(out);
     } catch (e) {
@@ -228,6 +307,7 @@ app.get('/api/health', (req, res) => {
         ok: true,
         twelvedata: !!TD_KEY,
         snapshot: { asOf: snap?.asOf || null, count: snap ? Object.keys(snap.feats || {}).length : 0 },
+        universeCount: UNIVERSE.length,
         kv: false,
     });
 });
@@ -239,17 +319,7 @@ app.get('/api/quote', async (req, res) => {
         const ck = `quote:${symbol}`;
         const hit = cacheGet(ck);
         if (hit) return res.json(hit);
-        const bars = await nasdaqDaily(symbol);
-        if (bars.length < 2) throw new Error('no quote');
-        const last = bars[bars.length - 1], prev = bars[bars.length - 2];
-        const out = {
-            symbol,
-            price: +last.close.toFixed(2),
-            changePct: prev.close ? +(((last.close - prev.close) / prev.close * 100).toFixed(2)) : 0,
-            dayHigh: +last.high.toFixed(2),
-            dayLow: +last.low.toFixed(2),
-            volume: last.volume,
-        };
+        const out = await getLiveQuote(symbol);
         cacheSet(ck, out, 60 * 1000);
         res.json(out);
     } catch (e) {
@@ -271,17 +341,7 @@ app.get('/api/quotes', async (req, res) => {
                 const ck = `quote:${symbol}`;
                 const hit = cacheGet(ck);
                 if (hit) { out[symbol] = hit; return; }
-                const bars = await nasdaqDaily(symbol);
-                if (bars.length < 2) return;
-                const last = bars[bars.length - 1], prev = bars[bars.length - 2];
-                const q = {
-                    symbol,
-                    price: +last.close.toFixed(2),
-                    changePct: prev.close ? +(((last.close - prev.close) / prev.close * 100).toFixed(2)) : 0,
-                    dayHigh: +last.high.toFixed(2),
-                    dayLow: +last.low.toFixed(2),
-                    volume: last.volume,
-                };
+                const q = await getLiveQuote(symbol);
                 cacheSet(ck, q, 60 * 1000);
                 out[symbol] = q;
             } catch { /* skip failed symbols */ }
