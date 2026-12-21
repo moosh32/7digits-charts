@@ -14,6 +14,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { computeSnapshotBreadth } from '../worker/lib/breadth-engine.mjs';
+import { buildSectorRotation, appendRotationHistoryRecord } from '../worker/lib/rotation-engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -73,6 +74,23 @@ function updateBreadthHistory() {
   console.log(`\n==> [breadth-history] upserted ${next.record.d} (adv=${next.record.adv}, dec=${next.record.dec}, net=${next.record.net}; total=${next.records.length})`);
 }
 
+function updateRotationHistory() {
+  const snapPath = path.join(DATA_DIR, 'scan-snapshot.json');
+  const histPath = path.join(DATA_DIR, 'rotation-history.json');
+  if (!fs.existsSync(snapPath)) return;
+  const snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+  const prev = fs.existsSync(histPath) ? JSON.parse(fs.readFileSync(histPath, 'utf8')) : null;
+  const rot = buildSectorRotation(snap, { benchmark: 'sector_avg', rotationHistory: prev });
+  const next = appendRotationHistoryRecord(rot, prev);
+  if (!next.appended) return;
+  if (DRY_RUN) {
+    console.log(`\n==> [rotation-history] dry-run would upsert: ${next.entry.date} (${next.entry.sectors.length} sectors; total ${next.doc.days.length} day(s))`);
+    return;
+  }
+  fs.writeFileSync(histPath, JSON.stringify(next.doc));
+  console.log(`\n==> [rotation-history] upserted ${next.entry.date} (${next.entry.sectors.length} sectors; total=${next.doc.days.length} day(s))`);
+}
+
 // Run pipeline only when executed directly (allows unit-testing appendBreadthHistoryRecord).
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
@@ -88,6 +106,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     runStep('CFTC COT & macro series', 'scripts/refresh-cot-and-macro.mjs');
     runStep('full-universe 6Y snapshot & index bars', 'scripts/refresh-full-universe-snapshot.mjs');
     updateBreadthHistory();
+    updateRotationHistory();
     runStep('mirror assets & 25 MiB gate', 'scripts/prepare-worker-assets.mjs');
 
     // Verify snapshot refreshStatus (never silently pass partial as full)

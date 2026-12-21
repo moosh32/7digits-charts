@@ -7,6 +7,7 @@
 import { iconSvg } from './icons.js';
 import { renderMarketHealthStrip } from './market-health.js';
 import { renderSectorRotationBoard, renderEtfStrengthTab } from './rotation-views.js';
+import { RotationDrawer } from './rotation-drawer.js';
 import { dialog } from './ux.js';
 import { toast } from './tabs.js';
 import { formatPrice, formatSignedPct, formatCompact, formatSnapshotDate } from './metrics.js';
@@ -74,8 +75,21 @@ export class ThemesUI {
     this.etfSort = 'rsRating';
     this.etfDir = 'desc';
     this.etfLimit = 300;
+    this.etfMinRs = 0;
+    this.etfMinDvol = 0;
+    this.etfGrouped = true;
+    this.etfExpanded = new Set();
     this.etfData = null;
     this._etfTimer = null;
+
+    this.rotationDrawer = new RotationDrawer({
+      onPickSymbol: (sym) => this.onPickSymbol(sym),
+      onOpenSectorMembers: (secName) => {
+        this.mode = 'sector';
+        this.selectedGroup = secName;
+        this.refresh();
+      },
+    });
   }
 
   root() {
@@ -110,6 +124,9 @@ export class ThemesUI {
             sort: this.etfSort,
             dir: this.etfDir,
             limit: this.etfLimit,
+            group: this.etfGrouped ? 1 : 0,
+            minDvol: this.etfMinDvol,
+            minRs: this.etfMinRs,
           }),
           breadthP,
         ]);
@@ -209,6 +226,10 @@ export class ThemesUI {
               etfQuery: this.etfQuery,
               etfSort: this.etfSort,
               etfDir: this.etfDir,
+              etfMinRs: this.etfMinRs,
+              etfMinDvol: this.etfMinDvol,
+              etfGrouped: this.etfGrouped,
+              etfExpanded: this.etfExpanded,
             })}
           </div>
         ` : `
@@ -448,10 +469,47 @@ export class ThemesUI {
         this.refresh();
       };
     });
+    root.querySelectorAll('[data-rot-open]').forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest('[data-sym]')) return;
+        const secName = el.dataset.rotOpen;
+        const row = (this.rotData?.rows || []).find((r) => r.name === secName);
+        if (row) this.rotationDrawer.openSector(row, this.rotData);
+      };
+    });
 
     // Ticket 10: ETF Strength events
     root.querySelectorAll('[data-etf-filter]').forEach((b) => {
-      b.onclick = () => { this.etfFilter = b.dataset.etfFilter; this.refresh(); };
+      b.onclick = () => { this.etfFilter = b.dataset.etfFilter; this.etfExpanded.clear(); this.refresh(); };
+    });
+    root.querySelectorAll('[data-etf-minrs]').forEach((b) => {
+      b.onclick = () => { this.etfMinRs = Number(b.dataset.etfMinrs) || 0; this.refresh(); };
+    });
+    root.querySelectorAll('[data-etf-dvol]').forEach((b) => {
+      b.onclick = () => { this.etfMinDvol = Number(b.dataset.etfDvol) || 0; this.refresh(); };
+    });
+    root.querySelectorAll('[data-etf-group]').forEach((b) => {
+      b.onclick = () => { this.etfGrouped = b.dataset.etfGroup === '1'; this.etfExpanded.clear(); this.refresh(); };
+    });
+    root.querySelectorAll('[data-etf-expand]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const sym = b.dataset.etfExpand;
+        if (this.etfExpanded.has(sym)) this.etfExpanded.delete(sym);
+        else this.etfExpanded.add(sym);
+        this.render();
+      };
+    });
+    root.querySelectorAll('[data-etf-open]').forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest('[data-sym],[data-flag-sym],[data-etf-expand]')) return;
+        const sym = el.dataset.etfOpen;
+        const row = (this.etfData?.rows || []).find((r) => r.symbol === sym)
+          || (this.etfData?.topRs || []).find((r) => r.symbol === sym)
+          || (this.etfData?.levInvTopRs || []).find((r) => r.symbol === sym);
+        if (row) this.rotationDrawer.openEtf(row, this.etfData);
+        else this.onPickSymbol(sym);
+      };
     });
     root.querySelectorAll('[data-etf-sort]').forEach((th) => {
       th.onclick = () => {

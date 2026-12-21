@@ -77,7 +77,7 @@ export default {
         let deps;
         try {
             await ensureSnapshot(env, origin, ctx);
-            const [universe, sectorMeta, earnings, macroCalendar, holidays, treasury, indexBars, cot, macroSeries] = await Promise.all([
+            const [universe, sectorMeta, earnings, macroCalendar, holidays, treasury, indexBars, cot, macroSeries, rotationHistory] = await Promise.all([
                 getUniverse(env, origin),
                 getAssetJson(env, origin, '/data/sector-metadata.json', null),
                 getAssetJson(env, origin, '/data/earnings.json', null),
@@ -87,6 +87,7 @@ export default {
                 getAssetJson(env, origin, '/data/index-bars.json', null),
                 getAssetJson(env, origin, '/data/cot.json', null),
                 getAssetJson(env, origin, '/data/macro-series.json', null),
+                getAssetJson(env, origin, '/data/rotation-history.json', null),
             ]);
             deps = {
                 env,
@@ -102,6 +103,7 @@ export default {
                 indexBars,
                 cot,
                 macroSeries,
+                rotationHistory,
                 twelvedataKey: (env.TWELVEDATA_KEY || '').trim(),
                 startRefresh: () => {
                     ctx.waitUntil((async () => {
@@ -154,7 +156,8 @@ export default {
                 return json(...toTuple(H.hSectorRotation({ benchmark: qp('benchmark') }, deps)));
             if (method === 'GET' && pathname === '/api/etfs/strength')
                 return json(...toTuple(H.hEtfStrength({
-                    filter: qp('filter'), q: qp('q'), sort: qp('sort'), dir: qp('dir'), limit: qp('limit'),
+                    filter: qp('filter'), q: qp('q'), sort: qp('sort'), dir: qp('dir'),
+                    group: qp('group'), minDvol: qp('minDvol'), minRs: qp('minRs'), limit: qp('limit'),
                 }, deps)));
             if (method === 'GET' && pathname === '/api/earnings')
                 return json(...toTuple(H.hEarningsGet(deps)));

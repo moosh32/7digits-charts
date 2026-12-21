@@ -211,8 +211,8 @@ export function hThemesSummary(params, deps) {
 export function hSectorRotation(params, deps) {
     const snap = deps.getSnapshot();
     if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
-    const benchmark = String(params?.benchmark || 'spy').toLowerCase() === 'sector_avg' ? 'sector_avg' : 'spy';
-    return { status: 200, body: buildSectorRotation(snap, { benchmark }) };
+    const benchmark = String(params?.benchmark || 'sector_avg').toLowerCase() === 'spy' ? 'spy' : 'sector_avg';
+    return { status: 200, body: buildSectorRotation(snap, { benchmark, rotationHistory: deps.rotationHistory || null }) };
 }
 
 export function hEtfStrength(params, deps) {
@@ -223,7 +223,10 @@ export function hEtfStrength(params, deps) {
         q: params?.q || '',
         sort: params?.sort || 'rsRating',
         dir: params?.dir || null,
-        limit: params?.limit != null ? Number(params.limit) : 500,
+        group: params?.group,
+        minDvol: params?.minDvol != null ? Number(params.minDvol) : 0,
+        minRs: params?.minRs != null ? Number(params.minRs) : 0,
+        limit: params?.limit != null ? Number(params.limit) : 400,
     });
     if (!out) return { status: 503, body: { error: 'snapshot not ready' } };
     return { status: 200, body: out };

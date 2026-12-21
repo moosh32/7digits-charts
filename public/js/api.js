@@ -119,6 +119,9 @@ export const api = {
     if (opts.q) p.set('q', opts.q);
     if (opts.sort) p.set('sort', opts.sort);
     if (opts.dir) p.set('dir', opts.dir);
+    if (opts.group != null) p.set('group', opts.group ? '1' : '0');
+    if (opts.minDvol != null && opts.minDvol > 0) p.set('minDvol', String(opts.minDvol));
+    if (opts.minRs != null && opts.minRs > 0) p.set('minRs', String(opts.minRs));
     if (opts.limit != null) p.set('limit', String(opts.limit));
     return req(`/api/etfs/strength?${p.toString()}`);
   },

@@ -27,6 +27,7 @@ const TREASURY_YIELDS = readJsonSafe('treasury-yields.json');
 const INDEX_BARS = readJsonSafe('index-bars.json');
 const COT_DATA = readJsonSafe('cot.json');
 const MACRO_SERIES = readJsonSafe('macro-series.json');
+const ROTATION_HISTORY = readJsonSafe('rotation-history.json');
 const STORE_DIR = process.env.STORE_DIR || path.join(__dirname, '..', 'data', 'store');
 
 const store = makeStore({ STORE_DIR });
@@ -48,6 +49,7 @@ const deps = {
     indexBars: INDEX_BARS,
     cot: COT_DATA,
     macroSeries: MACRO_SERIES,
+    rotationHistory: ROTATION_HISTORY,
     twelvedataKey: (process.env.TWELVEDATA_KEY || '').trim(),
     // Express runs the real rebuild synchronously (node has no worker CPU limits).
     startRefresh: async () => {

@@ -27,6 +27,7 @@ const ASSET_MAP = [
   { name: 'index-bars.json', src: path.join(DATA_DIR, 'index-bars.json'), required: true },
   { name: 'cot.json', src: path.join(DATA_DIR, 'cot.json'), required: false },
   { name: 'macro-series.json', src: path.join(DATA_DIR, 'macro-series.json'), required: false },
+  { name: 'rotation-history.json', src: path.join(DATA_DIR, 'rotation-history.json'), required: false },
   { name: 'breadth-history.json', src: path.join(DATA_DIR, 'breadth-history.json'), required: false },
 ];
 

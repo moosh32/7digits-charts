@@ -100,7 +100,7 @@ const NAME_ALIASES = [
   [/\bmicrosoft\b/i, 'MSFT'],
   [/\balphabet\b|\bgoogle\b/i, 'GOOGL'],
   [/\bmeta\b/i, 'META'],
-  [/\bmicrostrategy\b|\bstrategy\b/i, 'MSTR'],
+  [/\bmicrostrategy\b|\bstrategy\s+inc\b/i, 'MSTR'],
   [/\bcoinbase\b/i, 'COIN'],
   [/\bpalantir\b/i, 'PLTR'],
   [/\bbroadcom\b/i, 'AVGO'],
@@ -120,7 +120,7 @@ const NAME_ALIASES = [
 //      "Direxion Daily TSLA Bull 2X ETF", "GraniteShares 2x Long COIN Daily ETF"
 // Note: keywords match case-insensitively while captured ticker must be uppercase in original string.
 const TICKER_EXTRACT_RES = [
-  /\b(?:[Ss]hort|[Ll]ong|[Bb]ull|[Bb]ear|[Ii]nverse|SHORT|LONG|BULL|BEAR|INVERSE)\s+([A-Z]{2,5})\s+(?:[Dd]aily|[Ee][Tt][Ff]|[Ee][Tt][Nn]|[Tt]arget|[Ss]tock|[Ss]hares|[Ss]hrs|[Ff]und|[Tt]rust|DAILY|ETF|ETN|TARGET|\d)/,
+  /\b(?:[Ss]hort|[Ll]ong|[Bb]ull|[Bb]ear|[Ii]nverse|SHORT|LONG|BULL|BEAR|INVERSE)\s+([A-Z]{2,5})\s+(?:[Dd]aily|[Ee][Tt][Ff]|[Ee][Tt][Nn]|[Tt]arget|[Ss]tock|[Ss]hares|[Ss]hrs|[Ff]und|[Tt]rust|[Oo]ption|DAILY|ETF|ETN|TARGET|OPTION|\d)/,
   /\b(?:[Dd]aily|DAILY)\s+([A-Z]{2,5})\s+(?:[Bb]ull|[Bb]ear|[Ll]ong|[Ss]hort|[Ii]nverse|BULL|BEAR|LONG|SHORT|INVERSE)\b/,
   /\b[1234](?:\.\d+)?[xX]\s+(?:[Ll]ong|[Ss]hort|[Ii]nverse|[Bb]ull|[Bb]ear|LONG|SHORT|INVERSE|BULL|BEAR)\s+([A-Z]{2,5})\b/,
   /\b(?:[Ll]ong|[Ss]hort|[Ii]nverse|LONG|SHORT|INVERSE)\s+([A-Z]{2,5})$/,
@@ -182,18 +182,66 @@ export function classifyEtfCategory(name) {
   return 'equity';
 }
 
+// Curated explicit overrides for ambiguous/flagship leveraged & inverse ETFs.
+// Takes top priority in both classifyEtf() and mapEtfUnderlying().
+export const CURATED_ETF_OVERRIDES = Object.freeze({
+  SNDQ: { ticker: 'SNDK', leveraged: true, inverse: true, leverageMultiple: -2 },
+  NVDL: { ticker: 'NVDA', leveraged: true, inverse: false, leverageMultiple: 2 },
+  NVDQ: { ticker: 'NVDA', leveraged: true, inverse: true, leverageMultiple: -2 },
+  SQQQ: { ticker: 'QQQ', leveraged: true, inverse: true, leverageMultiple: -3 },
+  TQQQ: { ticker: 'QQQ', leveraged: true, inverse: false, leverageMultiple: 3 },
+  MULL: { ticker: 'MU', leveraged: true, inverse: false, leverageMultiple: 2 },
+  MUU:  { ticker: 'MU', leveraged: true, inverse: false, leverageMultiple: 2 },
+  SOXS: { ticker: 'SOXX', leveraged: true, inverse: true, leverageMultiple: -3 },
+  SOXL: { ticker: 'SOXX', leveraged: true, inverse: false, leverageMultiple: 3 },
+  SPXS: { ticker: 'SPY', leveraged: true, inverse: true, leverageMultiple: -3 },
+  SPXU: { ticker: 'SPY', leveraged: true, inverse: true, leverageMultiple: -3 },
+  UPRO: { ticker: 'SPY', leveraged: true, inverse: false, leverageMultiple: 3 },
+  SVXY: { ticker: 'VIXY', leveraged: false, inverse: true, leverageMultiple: -0.5 },
+  UVXY: { ticker: 'VIXY', leveraged: true, inverse: false, leverageMultiple: 1.5 },
+  SBIT: { ticker: 'IBIT', leveraged: true, inverse: true, leverageMultiple: -2 },
+  BITI: { ticker: 'IBIT', leveraged: false, inverse: true, leverageMultiple: -1 },
+  BTCZ: { ticker: 'IBIT', leveraged: true, inverse: true, leverageMultiple: -2 },
+  MSTZ: { ticker: 'MSTR', leveraged: true, inverse: true, leverageMultiple: -2 },
+  SMST: { ticker: 'MSTR', leveraged: true, inverse: true, leverageMultiple: -2 },
+  MSTU: { ticker: 'MSTR', leveraged: true, inverse: false, leverageMultiple: 2 },
+  WNTR: { ticker: 'MSTR', leveraged: false, inverse: true, leverageMultiple: -1 },
+  CONI: { ticker: 'COIN', leveraged: true, inverse: true, leverageMultiple: -2 },
+  FIAT: { ticker: 'COIN', leveraged: false, inverse: true, leverageMultiple: -1 },
+  DIPS: { ticker: 'NVDA', leveraged: false, inverse: true, leverageMultiple: -1 },
+  FNGD: { ticker: 'FNGS', leveraged: true, inverse: true, leverageMultiple: -3 },
+  FNGO: { ticker: 'FNGS', leveraged: true, inverse: false, leverageMultiple: 2 },
+  FNGU: { ticker: 'FNGS', leveraged: true, inverse: false, leverageMultiple: 3 },
+  TSLQ: { ticker: 'TSLA', leveraged: true, inverse: true, leverageMultiple: -2 },
+  TSLL: { ticker: 'TSLA', leveraged: true, inverse: false, leverageMultiple: 2 },
+  AIQU: { ticker: null, leveraged: true, inverse: false, leverageMultiple: 3 },
+});
+
 // Classify a single ETF into { leveraged, inverse, leverageMultiple, category }.
 export function classifyEtf(symbol, name) {
   const sym = String(symbol || '').toUpperCase();
   const rawName = String(name || '');
+  const category = classifyEtfCategory(rawName);
+  const ov = CURATED_ETF_OVERRIDES[sym];
+  if (ov) {
+    return {
+      leveraged: ov.leveraged,
+      inverse: ov.inverse,
+      levOrInv: ov.leveraged || ov.inverse,
+      leverageMultiple: ov.leverageMultiple,
+      category,
+      override: true,
+    };
+  }
+
   // Preserve "Short" when it stands alone as inverse ("ProShares Short QQQ", "Tradr 2X Short SNDK")
   // while stripping bond maturity phrases ("Short-Term Bond", "Ultra Short Income").
   const cleaned = rawName.replace(MATURITY_STRIP_RE, ' ');
 
   const inverse = INV_RE.test(cleaned) || sym in KNOWN_UNDERLYINGS && /^(SQQQ|QID|PSQ|SPXS|SPXU|SDS|SH|SDOW|DXD|DOG|TZA|TWM|RWM|SRTY|SVXY|SVIX|SOXS|SSG|LABD|DRIP|ERY|DUG|FAZ|SKF|DRV|TECS|WEBS|KOLD|SCO|DUST|JDST|ZSL|GLL|TMV|TBT|TBF|TTT|YANG|FXP|SARK|HIBS|MIDZ|BITI|BTCZ|ETHD|SNDQ|NVDQ|NVDS|NVD|TSLQ|TSLS|TSLZ|CRSH|MSTZ|SMST|CONI|AAPD|AMZD|MSFD|GGLS|METD|PLTD|AMDS|NFXS|SMCZ)$/.test(sym);
-  const hasLevWord = LEV_RE.test(cleaned);
+  const hasLevWord = LEV_RE.test(cleaned) || /\b3\?\s*(long|short)\b/i.test(cleaned);
   // Treat known inverse-1x funds (SH, PSQ, DOG, RWM, BITI, SARK) as inverse-only (not leveraged).
-  const isKnown1xInv = /^(PSQ|SH|DOG|RWM|TBF|BITI|SARK|NVDS|TSLS|AMDS|NFXS|CONI|MSTZ_1X)$/.test(sym);
+  const isKnown1xInv = /^(PSQ|SH|DOG|RWM|TBF|BITI|SARK|NVDS|TSLS|AMDS|NFXS)$/.test(sym);
   const leveraged = (hasLevWord || (/^-\s*[234]/.test(cleaned) || /\b[234]x\b/i.test(cleaned))) && !isKnown1xInv;
 
   // Also flag leveraged funds from explicit symbol map (e.g. QLD, SSO, USD, UBT, NVDL)
@@ -201,7 +249,6 @@ export function classifyEtf(symbol, name) {
   const levFromKnown = Boolean(known) && !inverse;
   const finalLev = leveraged || levFromKnown;
   const leverageMultiple = (finalLev || inverse) ? parseLeverageMultiple(rawName, inverse) : null;
-  const category = classifyEtfCategory(rawName);
 
   return {
     leveraged: finalLev,
@@ -217,6 +264,11 @@ export function classifyEtf(symbol, name) {
 export function mapEtfUnderlying(symbol, name, snap) {
   const sym = String(symbol || '').toUpperCase();
   const exists = (t) => Boolean(t && t !== sym && (snap?.feats?.[t] || snap?.etfFeats?.[t]));
+
+  const ov = CURATED_ETF_OVERRIDES[sym];
+  if (ov?.ticker && exists(ov.ticker)) {
+    return { ticker: ov.ticker, method: 'curated_override' };
+  }
 
   if (KNOWN_UNDERLYINGS[sym] && exists(KNOWN_UNDERLYINGS[sym])) {
     return { ticker: KNOWN_UNDERLYINGS[sym], method: 'curated_map' };
@@ -242,7 +294,7 @@ export function mapEtfUnderlying(symbol, name, snap) {
   return null;
 }
 
-// Check if symbol is a stock/ETF ticker eligible for `chg` lookup.
+// Check if symbol is a stock/ETF ticker eligible for 1D/5D move lookup.
 export function lookupSymbolMove(snap, ticker) {
   if (!ticker) return null;
   const f = snap?.feats?.[ticker] || snap?.etfFeats?.[ticker] || null;
