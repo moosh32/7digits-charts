@@ -23,6 +23,7 @@ const SUITES = [
   { name: 'logos', file: 'logos-test.mjs' },
   { name: 'cot-macro', file: 'cot-macro-test.mjs' },
   { name: 'rotation-etf', file: 'rotation-etf-test.mjs' },
+  { name: 'heating', file: 'heating-test.mjs' },
 ];
 
 let passed = 0;

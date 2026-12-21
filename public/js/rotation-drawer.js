@@ -55,6 +55,17 @@ export class RotationDrawer {
     return true;
   }
 
+  openGroupDetail(row, meta = {}, membersPromise = null) {
+    if (!row) return false;
+    this.kind = row.kind === 'theme' ? 'theme' : 'industry';
+    this.isOpen = true;
+    if (typeof document === 'undefined') return true;
+    this._lastFocus = document.activeElement;
+    this._mountGroupDetail(row, meta, membersPromise);
+    document.addEventListener('keydown', this._onKeyDown);
+    return true;
+  }
+
   close() {
     if (!this.isOpen) return false;
     this.isOpen = false;
@@ -313,5 +324,169 @@ export class RotationDrawer {
       </div>
     `;
     this._mountOverlay(`${r.symbol} ETF details`, html);
+  }
+
+  _mountGroupDetail(r, meta, membersPromise) {
+    const isTheme = r.kind === 'theme';
+    const dateStr = meta?.asOf ? formatSnapshotDate(meta.asOf) : '—';
+    const hc = r.heatComponents || {};
+    const hs = meta?.historyStatus || { available: false, days: 0 };
+    const qTone = String(r.quadrant || '').toLowerCase();
+
+    const html = `
+      <header class="cotd-head">
+        <div class="cotd-head-main">
+          <div class="cotd-title-row">
+            <span class="cotd-key">${isTheme ? esc(r.symbol) : `#${r.rank ?? '—'}`}</span>
+            <h2 class="cotd-title">${esc(r.name)}</h2>
+            <span class="heat-kind ${isTheme ? 'theme' : 'industry'}">${isTheme ? 'THEME' : `IND · ${r.count ?? '—'}`}</span>
+            <span class="rot-q-pill tone-${esc(qTone)}">${esc(r.quadrant)}</span>
+          </div>
+          <div class="cotd-sub num">${isTheme ? `${esc(r.category || 'Curated ETF')} · ` : `${esc(r.sector || '')} · `}${esc(meta.heatVersion || 'heat-v2-accel')} · ${esc(dateStr)}${!isTheme && r.sizeFactor < 1 ? ` · size guard ${r.sizeFactor}x` : ''}</div>
+        </div>
+        <div class="cotd-head-actions">
+          ${isTheme && r.symbol ? `<button type="button" class="btn-primary cotd-ws-btn" data-rd-sym="${esc(r.symbol)}">${iconSvg('workspace', { size: 13 })} Open ${esc(r.symbol)} Chart</button>` : ''}
+          ${!isTheme && this.onOpenGroupMembers ? `<button type="button" class="btn-ghost" id="rd-open-grp-ws">Load in Workspace</button>` : ''}
+          <button type="button" class="cotd-close" data-rd-close aria-label="Close detail drawer">&times;</button>
+        </div>
+      </header>
+      <div class="cotd-body">
+        <section class="cotd-hero">
+          <div class="cotd-hero-top">
+            <div>
+              <div class="cotd-kicker">${isTheme ? 'Curated ETF Basket · Rotation & Heat' : 'Median Member Return + Acceleration Heat'}</div>
+              <div class="cotd-verdict">${esc(r.quadrant)} · RS ${r.rsRating ?? '—'} · Heat ${r.heatScore ?? '—'}${r.crowdedVeto ? ' · Already crowded' : ''}</div>
+              <div class="cotd-hero-stats num">
+                <span>1D <b class="${retCls(r.chg, 2)}">${r.chg != null ? formatSignedPct(r.chg) : '—'}</b></span>
+                <span>·</span>
+                <span>5D <b class="${retCls(r.perf5, 4)}">${r.perf5 != null ? formatSignedPct(r.perf5) : '—'}</b></span>
+                <span>·</span>
+                <span>1M <b class="${retCls(r.perf21, 5)}">${r.perf21 != null ? formatSignedPct(r.perf21) : '—'}</b></span>
+                <span>·</span>
+                <span>3M <b class="${retCls(r.perf63, 10)}">${r.perf63 != null ? formatSignedPct(r.perf63) : '—'}</b></span>
+              </div>
+              <div class="heat-drivers" style="margin-top:8px">
+                ${(r.drivers || []).map((d) => `<span class="heat-chip tone-${esc(d.tone)}">${esc(d.label)}</span>`).join('')}
+              </div>
+            </div>
+            <div class="cotd-pct-big num">
+              <span class="cotd-pct-num" style="color:${(r.heatScore ?? 0) >= 75 ? '#22C55E' : (r.heatScore ?? 0) >= 60 ? '#C9A227' : '#F4F4F5'}">${r.heatScore ?? '—'}</span>
+              <span class="cotd-pct-lbl">Heat Score</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="cotd-sec">
+          <div class="cotd-sec-head">
+            <h3>Heat Score Components (0–100 · heat-v2-accel)</h3>
+            <span class="cotd-sec-meta">${esc(hs.available ? `Prior snapshot: ${hs.priorDate}` : `History building (${hs.bucketDays ?? 0}/2)`)}</span>
+          </div>
+          <div class="heat-comp-grid num">
+            ${[
+              ['RS Acceleration (25%)', hc.rsAcceleration],
+              ['Breadth Slope/Δ (25%)', hc.breadthAcceleration],
+              ['$ Vol Share vs 20d (20%)', hc.relVolShare],
+              ['20d / 52w Highs (15%)', hc.newHighExpansion],
+              ['Layered Leaders (15%)', hc.leaderConfirmation],
+            ].map(([lbl, val]) => `
+              <div class="heat-comp-item">
+                <div class="heat-comp-top"><span>${lbl}</span><b>${val ?? '—'}</b></div>
+                <div class="heat-bar"><span class="heat-bar-fill tone-${(val ?? 0) >= 70 ? 'hot' : (val ?? 0) >= 50 ? 'warm' : 'cool'}" style="width:${val ?? 0}%"></span></div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        ${!isTheme ? `
+          <section class="cotd-sec">
+            <div class="cotd-sec-head">
+              <h3>Breadth, Volume Share &amp; Divergence</h3>
+              <span class="cotd-sec-meta">${r.count ?? 0} stocks · Share ${r.relVolShareRatio != null ? r.relVolShareRatio.toFixed(1) + 'x vs 20d' : '—'} · ${r.atHigh52Count || 0} at 52wH</span>
+            </div>
+            <div class="cotd-read-grid num">
+              <div class="cotd-read-item">
+                <span class="cotd-read-k">Breadth Acceleration</span>
+                <p class="cotd-read-v">10E rising (3d): <b>${r.ema10RisingPct != null ? Math.round(r.ema10RisingPct) + '%' : '—'}</b> · 20E rising: <b>${r.ema20RisingPct != null ? Math.round(r.ema20RisingPct) + '%' : '—'}</b> · &gt;20E: <b>${r.aboveEma20Pct != null ? Math.round(r.aboveEma20Pct) + '%' : '—'}</b></p>
+              </div>
+              <div class="cotd-read-item">
+                <span class="cotd-read-k">Layered Leaders &amp; EW−CW</span>
+                <p class="cotd-read-v">RS90+ near hi: <b>${r.rs90Breakouts ?? 0}</b> · T2 (RS75–89): <b>${r.tier2ConfirmCount ?? 0}</b> · EW−CW 1M: <b>${r.ewCwSpread21 != null ? (r.ewCwSpread21 >= 0 ? '+' : '') + r.ewCwSpread21.toFixed(1) + 'pp' : '—'}</b></p>
+              </div>
+            </div>
+          </section>
+        ` : ''}
+
+        <section class="cotd-sec">
+          <div class="cotd-sec-head">
+            <h3>${isTheme ? 'Basket ETF Chart Link' : 'Members Sorted by RS (Click any ticker)'}</h3>
+            <span class="cotd-sec-meta" id="rd-members-meta">${isTheme ? esc(r.symbol) : 'Loading members...'}</span>
+          </div>
+          <div id="rd-members-slot">
+            ${isTheme ? `
+              <div class="th-leaders">
+                <button type="button" class="th-ldr-chip" data-rd-sym="${esc(r.symbol)}"><b>${esc(r.symbol)}</b> <span>${r.price != null ? '$' + formatPrice(r.price) : '—'}</span> <span class="${retCls(r.chg, 2)}">${r.chg != null ? formatSignedPct(r.chg) : '—'}</span></button>
+              </div>
+            ` : `<div class="skel" style="padding:12px">Loading ${esc(r.name)} members...</div>`}
+          </div>
+        </section>
+      </div>
+    `;
+
+    this._mountOverlay(`${r.name} details`, html, (ov) => {
+      let loadedMembers = [];
+      const wsBtn = ov.querySelector('#rd-open-grp-ws');
+      if (wsBtn && this.onOpenGroupMembers) {
+        wsBtn.onclick = () => {
+          this.close();
+          this.onOpenGroupMembers(r.name, loadedMembers);
+        };
+      }
+      if (!isTheme && membersPromise) {
+        membersPromise.then((res) => {
+          if (!this._overlay || this._overlay !== ov) return;
+          const slot = ov.querySelector('#rd-members-slot');
+          const metaEl = ov.querySelector('#rd-members-meta');
+          const list = Array.isArray(res?.members) ? res.members : [];
+          loadedMembers = list;
+          if (metaEl) metaEl.textContent = `${list.length} of ${res?.count ?? list.length} stocks`;
+          if (!slot) return;
+          if (!list.length) {
+            slot.innerHTML = `<div class="cotd-chart-empty">No member rows returned for this group.</div>`;
+            return;
+          }
+          slot.innerHTML = `
+            <div class="cotd-table-wrap">
+              <table class="cotd-table num">
+                <thead><tr><th class="l">Ticker</th><th>RS</th><th>Price</th><th>1D</th><th>1M</th><th>3M</th><th>RVol</th><th>Off 52wH</th></tr></thead>
+                <tbody>
+                  ${list.map((m) => `
+                    <tr class="th-row" data-rd-sym="${esc(m.symbol)}" title="Open ${esc(m.symbol)} chart in Workspace">
+                      <td class="l"><b>${esc(m.symbol)}</b> <span class="muted" style="font-size:10px">${esc(m.name)}</span></td>
+                      <td><span class="rs-pill rs-${m.rsRating >= 80 ? 'high' : m.rsRating <= 25 ? 'low' : 'mid'}">${m.rsRating ?? '—'}</span></td>
+                      <td>${m.price != null ? formatPrice(m.price) : '—'}</td>
+                      <td class="${retCls(m.chg, 2)}">${m.chg != null ? formatSignedPct(m.chg) : '—'}</td>
+                      <td class="${retCls(m.perf21, 5)}">${m.perf21 != null ? formatSignedPct(m.perf21) : '—'}</td>
+                      <td class="${retCls(m.perf63, 10)}">${m.perf63 != null ? formatSignedPct(m.perf63) : '—'}</td>
+                      <td class="${m.rvol50 >= 1.5 ? 'soft-up' : 'muted'}">${m.rvol50 != null ? m.rvol50.toFixed(1) + 'x' : '—'}</td>
+                      <td class="${m.offHigh52Pct >= -5 ? 'soft-up' : 'muted'}">${m.offHigh52Pct != null ? m.offHigh52Pct.toFixed(1) + '%' : '—'}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+          slot.querySelectorAll('[data-rd-sym]').forEach((el) => {
+            el.onclick = () => {
+              const sym = el.dataset.rdSym;
+              this.close();
+              this.onPickSymbol(sym);
+            };
+          });
+        }).catch(() => {
+          const slot = ov.querySelector('#rd-members-slot');
+          if (slot) slot.innerHTML = `<div class="err">Failed to load members.</div>`;
+        });
+      }
+    });
   }
 }

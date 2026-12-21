@@ -7,6 +7,9 @@
 import { iconSvg } from './icons.js';
 import { renderMarketHealthStrip } from './market-health.js';
 import { renderSectorRotationBoard, renderEtfStrengthTab } from './rotation-views.js';
+import {
+  renderIndustryRotationBoard, renderThemeRotationBoard, renderHeatingUpPanel,
+} from './heating-views.js';
 import { RotationDrawer } from './rotation-drawer.js';
 import { dialog } from './ux.js';
 import { toast } from './tabs.js';
@@ -55,7 +58,7 @@ export class ThemesUI {
     this.onPickSymbol = opts.onPickSymbol || (() => {});
     this.onOpenInWorkspace = opts.onOpenInWorkspace || null;
 
-    this.mode = 'rotation'; // 'rotation' | 'etfs' | 'themes' | 'sector' | 'industry'
+    this.mode = 'heating'; // 'heating' | 'rotation' | 'industry' | 'themes' | 'etfs' | 'sector'
     this.horizon = '1M';
     this.rankBy = 'return'; // 'vsRsp' | 'return' | 'rs'
     this.selectedGroup = null;
@@ -69,6 +72,29 @@ export class ThemesUI {
     this.rotSort = 'rsRating';
     this.rotDir = 'desc';
     this.rotData = null;
+
+    // Ticket 11: Industry Rotation, Theme Rotation & Heating Up state
+    this.indBench = 'ind_avg';
+    this.indKeyMode = true; // default: Top 10 RS + Top 10 Heating
+    this.indTopN = 0;
+    this.indMinMembers = 3;
+    this.indQuadrant = 'all';
+    this.indQuery = '';
+    this.indSort = 'rsRating';
+    this.indDir = 'desc';
+    this.indData = null;
+    this._indTimer = null;
+
+    this.thmBench = 'theme_avg';
+    this.thmQuadrant = 'all';
+    this.thmQuery = '';
+    this.thmSort = 'rsRating';
+    this.thmDir = 'desc';
+    this.thmData = null;
+    this._thmTimer = null;
+
+    this.heatScope = 'all';
+    this.heatData = null;
 
     this.etfFilter = 'all';
     this.etfQuery = '';
@@ -90,6 +116,17 @@ export class ThemesUI {
         this.refresh();
       },
     });
+    this.rotationDrawer.onOpenGroupMembers = (grpName, members) => {
+      if (!members?.length) return;
+      if (this.onOpenInWorkspace) {
+        this.onOpenInWorkspace(grpName, members.map((m) => ({
+          symbol: m.symbol, name: m.name, price: m.price, changePct: m.chg,
+        })), members[0].symbol);
+        toast(`Loaded ${members.length} ${grpName} members into Workspace`);
+      } else {
+        this.onPickSymbol(members[0].symbol);
+      }
+    };
   }
 
   root() {
@@ -97,7 +134,7 @@ export class ThemesUI {
   }
 
   setMode(mode) {
-    if (!['rotation', 'etfs', 'themes', 'sector', 'industry'].includes(mode)) return;
+    if (!['heating', 'rotation', 'etfs', 'themes', 'sector', 'industry'].includes(mode)) return;
     this.mode = mode;
     this.selectedGroup = null;
     this.refresh();
@@ -109,12 +146,44 @@ export class ThemesUI {
     this.render();
     try {
       const breadthP = this.adapters.breadth.getSummary({ enrichIndexBars: false });
-      if (this.mode === 'rotation') {
+      if (this.mode === 'heating') {
+        const [heatData, breadthEnv] = await Promise.all([
+          this.api.heatingUp({ scope: this.heatScope, minMembers: 3, limit: 15 }),
+          breadthP,
+        ]);
+        this.heatData = heatData;
+        this.breadthEnv = breadthEnv;
+      } else if (this.mode === 'rotation') {
         const [rotData, breadthEnv] = await Promise.all([
           this.api.sectorRotation(this.rotBenchmark),
           breadthP,
         ]);
         this.rotData = rotData;
+        this.breadthEnv = breadthEnv;
+      } else if (this.mode === 'industry') {
+        const [indData, breadthEnv] = await Promise.all([
+          this.api.industryRotation({
+            benchmark: this.indBench,
+            minMembers: this.indMinMembers,
+            topN: this.indKeyMode ? 0 : this.indTopN,
+            keyMode: this.indKeyMode && !this.indQuery && this.indQuadrant === 'all',
+            quadrant: this.indQuadrant,
+            q: this.indQuery,
+          }),
+          breadthP,
+        ]);
+        this.indData = indData;
+        this.breadthEnv = breadthEnv;
+      } else if (this.mode === 'themes') {
+        const [thmData, breadthEnv] = await Promise.all([
+          this.api.themeRotation({
+            benchmark: this.thmBench,
+            quadrant: this.thmQuadrant,
+            q: this.thmQuery,
+          }),
+          breadthP,
+        ]);
+        this.thmData = thmData;
         this.breadthEnv = breadthEnv;
       } else if (this.mode === 'etfs') {
         const [etfData, breadthEnv] = await Promise.all([
@@ -138,8 +207,8 @@ export class ThemesUI {
             mode: this.mode,
             horizon: this.horizon,
             rankBy: this.rankBy,
-            members: this.mode !== 'themes',
-            minMembers: this.mode === 'industry' ? 3 : 1,
+            members: true,
+            minMembers: 1,
           }),
           breadthP,
         ]);
@@ -147,9 +216,13 @@ export class ThemesUI {
         this.breadthEnv = breadthEnv;
       }
     } catch (e) {
-      if (this.mode === 'rotation') this.rotData = { error: e?.message || 'Failed to load Sector Rotation' };
-      else if (this.mode === 'etfs') this.etfData = { error: e?.message || 'Failed to load ETF Strength' };
-      else this.data = { error: e?.message || 'Failed to load Industry & Themes' };
+      const msg = e?.message || 'Failed to load Industry & Themes';
+      if (this.mode === 'heating') this.heatData = { error: msg };
+      else if (this.mode === 'rotation') this.rotData = { error: msg };
+      else if (this.mode === 'industry') this.indData = { error: msg };
+      else if (this.mode === 'themes') this.thmData = { error: msg };
+      else if (this.mode === 'etfs') this.etfData = { error: msg };
+      else this.data = { error: msg };
     } finally {
       this.loading = false;
       this.render();
@@ -166,11 +239,14 @@ export class ThemesUI {
     if (!root) return;
 
     const d = this.data;
-    const isGroups = this.mode === 'sector' || this.mode === 'industry';
+    const isHeat = this.mode === 'heating';
     const isRot = this.mode === 'rotation';
+    const isInd = this.mode === 'industry';
+    const isThm = this.mode === 'themes';
     const isEtf = this.mode === 'etfs';
+    const isSectorLegacy = this.mode === 'sector';
     const rows = d?.rows || [];
-    const activeMeta = isRot ? this.rotData : isEtf ? this.etfData : d;
+    const activeMeta = isHeat ? this.heatData : isRot ? this.rotData : isInd ? this.indData : isThm ? this.thmData : isEtf ? this.etfData : d;
     const dateStr = activeMeta?.asOf ? formatSnapshotDate(activeMeta.asOf) : '—';
     const rsp = d?.rspBenchmark;
     const spy = d?.spyBenchmark;
@@ -184,14 +260,15 @@ export class ThemesUI {
         <!-- Mode + Horizon + Rank Bar -->
         <div class="th-toolbar">
           <div class="sc-seg" role="tablist" aria-label="Theme aggregation mode">
+            <button type="button" data-th-mode="heating" class="${isHeat ? 'active' : ''}">Heating Up</button>
             <button type="button" data-th-mode="rotation" class="${isRot ? 'active' : ''}">Sector Rotation</button>
+            <button type="button" data-th-mode="industry" class="${isInd ? 'active' : ''}">Industries${this.indData?.totalCount ? ` (${this.indData.totalCount})` : ''}</button>
+            <button type="button" data-th-mode="themes" class="${isThm ? 'active' : ''}">Themes${this.thmData?.totalCount ? ` (${this.thmData.totalCount})` : ''}</button>
             <button type="button" data-th-mode="etfs" class="${isEtf ? 'active' : ''}">ETFs${this.etfData?.counts?.all ? ` (${this.etfData.counts.all.toLocaleString('en-US')})` : ''}</button>
-            <button type="button" data-th-mode="themes" class="${this.mode === 'themes' ? 'active' : ''}">Themes</button>
-            <button type="button" data-th-mode="sector" class="${this.mode === 'sector' ? 'active' : ''}">Sectors</button>
-            <button type="button" data-th-mode="industry" class="${this.mode === 'industry' ? 'active' : ''}">Industries</button>
+            <button type="button" data-th-mode="sector" class="${isSectorLegacy ? 'active' : ''}">Sectors</button>
           </div>
 
-          ${!isRot && !isEtf ? `
+          ${isSectorLegacy ? `
             <div class="sc-seg" role="group" aria-label="Return horizon">
               ${['1D', '1W', '1M', '3M', '6M', '1Y'].map((h) => `
                 <button type="button" data-th-h="${h}" class="${this.horizon === h ? 'active' : ''}">${h}</button>
@@ -209,15 +286,40 @@ export class ThemesUI {
           ` : ''}
 
           <span class="tb-spacer"></span>
-          ${this.mode === 'themes' ? `<button type="button" class="sc-btn" id="th-edit-curated">${iconSvg('plus', { size: 12 })} Edit My List (${this.customThemes.length})</button>` : ''}
+          ${isThm ? `<button type="button" class="sc-btn" id="th-edit-curated">${iconSvg('plus', { size: 12 })} Edit My List (${this.customThemes.length})</button>` : ''}
           <span class="th-meta num">
-            ${esc(activeMeta?.universeId || 'us-full-eod-v6')} · ${esc(dateStr)}${isGroups && d?.coveragePct != null ? ` · ${d.coveragePct}% classified (${(d.classifiedCount || 0).toLocaleString('en-US')}/${(d.totalStocks || 0).toLocaleString('en-US')})` : ''}
+            ${esc(activeMeta?.universeId || 'us-full-eod-v6')} · ${esc(dateStr)}${(isSectorLegacy || isInd) && activeMeta?.coveragePct != null ? ` · ${activeMeta.coveragePct}% classified (${(activeMeta.classifiedCount || 0).toLocaleString('en-US')}/${(activeMeta.totalStocks || 0).toLocaleString('en-US')})` : ''}
           </span>
         </div>
 
-        ${isRot ? `
+        ${isHeat ? `
+          <div class="th-body">
+            ${renderHeatingUpPanel(this.heatData, { heatScope: this.heatScope })}
+          </div>
+        ` : isRot ? `
           <div class="th-body">
             ${renderSectorRotationBoard(this.rotData, { rotSort: this.rotSort, rotDir: this.rotDir })}
+          </div>
+        ` : isInd ? `
+          <div class="th-body">
+            ${renderIndustryRotationBoard(this.indData, {
+              indSort: this.indSort,
+              indDir: this.indDir,
+              indKeyMode: this.indKeyMode,
+              indTopN: this.indTopN,
+              indMinMembers: this.indMinMembers,
+              indQuadrant: this.indQuadrant,
+              indQuery: this.indQuery,
+            })}
+          </div>
+        ` : isThm ? `
+          <div class="th-body">
+            ${renderThemeRotationBoard(this.thmData, {
+              thmSort: this.thmSort,
+              thmDir: this.thmDir,
+              thmQuadrant: this.thmQuadrant,
+              thmQuery: this.thmQuery,
+            })}
           </div>
         ` : isEtf ? `
           <div class="th-body">
@@ -279,7 +381,7 @@ export class ThemesUI {
             ${this.loading && !d ? `<div class="skel">Loading Industry &amp; Themes...</div>`
               : d?.error ? `<div class="err">${esc(d.error)}</div>`
               : this.mode === 'themes' ? this._renderThemesTable(rows) : this._renderGroupsTable(rows)}
-            ${isGroups && this.selectedGroup ? this._renderMemberDrawer(rows.find((g) => g.name === this.selectedGroup)) : ''}
+            ${isSectorLegacy && this.selectedGroup ? this._renderMemberDrawer(rows.find((g) => g.name === this.selectedGroup)) : ''}
           </div>
         `}
       </div>
@@ -475,6 +577,141 @@ export class ThemesUI {
         const secName = el.dataset.rotOpen;
         const row = (this.rotData?.rows || []).find((r) => r.name === secName);
         if (row) this.rotationDrawer.openSector(row, this.rotData);
+      };
+    });
+
+    // Ticket 11: Heating Up scope
+    root.querySelectorAll('[data-heat-scope]').forEach((b) => {
+      b.onclick = () => { this.heatScope = b.dataset.heatScope; this.refresh(); };
+    });
+
+    // Ticket 11: Industry Rotation controls
+    root.querySelectorAll('[data-ind-bench]').forEach((b) => {
+      b.onclick = () => { this.indBench = b.dataset.indBench; this.refresh(); };
+    });
+    root.querySelectorAll('[data-ind-view]').forEach((b) => {
+      b.onclick = () => {
+        const v = b.dataset.indView;
+        if (v === 'key') { this.indKeyMode = true; this.indTopN = 0; }
+        else { this.indKeyMode = false; this.indTopN = Number(v) || 0; }
+        this.refresh();
+      };
+    });
+    root.querySelectorAll('[data-ind-minmem]').forEach((b) => {
+      b.onclick = () => { this.indMinMembers = Number(b.dataset.indMinmem) || 3; this.refresh(); };
+    });
+    root.querySelectorAll('[data-ind-quad]').forEach((b) => {
+      b.onclick = () => {
+        this.indQuadrant = b.dataset.indQuad;
+        if (this.indQuadrant !== 'all') this.indKeyMode = false;
+        this.refresh();
+      };
+    });
+    root.querySelectorAll('[data-ind-sort]').forEach((th) => {
+      th.onclick = () => {
+        const k = th.dataset.indSort;
+        if (this.indSort === k) this.indDir = this.indDir === 'asc' ? 'desc' : 'asc';
+        else { this.indSort = k; this.indDir = (k === 'rank' || k === 'name' || k === 'quadrant') ? 'asc' : 'desc'; }
+        this.render();
+      };
+    });
+    const indSearch = root.querySelector('#ind-rot-search');
+    if (indSearch) {
+      indSearch.oninput = () => {
+        this.indQuery = indSearch.value;
+        clearTimeout(this._indTimer);
+        this._indTimer = setTimeout(() => {
+          const caret = indSearch.selectionStart;
+          this.refresh().then(() => {
+            const inp = this.root()?.querySelector('#ind-rot-search');
+            if (inp) { inp.focus(); try { inp.setSelectionRange(caret, caret); } catch { /* ignore */ } }
+          });
+        }, 200);
+      };
+    }
+
+    // Ticket 11: Theme Rotation controls
+    root.querySelectorAll('[data-thm-bench]').forEach((b) => {
+      b.onclick = () => { this.thmBench = b.dataset.thmBench; this.refresh(); };
+    });
+    root.querySelectorAll('[data-thm-quad]').forEach((b) => {
+      b.onclick = () => { this.thmQuadrant = b.dataset.thmQuad; this.refresh(); };
+    });
+    root.querySelectorAll('[data-thm-sort]').forEach((th) => {
+      th.onclick = () => {
+        const k = th.dataset.thmSort;
+        if (this.thmSort === k) this.thmDir = this.thmDir === 'asc' ? 'desc' : 'asc';
+        else { this.thmSort = k; this.thmDir = (k === 'rank' || k === 'name' || k === 'symbol' || k === 'quadrant') ? 'asc' : 'desc'; }
+        this.render();
+      };
+    });
+    const thmSearch = root.querySelector('#thm-rot-search');
+    if (thmSearch) {
+      thmSearch.oninput = () => {
+        this.thmQuery = thmSearch.value;
+        clearTimeout(this._thmTimer);
+        this._thmTimer = setTimeout(() => {
+          const caret = thmSearch.selectionStart;
+          this.refresh().then(() => {
+            const inp = this.root()?.querySelector('#thm-rot-search');
+            if (inp) { inp.focus(); try { inp.setSelectionRange(caret, caret); } catch { /* ignore */ } }
+          });
+        }, 200);
+      };
+    }
+
+    // Ticket 11: Dynamic hover tooltip on RRG dots (so unlabeled dots in All-143 mode stay readable)
+    const tipEl = root.querySelector('#rrg-hover-tip');
+    if (tipEl) {
+      const stage = root.querySelector('.rrg-svg-stage');
+      root.querySelectorAll('[data-rrg-tip]').forEach((node) => {
+        node.addEventListener('mouseenter', (ev) => {
+          tipEl.textContent = node.dataset.rrgTip;
+          tipEl.hidden = false;
+          if (stage) {
+            const rect = stage.getBoundingClientRect();
+            const left = Math.min(rect.width - 240, Math.max(8, ev.clientX - rect.left + 12));
+            const top = Math.max(6, ev.clientY - rect.top - 30);
+            tipEl.style.left = `${left}px`;
+            tipEl.style.top = `${top}px`;
+          }
+        });
+        node.addEventListener('mousemove', (ev) => {
+          if (stage && !tipEl.hidden) {
+            const rect = stage.getBoundingClientRect();
+            tipEl.style.left = `${Math.min(rect.width - 240, Math.max(8, ev.clientX - rect.left + 12))}px`;
+            tipEl.style.top = `${Math.max(6, ev.clientY - rect.top - 30)}px`;
+          }
+        });
+        node.addEventListener('mouseleave', () => { tipEl.hidden = true; });
+      });
+    }
+
+    // Ticket 11: Unified click-to-open detail drawer for Industries, Themes, Heating Up, Cooling Down
+    root.querySelectorAll('[data-grp-open-kind]').forEach((el) => {
+      const openHandler = (e) => {
+        if (e.target.closest('[data-sym]')) return;
+        const kind = el.dataset.grpOpenKind;
+        const id = el.dataset.grpOpenId;
+        const pool = [
+          ...(this.heatData?.heating || []),
+          ...(this.heatData?.cooling || []),
+          ...(this.indData?.rows || []),
+          ...(this.thmData?.rows || []),
+        ];
+        const row = pool.find((r) => r.kind === kind && (kind === 'theme' ? r.symbol === id : r.name === id));
+        if (!row) return;
+        const meta = kind === 'theme' ? (this.thmData || this.heatData || {}) : (this.indData || this.heatData || {});
+        const membersP = kind === 'industry' ? this.api.rotationMembers('industry', row.name, 120) : null;
+        this.rotationDrawer.openGroupDetail(row, meta, membersP);
+      };
+      el.onclick = openHandler;
+      el.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          if (e.target.closest('[data-sym]')) return;
+          e.preventDefault();
+          openHandler(e);
+        }
       };
     });
 

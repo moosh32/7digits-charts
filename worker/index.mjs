@@ -154,6 +154,23 @@ export default {
                 }, deps)));
             if (method === 'GET' && pathname === '/api/rotation/sectors')
                 return json(...toTuple(H.hSectorRotation({ benchmark: qp('benchmark') }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/industries')
+                return json(...toTuple(H.hIndustryRotation({
+                    benchmark: qp('benchmark'), minMembers: qp('minMembers'), topN: qp('topN'),
+                    keyMode: qp('keyMode'), quadrant: qp('quadrant'), q: qp('q'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/themes')
+                return json(...toTuple(H.hThemeRotation({
+                    benchmark: qp('benchmark'), quadrant: qp('quadrant'), q: qp('q'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/heating')
+                return json(...toTuple(H.hHeatingUp({
+                    scope: qp('scope'), minMembers: qp('minMembers'), limit: qp('limit'),
+                }, deps)));
+            if (method === 'GET' && pathname === '/api/rotation/members')
+                return json(...toTuple(H.hRotationMembers({
+                    kind: qp('kind'), name: qp('name'), limit: qp('limit'),
+                }, deps)));
             if (method === 'GET' && pathname === '/api/etfs/strength')
                 return json(...toTuple(H.hEtfStrength({
                     filter: qp('filter'), q: qp('q'), sort: qp('sort'), dir: qp('dir'),

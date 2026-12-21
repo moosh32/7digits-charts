@@ -15,6 +15,9 @@ import { computeSnapshotBreadth, computeBreadthHistoryMetrics, deriveMarketRegim
 import { buildThemeSummary, buildGroupSummary, getEarningsProximity } from './themes-engine.mjs';
 import { enrichEarningsDoc, getUpcomingHolidays } from './calendar-engine.mjs';
 import { buildSectorRotation, queryEtfStrength } from './rotation-engine.mjs';
+import {
+    buildIndustryRotation, buildThemeRotation, buildHeatingUpBoard, getRotationMembers,
+} from './heating-engine.mjs';
 import { buildUniverseRsMap } from './rs-rating.mjs';
 
 const COLORS = new Set(['red', 'orange', 'yellow', 'green', 'blue']);
@@ -213,6 +216,63 @@ export function hSectorRotation(params, deps) {
     if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
     const benchmark = String(params?.benchmark || 'sector_avg').toLowerCase() === 'spy' ? 'spy' : 'sector_avg';
     return { status: 200, body: buildSectorRotation(snap, { benchmark, rotationHistory: deps.rotationHistory || null }) };
+}
+
+export function hIndustryRotation(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    return {
+        status: 200,
+        body: buildIndustryRotation(snap, {
+            benchmark: params?.benchmark || 'ind_avg',
+            minMembers: params?.minMembers != null ? Number(params.minMembers) : 3,
+            topN: params?.topN != null ? Number(params.topN) : 0,
+            keyMode: params?.keyMode === '1' || params?.keyMode === 'true' || params?.keyMode === true,
+            quadrant: params?.quadrant || 'all',
+            q: params?.q || '',
+            rotationHistory: deps.rotationHistory || null,
+        }),
+    };
+}
+
+export function hThemeRotation(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    return {
+        status: 200,
+        body: buildThemeRotation(snap, {
+            benchmark: params?.benchmark || 'theme_avg',
+            quadrant: params?.quadrant || 'all',
+            q: params?.q || '',
+            rotationHistory: deps.rotationHistory || null,
+        }),
+    };
+}
+
+export function hHeatingUp(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    return {
+        status: 200,
+        body: buildHeatingUpBoard(snap, {
+            scope: params?.scope || 'all',
+            minMembers: params?.minMembers != null ? Number(params.minMembers) : 3,
+            limit: params?.limit != null ? Number(params.limit) : 15,
+            rotationHistory: deps.rotationHistory || null,
+        }),
+    };
+}
+
+export function hRotationMembers(params, deps) {
+    const snap = deps.getSnapshot();
+    if (!snap) return { status: 503, body: { error: 'snapshot not ready' } };
+    const kind = String(params?.kind || 'industry').toLowerCase();
+    const name = String(params?.name || '').trim();
+    if (!name) return { status: 400, body: { error: 'missing name' } };
+    const limit = Math.max(10, Math.min(300, Number(params?.limit) || 120));
+    const out = getRotationMembers(snap, kind, name, limit);
+    if (!out) return { status: 404, body: { error: 'group not found' } };
+    return { status: 200, body: out };
 }
 
 export function hEtfStrength(params, deps) {
