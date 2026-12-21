@@ -323,31 +323,37 @@ export class Layout7D {
       .cell-session-tag {font-size:10px;color:var(--subtle,#71717A);border:1px solid var(--border,#1E2025);border-radius:3px;padding:1px 5px;white-space:nowrap}
       .cell-count {font-size:10.5px;color:var(--subtle,#71717A);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}
       #chart[data-layout="2h"] .cell-ohlc,#chart[data-layout="4"] .cell-ohlc {display:none}
-      #chart[data-layout="2h"] .swing-hud-tr,#chart[data-layout="4"] .swing-hud-tr {top:6px;right:64px;padding:5px 8px;gap:1px}
-      #chart[data-layout="2h"] .hud-row,#chart[data-layout="4"] .hud-row {font-size:10.5px;gap:10px}
+      #chart[data-layout="2h"] .swing-hud-tr,#chart[data-layout="4"] .swing-hud-tr {top:6px;right:64px;padding:0;gap:1px}
+      #chart[data-layout="2h"] .hud-row,#chart[data-layout="4"] .hud-row {font-size:9.5px;gap:8px}
       .cell-canvas {flex:1;min-height:0;position:relative;overflow:hidden}
+      .chart-watermark {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;user-select:none;z-index:4;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;font-weight:800;letter-spacing:0.06em;color:rgba(244,244,245,0.042);line-height:0.98;text-align:center}
+      .chart-watermark span {font-size:clamp(42px,6.5vw,84px)}
+      .chart-watermark small {font-size:clamp(12px,1.5vw,18px);font-weight:600;letter-spacing:0.18em;color:rgba(244,244,245,0.036)}
+      #chart[data-layout="2h"] .chart-watermark span,#chart[data-layout="2v"] .chart-watermark span {font-size:clamp(30px,4.2vw,58px)}
+      #chart[data-layout="4"] .chart-watermark span {font-size:clamp(24px,3vw,44px)}
+      #chart[data-layout="4"] .chart-watermark small {font-size:11px}
       .cell-empty-overlay {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px;text-align:center;background:rgba(0,0,0,.78);z-index:8;pointer-events:none}
       .cell-empty-overlay b {color:var(--text,#F4F4F5);font-size:13px}
       .cell-empty-overlay span {color:var(--muted,#A1A1AA);font-size:11.5px;max-width:440px;line-height:1.5}
       .swing-hud-layer {position:absolute;inset:0;pointer-events:none;z-index:6}
-      .swing-hud-tr,.swing-hud-br {position:absolute;right:68px;display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:5px;background:rgba(9,9,11,0.78);border:1px solid rgba(30,32,37,0.9);backdrop-filter:blur(2px);pointer-events:auto}
-      .swing-hud-tr {top:10px}
+      .swing-hud-tr,.swing-hud-br {position:absolute;right:68px;display:flex;flex-direction:column;gap:1px;padding:0;background:transparent;border:none;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,0.95),0 0 12px rgba(0,0,0,0.88);pointer-events:none}
+      .swing-hud-tr {top:8px}
       .swing-hud-br {bottom:34px}
-      .hud-row {display:flex;align-items:baseline;justify-content:space-between;gap:14px;font-size:11px;line-height:1.35}
-      .hud-k {color:var(--subtle,#71717A)}
-      .hud-v {color:var(--text,#F4F4F5);font-weight:600;text-align:right}
+      .hud-row {display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:10px;line-height:1.34;pointer-events:auto}
+      .hud-k {color:rgba(190,190,198,0.88)}
+      .hud-v {color:rgba(244,244,245,0.95);font-weight:600;text-align:right}
       .hud-v.up {color:var(--up,#22C55E)}
       .hud-v.dn {color:var(--down,#EF4444)}
       .hud-v.hud-pending {color:var(--warn,#F59E0B);font-weight:500}
-      .hud-src {margin-top:3px;padding-top:3px;border-top:1px solid var(--border,#1E2025);font-size:9.5px;color:var(--subtle,#71717A);text-align:right}
-      .hud-plan-tag {margin-top:3px;padding-top:3px;border-top:1px solid var(--border,#1E2025);font-size:10px;color:var(--gold,#C9A227);white-space:nowrap}
+      .hud-src {margin-top:2px;font-size:9px;color:rgba(161,161,170,0.88);text-align:right}
+      .hud-plan-tag {margin-top:2px;font-size:9.5px;color:var(--gold,#C9A227);white-space:nowrap}
       .hud-plan-tag .dir-long {color:var(--up,#22C55E);font-weight:700;margin-right:4px}
       .hud-plan-tag .dir-short {color:var(--down,#EF4444);font-weight:700;margin-right:4px}
       #chart-layout {max-width:130px;padding:0 6px}
       .pane-link,.ws-preset-btn {cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;padding:0 8px;color:var(--muted,#A1A1AA)}
       .pane-link:hover,.ws-preset-btn:hover {color:var(--text,#F4F4F5);border-color:var(--border-strong,#2A2D35)}
       .pane-link.on,.ws-preset-btn.on {color:var(--gold,#C9A227);border-color:var(--gold-dim,rgba(201,162,39,.45));background:var(--gold-soft,rgba(201,162,39,.12))}
-      @media(max-width:900px){.cell-ohlc,.cell-session-tag{display:none}.swing-hud-tr,.swing-hud-br{right:54px;padding:4px 7px}}
+      @media(max-width:900px){.cell-ohlc,.cell-session-tag{display:none}.swing-hud-tr,.swing-hud-br{right:54px;padding:0}}
     `;
     document.head.appendChild(style);
 
@@ -700,6 +706,11 @@ export class Layout7D {
         for (const [n, src] of (p.pine || []).entries()) { try { c.trackPine('pane-pine-' + n, c.runPine(src)); } catch {} }
         c.applyPlanOverlay(p.symbol, plans);
         c.onDrawingsChange = () => { if (this.generation === generation) { this.capture(); this.store.save(); } };
+        const wm = document.createElement('div');
+        wm.className = 'chart-watermark';
+        wm.setAttribute('aria-hidden', 'true');
+        wm.innerHTML = `<span>${esc(p.symbol)}</span><small>${esc(tfLabel(p.timeframe))}</small>`;
+        canvas.appendChild(wm);
       }
 
       // Compute & mount Swing Overlay HUD on Daily pane (or single pane) AFTER Vela mounts so it always sits on top

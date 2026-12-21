@@ -673,11 +673,35 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: 1 1 0;
   min-width: 0;
+  overflow: hidden;
   letter-spacing: 0.2px;
 }
+.wl-row .sym-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 0;
+  line-height: 1.18;
+}
+.wl-row .sym-code {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wl-row .wl-sub {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0;
+}
+.wl-row.wl-2line { padding-top: 5px; padding-bottom: 5px; }
 .wl-row .px {
-  margin-left: auto;
+  flex: 0 0 auto;
   min-width: 48px;
   text-align: right;
   font-size: 12px;
@@ -685,13 +709,14 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 .wl-row .c {
+  flex: 0 0 auto;
   font-size: 11.5px;
-  min-width: 48px;
+  min-width: 46px;
   text-align: right;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.wl-row .chg { min-width: 56px; font-weight: 600; }
+.wl-row .chg { min-width: 54px; font-weight: 600; }
 .wl-row .c.up, .wl-row .chg.up { color: var(--up); }
 .wl-row .c.dn, .wl-row .chg.dn { color: var(--down); }
 .wl-row .c.nh { font-weight: 700; }
@@ -5506,11 +5531,20 @@ body.rp-resizing {
   line-height: 1.5;
   text-align: center;
 }
-@media (max-width: 1340px) {
-  #topbar { gap: 6px; padding: 0 8px; }
-  .tb-btn, .tb-group button { padding-left: 6px; padding-right: 6px; font-size: 11px; }
-  .quote-chip { font-size: 11px; }
+@media (max-width: 1520px) {
+  #topbar { gap: 5px; padding: 0 8px; }
+  .tb-brand .tb-divider, .tb-brand .tb-sub, .fp-age, #topbar kbd { display: none; }
+  .tb-btn, .tb-group button { padding: 3px 6px; font-size: 11.5px; }
+  .ws-controls { gap: 4px; }
+  .quote-chip { font-size: 11.5px; }
   .freshness-pill { font-size: 10.5px; padding: 2px 7px; }
+}
+@media (max-width: 1340px) {
+  #topbar { gap: 4px; padding: 0 6px; }
+  .tb-btn, .tb-group button { padding: 3px 5px; font-size: 11px; gap: 4px; }
+  .tb-icon-label span:not(.ico-slot):not(.al-badge) { display: none; }
+  .quote-chip { font-size: 11px; }
+  .freshness-pill { font-size: 10.5px; padding: 2px 6px; }
 }
 
 

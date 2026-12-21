@@ -17,7 +17,9 @@ import {
 
 const COLORS = [null, 'red', 'orange', 'yellow', 'green', 'blue'];
 const COLS_KEY = '7d.wl.cols.v1';
+const NAMES_KEY = '7d.wl.names.v1';
 const COLUMNS = [
+  { k: 'px', label: 'Price', title: 'Last Price' },
   { k: 'chg', label: 'Chg%', title: 'Daily Change %' },
   { k: 'relVol', label: 'RVol', title: 'Relative Volume (vs 20-day avg)' },
   { k: 'atr', label: 'ATR%', title: '14-day ATR %' },
@@ -30,7 +32,11 @@ const loadCols = () => {
   } catch { /* */ }
   return ['chg'];
 };
+const loadShowNames = () => {
+  try { return localStorage.getItem(NAMES_KEY) === '1'; } catch { return false; }
+};
 const COLOR_EN = { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue' };
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export class WatchlistUI {
   constructor(onPick, opts = {}) {
@@ -40,6 +46,7 @@ export class WatchlistUI {
     this.quotes = {};
     this.stats = {};
     this.cols = loadCols();
+    this.showNames = loadShowNames();
     this.textFilter = '';
     this.tagFilter = '';
     this.sort = 'manual';
@@ -106,11 +113,26 @@ export class WatchlistUI {
       };
       box.appendChild(b);
     }
+    const nb = document.createElement('button');
+    nb.className = 'col-chip wl-names-chip' + (this.showNames ? ' on' : '');
+    nb.textContent = '2-Line';
+    nb.title = 'Show company name on second line';
+    nb.setAttribute('aria-pressed', String(this.showNames));
+    nb.onclick = () => {
+      this.showNames = !this.showNames;
+      try { localStorage.setItem(NAMES_KEY, this.showNames ? '1' : '0'); } catch { /* */ }
+      this.renderColPicker(); this.renderItems();
+    };
+    box.appendChild(nb);
   }
 
   cell(k, item) {
     const q = this.quotes[item.symbol], st = this.stats[item.symbol];
     const sg = (v, d = 2, suf = '%') => (v == null ? '—' : (v >= 0 ? '+' : '') + v.toFixed(d) + suf);
+    if (k === 'px') {
+      const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : null);
+      return `<span class="px num">${px != null ? px.toFixed(2) : '—'}</span>`;
+    }
     if (k === 'chg') { const v = q?.changePct ?? st?.changePct; return `<span class="c chg num ${v == null ? '' : v >= 0 ? 'up' : 'dn'}">${sg(v)}</span>`; }
     if (k === 'relVol') { const v = st?.relVol; return `<span class="c num ${v >= 2 ? 'up' : ''}">${v == null ? '—' : v.toFixed(1) + 'x'}</span>`; }
     if (k === 'atr') { const v = st?.atrPct; return `<span class="c num">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
@@ -165,18 +187,18 @@ export class WatchlistUI {
 
       for (const item of grp.items) {
         const li = document.createElement('li');
-        li.className = 'wl-row' + (activeSym && activeSym === item.symbol ? ' active-row' : '');
+        li.className = 'wl-row' + (this.showNames ? ' wl-2line' : '') + (activeSym && activeSym === item.symbol ? ' active-row' : '');
         li.dataset.symbol = item.symbol;
-        const q = this.quotes[item.symbol];
         const st = this.stats[item.symbol];
-        const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : null);
+        const compName = st?.name && st.name !== item.symbol ? st.name : '';
+        const subHtml = this.showNames && compName ? `<span class="wl-sub">${escHtml(compName)}</span>` : '';
         li.innerHTML = `
-          <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${logoChip(item.symbol, 'wl-logo')}${item.symbol}</span>
-          <span class="px num">${px != null ? px.toFixed(2) : '—'}</span>
+          <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${logoChip(item.symbol, 'wl-logo')}<span class="sym-txt"><span class="sym-code">${escHtml(item.symbol)}</span>${subHtml}</span></span>
           ${this.cols.map((k) => this.cell(k, item)).join('')}
           <button class="note-btn" title="Category & note for ${item.symbol}" aria-label="Edit category and note">${iconSvg('edit', { size: 12 })}</button>
           <button class="rm" title="Remove symbol" aria-label="Remove">${iconSvg('close', { size: 12 })}</button>`;
         const tipParts = [item.symbol];
+        if (compName) tipParts.push(compName);
         if (item.category) tipParts.push(`Category: ${item.category}`);
         if (item.color) tipParts.push(`Flag: ${COLOR_EN[item.color]}`);
         if (item.note) tipParts.push(item.note);
