@@ -9,6 +9,7 @@ import { SearchUI } from './search.js';
 import { AlertsUI } from './alerts.js';
 import { PineUI } from './pine.js';
 import { IndicatorsUI } from './indicators-ui.js';
+import { ChartSettingsUI, chartSettingsStore } from './chart-settings.js';
 import { wireShortcuts } from './shortcuts.js';
 import { iconSvg } from './icons.js';
 import { PlatformShell } from './shell.js';
@@ -323,6 +324,9 @@ async function boot() {
     c7, tabs, getTab: () => tabsStore.active(), saveTab: () => tabsStore.save(),
   });
   indicatorsUI.wire();
+  chartSettingsStore.init();
+  new ChartSettingsUI({ button: $('btn-chart-settings') }).wire();
+  chartSettingsStore.onChange((settings) => c7?.applyChartSettings(settings));
 
   // ── EOD alerts + right-rail Active Alerts & Symbol Details drawers ──
   alerts = new AlertsUI(() => tabsStore.active().symbol, () => c7.cursorPrice, {

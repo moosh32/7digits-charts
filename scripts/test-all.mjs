@@ -33,6 +33,7 @@ const SUITES = [
   { name: 'ticket20', file: 'ticket20-test.mjs' },
   { name: 'indicators', file: 'indicators-test.mjs' },
   { name: 'list-sort', file: 'list-sort-test.mjs' },
+  { name: 'chart-settings', file: 'chart-settings-test.mjs' },
 ];
 
 let passed = 0;

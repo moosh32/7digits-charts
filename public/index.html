@@ -114,6 +114,9 @@
         <button type="button" class="tb-ov-item" data-ov-trigger="btn-help">Keyboard Shortcuts</button>
       </div>
 
+      <button type="button" id="btn-chart-settings" class="tb-btn tb-icon-only" title="Chart settings — candles, canvas, grid, crosshair, scale" aria-label="Chart settings">
+        <span class="ico-slot" data-icon="settings"></span>
+      </button>
       <button type="button" id="btn-theme" class="tb-btn tb-icon-only" title="Color theme & appearance" aria-label="Color theme and appearance">
         <span class="ico-slot" data-icon="palette"></span>
       </button>
@@ -337,6 +340,21 @@
 </div>
 
 <!-- ═══ Indicators Picker Modal ═══ -->
+<div id="chart-settings-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="chart-settings-title" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="chart-settings-title">Chart Settings</h3>
+      <span class="hint">Applied live, saved automatically</span>
+      <button type="button" id="chart-settings-close" class="icon-btn modal-close" aria-label="Close">
+        <span class="ico-slot" data-icon="close"></span>
+      </button>
+    </div>
+    <div id="chart-settings-body" class="cs-body"></div>
+    <div class="modal-foot">
+      <button type="button" id="chart-settings-reset" class="btn-ghost">Reset to theme defaults</button>
+    </div>
+  </div>
+</div>
 <div id="indicators-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="indicators-modal-title" hidden>
   <div class="modal-box wide">
     <div class="modal-head">

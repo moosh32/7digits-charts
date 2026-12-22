@@ -13,6 +13,7 @@ import { computeSwingHudMetrics, buildPlanOverlayPine } from './swing-hud.js';
 import { formatPrice, formatCompact, formatSnapshotDate, getUsMarketSession } from './metrics.js';
 import { themeStore, buildVelaTheme } from './theme-store.js';
 import { INDICATOR_BY_ID } from './indicators.js';
+import { chartSettingsStore, buildChartConfig } from './chart-settings.js';
 
 export const SEVEN_D_THEME = buildVelaTheme({ themeId: 'midnight' });
 
@@ -63,6 +64,7 @@ export class Chart7D {
     try { this.chart.registerEngine('pine', new PineEngine()); this.pineReady = true; }
     catch (e) { console.warn('pine engine failed', e); }
     this.setPriceStyle(this.priceStyle);
+    this.applyChartSettings();
     await this.resolveNatives();
     try {
       this.chart.on('drawing:added', () => this.onDrawingsChange && this.onDrawingsChange());
@@ -86,6 +88,11 @@ export class Chart7D {
         this.chart.setTheme(velaTheme || themeStore.getVelaTheme());
       }
     } catch (e) { console.warn('setTheme failed', e); }
+  }
+
+  applyChartSettings(settings = chartSettingsStore.get()) {
+    try { this.chart?.renderer?.applyConfig(buildChartConfig(settings)); }
+    catch (e) { console.warn('applyChartSettings failed', e); }
   }
 
   setPriceStyle(style) {
@@ -763,7 +770,10 @@ export class Layout7D {
     el.classList.toggle('err', err);
   }
   setTheme(velaTheme) {
-    this.panes.forEach((p) => p.chart.setTheme(velaTheme));
+    this.panes.forEach((p) => { p.chart.setTheme(velaTheme); p.chart.applyChartSettings(); });
+  }
+  applyChartSettings(settings) {
+    this.panes.forEach((p) => p.chart.applyChartSettings(settings));
   }
   resize() { this.panes.forEach((p) => p.chart.resize()); }
   destroy() { this.panes.forEach((p) => p.chart.destroy()); this.panes = []; }
