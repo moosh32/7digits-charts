@@ -8,6 +8,11 @@
 <meta property="og:title" content="7-DIGITS — Personal Trading Platform">
 <meta property="og:description" content="Personal trading platform with full-universe US stock & ETF charting, breadth, rotation, and screening.">
 <meta property="og:type" content="website">
+<meta property="og:image" content="https://sevend-charts.mooshkriss2005.workers.dev/favicon.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="7-DIGITS — Personal Trading Platform">
+<meta name="twitter:description" content="Full-universe US stock & ETF charting, breadth, rotation, and screening.">
+<link rel="canonical" href="https://sevend-charts.mooshkriss2005.workers.dev/">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230B0E11' stroke='%231E242D' stroke-width='2'/%3E%3Ctext x='16' y='21.5' font-family='ui-monospace,SFMono-Regular,monospace' font-size='14' font-weight='700' text-anchor='middle' fill='%23E6EDF3'%3E7D%3C/text%3E%3C/svg%3E">
 <title>7-DIGITS — Personal Trading Platform</title>
 <script>try{var p=JSON.parse(localStorage.getItem('7d.ui.theme.v1')||'{}')||{};var t=p.themeId||'midnight';var d=p.density||localStorage.getItem('7d.scan.density.v1')||'comfortable';document.documentElement.dataset.theme=t;document.documentElement.dataset.density=d;if(t==='light')document.documentElement.style.colorScheme='light';}catch(e){}</script>
@@ -114,6 +119,7 @@
       <aside id="focus-dock" aria-label="Stalk list"></aside>
 
       <main id="center">
+        <h1 id="active-view-h1" class="sr-only">Workspace</h1>
         <div id="chart-view">
           <div id="chart">
             <div class="chart-skel" aria-hidden="true">
@@ -283,7 +289,13 @@
         <span class="ico-slot" data-icon="close"></span>
       </button>
     </div>
-    <textarea id="pine-code" spellcheck="false" aria-label="Pine Script source code"></textarea>
+    <div class="pine-editor-wrap">
+      <pre id="pine-gutter" class="pine-gutter num" aria-hidden="true"></pre>
+      <div class="pine-code-layer">
+        <pre id="pine-hl" class="pine-hl" aria-hidden="true"></pre>
+        <textarea id="pine-code" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="Pine Script source code"></textarea>
+      </div>
+    </div>
     <div id="pine-error" class="err" hidden></div>
     <div class="pine-scan">
       <h4>Run as Scan</h4>
@@ -296,7 +308,7 @@
           <option value="liquid">Most liquid (dollar volume)</option>
         </select>
         <label>Symbols: <input id="pine-scan-n" type="number" value="100" min="10" max="200" aria-label="Maximum symbols to scan"></label>
-        <button type="button" id="pine-scan-run" class="btn-primary">Run as Scan</button>
+        <button type="button" id="pine-scan-run" class="btn-ghost pine-scan-btn">Run as Scan</button>
       </div>
       <div id="pine-scan-progress" class="scan-meta num" hidden></div>
     </div>
@@ -317,10 +329,10 @@
       </button>
     </div>
     <table class="kbd-table">
-      <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd> or <kbd>/</kbd></td><td>Type-ahead symbol search (full US universe)</td></tr>
+      <tr><td><kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> or <kbd>/</kbd></td><td>Type-ahead symbol search (full US universe)</td></tr>
       <tr><td><kbd>↑</kbd> / <kbd>↓</kbd> · <kbd>Enter</kbd></td><td>Navigate watchlist / screener rows &amp; open chart</td></tr>
       <tr><td><kbd>F</kbd></td><td>Toggle clean fullscreen chart (<kbd>Esc</kbd> returns)</td></tr>
-      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> .. <kbd>Alt</kbd>+<kbd>7</kbd></td><td>Switch platform views</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> .. <kbd>Alt</kbd>+<kbd>7</kbd></td><td>1 Game Plan · 2 Workspace · 3 Screener · 4 Themes · 5 Calendar · 6 Market Env · 7 Settings</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>T</kbd> / <kbd>Alt</kbd>+<kbd>W</kbd></td><td>New tab / close active tab</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>[</kbd> / <kbd>Alt</kbd>+<kbd>]</kbd></td><td>Previous / next tab</td></tr>
       <tr><td><kbd>D</kbd> / <kbd>W</kbd> / <kbd>M</kbd></td><td>Daily / Weekly / Monthly timeframe</td></tr>
@@ -344,13 +356,16 @@
     </div>
     <div class="token-body">
       <label for="token-input">API Bearer Token:</label>
-      <input id="token-input" type="password" name="api-token" autocomplete="current-password"
-             placeholder="Paste bearer token..." spellcheck="false">
-      <p class="hint">Stored in this browser only. Authenticates syncing for watchlists, chart tabs, saved scans, and EOD alerts. Without a token, the platform runs in localStorage fallback mode.</p>
+      <div class="token-input-row">
+        <input id="token-input" type="password" name="api-token" autocomplete="current-password"
+               placeholder="Paste bearer token..." spellcheck="false">
+        <button type="button" id="token-toggle-vis" class="btn-ghost token-vis-btn" aria-label="Show token" aria-pressed="false">Show</button>
+      </div>
+      <p class="hint"><strong>How to get a token:</strong> Use the <code>API_SECRET</code> configured on your backend deployment (Cloudflare Worker secret or Node <code>.env</code>). Stored only in this browser. Without a token, the platform runs in Local Mode using browser storage.</p>
     </div>
     <div class="modal-foot">
-      <button type="button" id="token-save" class="btn-primary">Save & Connect</button>
-      <button type="button" id="token-clear" class="btn-ghost">Disconnect Server</button>
+      <button type="button" id="token-save" class="btn-primary">Save &amp; Connect</button>
+      <button type="button" id="token-clear" class="btn-ghost" hidden>Disconnect Server</button>
     </div>
   </div>
 </div>
@@ -365,6 +380,16 @@
         <span class="ico-slot" data-icon="close"></span>
       </button>
     </div>
+    <div id="al-local-state" class="al-local-state" hidden>
+      <div class="al-local-title">Server sync required for EOD Alerts</div>
+      <p class="hint">You are currently in <strong>Local Mode</strong>. EOD Alerts are stored and evaluated on the server after each daily snapshot refresh, so they can run even when this browser tab is closed.</p>
+      <p class="hint">Watchlists, tabs, saved scans, themes, and manual trade plans continue to work locally without a token.</p>
+      <div class="al-local-actions">
+        <button type="button" id="al-configure-sync" class="btn-primary">Configure Sync Token</button>
+        <button type="button" id="al-local-dismiss" class="btn-ghost">Stay in Local Mode</button>
+      </div>
+    </div>
+    <div id="al-server-body">
     <div class="al-form">
       <input id="al-symbol" placeholder="Symbol" maxlength="12" spellcheck="false" autocomplete="off" aria-label="Alert symbol">
       <select id="al-type" aria-label="Alert condition type">
@@ -393,6 +418,7 @@
     <div class="al-delivery-note">Cadence: Once daily after EOD snapshot refresh (or manual check) — <b>not real-time</b>. Trendline-slope alerts pending (horizontal lines supported). Discord hook ready (server env only, disabled by default).</div>
     <div id="al-active" class="al-list"></div>
     <div id="al-history" class="al-list" hidden></div>
+    </div>
   </div>
 </div>
 

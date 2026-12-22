@@ -27,6 +27,7 @@ export class AlertsUI {
     this.getSymbol = getSymbol;
     this.getCursorPrice = getCursorPrice;
     this.getDrawings = opts.getDrawings || null;
+    this.onOpenTokenModal = opts.onOpenTokenModal || null;
     this.alerts = [];
     this.events = [];
     this.state = null;
@@ -39,6 +40,10 @@ export class AlertsUI {
     $('btn-alerts').onclick = () => this.open();
     m.querySelector('.modal-close').onclick = () => this.close();
     m.addEventListener('click', (e) => { if (e.target === m) this.close(); });
+    const cfgBtn = $('al-configure-sync');
+    if (cfgBtn) cfgBtn.onclick = () => { this.close(); this.onOpenTokenModal?.(); };
+    const stayBtn = $('al-local-dismiss');
+    if (stayBtn) stayBtn.onclick = () => this.close();
     $('al-type').onchange = () => this.syncForm();
     $('al-add').onclick = () => this.create();
     $('al-run').onclick = () => this.runNow();
@@ -133,12 +138,21 @@ export class AlertsUI {
 
   // prefill = { symbol, type, value, note }
   async open(prefill = null, tab = 'active') {
-    if (!api.state.serverOk) { toast('EOD alerts require server sync (click "Local Mode" to set bearer token)'); return; }
     this.tab = tab;
     const modal = $('alerts-modal');
     this._prevFocus = document.activeElement;
     modal._closeModal = () => this.close();
     modal.hidden = false;
+    const localState = $('al-local-state');
+    const serverBody = $('al-server-body');
+    if (!api.state.serverOk) {
+      if (localState) localState.hidden = false;
+      if (serverBody) serverBody.hidden = true;
+      setTimeout(() => { $('al-configure-sync')?.focus(); }, 30);
+      return;
+    }
+    if (localState) localState.hidden = true;
+    if (serverBody) serverBody.hidden = false;
     $('al-symbol').value = (prefill?.symbol || this.getSymbol() || '').toUpperCase();
     if (prefill?.type) $('al-type').value = prefill.type;
     $('al-value').value = prefill?.value != null ? String(prefill.value) : '';
@@ -227,8 +241,8 @@ export class AlertsUI {
           <b class="al-sym">${esc(a.symbol)}</b>
           <span class="al-desc">${esc(TYPE_EN[a.type])} <b class="num">${esc(a.value)}</b>${a.repeat === 'daily' ? ' · daily' : ''}${a.note ? ` · <i>${esc(a.note)}</i>` : ''}</span>
           <span class="al-st st-${a.status}">${STATUS_EN[a.status] || a.status}${a.firedCount ? ` ×${a.firedCount}` : ''}</span>
-          <button class="icon-btn" data-act="toggle" title="${a.status === 'active' ? 'Pause' : 'Resume'}" aria-label="${a.status === 'active' ? 'Pause' : 'Resume'}">${iconSvg(a.status === 'active' ? 'pause' : 'play', { size: 13 })}</button>
-          <button class="icon-btn danger" data-act="del" title="Delete" aria-label="Delete">${iconSvg('trash', { size: 13 })}</button>
+          <button type="button" class="icon-btn" data-act="toggle" title="${a.status === 'active' ? 'Pause' : 'Resume'}" aria-label="${a.status === 'active' ? 'Pause' : 'Resume'}">${iconSvg(a.status === 'active' ? 'pause' : 'play', { size: 13 })}</button>
+          <button type="button" class="icon-btn danger" data-act="del" title="Delete" aria-label="Delete">${iconSvg('trash', { size: 13 })}</button>
         </div>`).join('');
       list.querySelectorAll('.al-row').forEach((row) => {
         const id = row.dataset.id;

@@ -42,7 +42,7 @@ function renderBreadthVisual(b) {
       return `${x},${y}`;
     }).join(' ');
     const rising = vals[vals.length - 1] >= vals[0];
-    return `<svg class="mh-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-label="Nasdaq cumulative A/D sparkline">
+    return `<svg class="mh-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Nasdaq cumulative A/D sparkline">
       <polyline fill="none" stroke="${rising ? 'var(--up)' : 'var(--down)'}" stroke-width="1.5" points="${pts}" />
     </svg>`;
   }

@@ -7558,6 +7558,150 @@ body.clean-chart #right-rail {
   padding: 12px 16px;
 }
 
+/* ═══════════════════════════════════════════════════════════════
+ * TICKET 16 — Audit Round 2 Fixes
+ * ═══════════════════════════════════════════════════════════════ */
+:root { --hud-scrim: rgba(0, 0, 0, 0.72); }
+:root[data-theme="light"] { --hud-scrim: rgba(255, 255, 255, 0.86); }
+
+/* P0: Never show backdrop while clean-chart hides the panel */
+body.clean-chart #wl-backdrop { display: none !important; }
+
+/* P1: Pine editor line numbers + zero-dep syntax highlight overlay */
+.pine-editor-wrap {
+  display: flex;
+  position: relative;
+  height: 210px;
+  min-height: 160px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.pine-gutter {
+  margin: 0;
+  padding: 10px 8px;
+  min-width: 38px;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--subtle);
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+  user-select: none;
+  flex-shrink: 0;
+}
+.pine-code-layer {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.pine-hl,
+#pine-code {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 10px 12px;
+  width: 100%;
+  height: 100%;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+  overflow: auto;
+  tab-size: 2;
+}
+.pine-hl {
+  pointer-events: none;
+  color: var(--text);
+  background: transparent;
+}
+#pine-code {
+  color: transparent;
+  background: transparent !important;
+  caret-color: var(--text);
+  resize: none;
+}
+#pine-code::selection { background: var(--accent-soft); }
+.pt-kw { color: var(--accent); font-weight: 500; }
+.pt-fn { color: var(--info-soft); }
+.pt-str { color: var(--up); }
+.pt-num { color: var(--warn); }
+.pt-com { color: var(--subtle); font-style: italic; }
+
+.pine-scan-btn {
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+.pine-scan-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* P1: Token show/hide row */
+.token-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.token-input-row input { flex: 1 1 auto; min-width: 0; }
+.token-vis-btn { flex-shrink: 0; padding: 0 12px; }
+
+/* P1: Alerts informative Local Mode panel */
+.al-local-state {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 16px;
+  margin: 8px 0;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.al-local-state[hidden],
+#al-server-body[hidden] { display: none !important; }
+.al-local-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.al-local-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* P1: Axis / chart control buttons minimum 11px */
+#chart [class*="axis"] button,
+#chart .vela-axis-btn,
+.vela-tb button {
+  font-size: max(11px, 0.6875rem);
+}
+
+/* Screen-reader-only utility */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+
 
 
 

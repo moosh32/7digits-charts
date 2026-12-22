@@ -255,10 +255,16 @@ export class PlatformShell {
       btn.setAttribute('aria-current', active ? 'page' : 'false');
     });
 
-    // Update view title badge in topbar
+    // Update view title badge in topbar & active-view h1 (one accurate h1 per active view)
     const viewMeta = VIEWS.find((v) => v.id === viewId);
     const titleEl = document.getElementById('tb-view-title');
     if (titleEl && viewMeta) titleEl.textContent = viewMeta.label;
+    const h1El = document.getElementById('active-view-h1');
+    if (h1El && viewMeta) {
+      const hasOwnH1 = isGamePlan || isMarketEnv || isShellView;
+      h1El.textContent = viewMeta.label;
+      h1El.hidden = hasOwnH1;
+    }
 
     // Workspace-only chrome controls
     const wsControls = document.getElementById('ws-controls');
@@ -507,7 +513,7 @@ export class PlatformShell {
               <div class="sp-row"><span class="sp-row-k">Canonical Universe</span><span class="sp-row-v num">${escapeHtml(universeId)} · ${escapeHtml(refreshStatus.toUpperCase())}</span></div>
               <div class="sp-row"><span class="sp-row-k">As Of (UTC)</span><span class="sp-row-v num">${escapeHtml(f.asOfIso || 'Pending')}</span></div>
               <div class="sp-row"><span class="sp-row-k">Age</span><span class="sp-row-v num">${escapeHtml(f.ageText)}${f.missedSessions != null ? ` (${f.missedSessions} trading session${f.missedSessions === 1 ? '' : 's'} behind)` : ''}</span></div>
-              <div class="sp-row"><span class="sp-row-k">Scanned Snapshot</span><span class="sp-row-v num">${Number.isFinite(count) ? count.toLocaleString('en-US') + ' stocks' : '—'}${Number.isFinite(etfCount) && etfCount ? ' · ' + etfCount.toLocaleString('en-US') + ' ETFs' : ''} (${escapeHtml(exclLabel)})</span></div>
+              <div class="sp-row"><span class="sp-row-k">Scanned Snapshot</span><span class="sp-row-v num">${Number.isFinite(count) ? count.toLocaleString('en-US') + ' stocks' : '—'}${Number.isFinite(etfCount) && etfCount ? ' · ' + etfCount.toLocaleString('en-US') + ' ETFs' : ''} — ${escapeHtml(exclLabel)}</span></div>
               <div class="sp-row"><span class="sp-row-k">Searchable US Universe</span><span class="sp-row-v num">${Number.isFinite(universeCount) ? universeCount.toLocaleString('en-US') + ' US-listed symbols' : '—'}</span></div>
               <div class="sp-row"><span class="sp-row-k">Sector / Earnings</span><span class="sp-row-v num">${escapeHtml(metaSource)} · ${earningsCount} upcoming ER</span></div>
             </div>
@@ -528,7 +534,7 @@ export class PlatformShell {
               <div class="sp-row"><span class="sp-row-k">Watchlists</span><span class="sp-row-v num">${pl(wlCount, 'list')} · ${pl(wlSymCount, 'symbol')}</span></div>
               <div class="sp-row"><span class="sp-row-k">Saved Scans</span><span class="sp-row-v num">${pl(scanCount, 'custom scan')}</span></div>
               <div class="sp-row"><span class="sp-row-k">Manual Trade Plans</span><span class="sp-row-v num">${pl(planCount, 'plan')}${equity ? ` · $${equity.toLocaleString('en-US')} equity` : ''}</span></div>
-              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.10 compatible (docs/api-contract.md)</span></div>
+              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.10 compatible</span></div>
             </div>
             <div class="sp-card-actions">
               <button type="button" class="btn-primary" id="set-token">${iconSvg('lock', { size: 14 })} Configure Sync Token</button>

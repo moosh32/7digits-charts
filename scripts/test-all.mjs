@@ -27,6 +27,7 @@ const SUITES = [
   { name: 'right-panel', file: 'right-panel-test.mjs' },
   { name: 'data-integrity', file: 'data-integrity-test.mjs' },
   { name: 'themes-ui', file: 'themes-ui-test.mjs' },
+  { name: 'audit-round2', file: 'audit-round2-test.mjs' },
 ];
 
 let passed = 0;

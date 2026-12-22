@@ -23,17 +23,69 @@ plot(ta.sma(close, 20), "SMA20", color.new(#3b82f6, 0), 2)
 const MAX_SCAN_SYMBOLS = 200;
 const FETCH_BATCH = 8;
 
+const PINE_TOKEN_RE = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(indicator|strategy|plot|plotshape|plotchar|hline|fill|bgcolor|barcolor|alertcondition|if|else|for|while|var|varip|true|false|na|and|or|not|input)\b|\b(ta|math|str|color|array|request|syminfo|timeframe|close|open|high|low|volume|time|hl2|hlc3|ohlc4)\b|\b(\d+(?:\.\d+)?)\b/g;
+
+function highlightPineLine(line) {
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const cIdx = line.indexOf('//');
+  const codePart = cIdx >= 0 ? line.slice(0, cIdx) : line;
+  const commentPart = cIdx >= 0 ? line.slice(cIdx) : '';
+  const out = [];
+  let last = 0;
+  PINE_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = PINE_TOKEN_RE.exec(codePart)) !== null) {
+    if (m.index > last) out.push(esc(codePart.slice(last, m.index)));
+    const cls = m[1] ? 'pt-str' : m[2] ? 'pt-kw' : m[3] ? 'pt-fn' : 'pt-num';
+    out.push(`<span class="${cls}">${esc(m[0])}</span>`);
+    last = m.index + m[0].length;
+  }
+  if (last < codePart.length) out.push(esc(codePart.slice(last)));
+  if (commentPart) out.push(`<span class="pt-com">${esc(commentPart)}</span>`);
+  return out.join('');
+}
+
+export function highlightPine(src) {
+  return String(src ?? '').split('\n').map(highlightPineLine).join('\n');
+}
+
 export class PineUI {
   constructor(chart7d, getTab, saveTab, getLastScan, onPick) {
     this.c7 = chart7d; this.getTab = getTab; this.saveTab = saveTab;
     this.getLastScan = getLastScan; this.onPick = onPick;
     this.modal = document.getElementById('pine-modal');
     this.code = document.getElementById('pine-code');
+    this.gutter = document.getElementById('pine-gutter');
+    this.hl = document.getElementById('pine-hl');
     this.err = document.getElementById('pine-error');
     this.prog = document.getElementById('pine-scan-progress');
     this._scanning = false;
     this.code.value = localStorage.getItem('7d.pine.draft') || DEFAULT_CODE;
-    this.code.addEventListener('input', () => localStorage.setItem('7d.pine.draft', this.code.value));
+    this.code.addEventListener('input', () => {
+      localStorage.setItem('7d.pine.draft', this.code.value);
+      this.syncEditorChrome();
+    });
+    this.code.addEventListener('scroll', () => {
+      if (this.gutter) this.gutter.scrollTop = this.code.scrollTop;
+      if (this.hl) {
+        this.hl.scrollTop = this.code.scrollTop;
+        this.hl.scrollLeft = this.code.scrollLeft;
+      }
+    });
+    this.syncEditorChrome();
+  }
+
+  syncEditorChrome() {
+    const val = this.code?.value || '';
+    const count = Math.max(1, val.split('\n').length);
+    if (this.gutter) {
+      const nums = [];
+      for (let i = 1; i <= count; i++) nums.push(i);
+      this.gutter.textContent = nums.join('\n');
+    }
+    if (this.hl) {
+      this.hl.innerHTML = `${highlightPine(val)}\n`;
+    }
   }
 
   open() {
@@ -41,6 +93,7 @@ export class PineUI {
     this.modal._closeModal = () => this.close();
     this.modal.hidden = false;
     this.err.hidden = true;
+    this.syncEditorChrome();
     setTimeout(() => this.code.focus(), 30);
   }
   close() {

@@ -88,15 +88,35 @@ async function boot() {
   // status-bar click opens the token modal (proper password field so password managers fill it)
   function wireTokenModal() {
     const modal = $('token-modal'), input = $('token-input');
+    const clearBtn = $('token-clear');
+    const visBtn = $('token-toggle-vis');
+    const syncClearBtn = () => {
+      if (!clearBtn) return;
+      const connected = api.state.serverOk || api.hasManualSecret();
+      clearBtn.hidden = !connected;
+      clearBtn.disabled = !connected;
+    };
+    const setVis = (show) => {
+      input.type = show ? 'text' : 'password';
+      if (visBtn) {
+        visBtn.textContent = show ? 'Hide' : 'Show';
+        visBtn.setAttribute('aria-label', show ? 'Hide token' : 'Show token');
+        visBtn.setAttribute('aria-pressed', String(show));
+      }
+    };
+    if (visBtn) visBtn.onclick = () => setVis(input.type === 'password');
     const open = () => {
       modal._prevFocus = document.activeElement;
       try { input.value = localStorage.getItem('7d.api.secret') || ''; } catch { input.value = ''; }
+      setVis(false);
+      syncClearBtn();
       modal.hidden = false;
       setTimeout(() => { input.focus(); input.select(); }, 30);
     };
     openTokenModal = open;
     const close = () => {
       if (modal.hidden) return;
+      setVis(false);
       modal.hidden = true;
       if (modal._prevFocus && typeof modal._prevFocus.focus === 'function') {
         try { modal._prevFocus.focus(); } catch { /* ignore */ }
@@ -113,15 +133,15 @@ async function boot() {
     $('token-save').onclick = async () => {
       api.setSecret(input.value.trim() || null);
       const ok = await api.init();
-      paintMode(); close();
+      paintMode(); syncClearBtn(); close();
       if (shell.activeView === 'settings') shell.renderSettingsView();
       if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
       if (sidePanels) sidePanels.renderAlerts();
       toast(ok ? 'Connected to server sync' : 'Local mode — changes saved in browser only');
     };
-    $('token-clear').onclick = async () => {
+    clearBtn.onclick = async () => {
       api.setSecret(null); input.value = '';
-      await api.init(); paintMode(); close();
+      await api.init(); paintMode(); syncClearBtn(); close();
       if (shell.activeView === 'settings') shell.renderSettingsView();
       if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
       if (sidePanels) sidePanels.renderAlerts();
@@ -295,6 +315,7 @@ async function boot() {
   // ── EOD alerts + right-rail Active Alerts & Symbol Details drawers ──
   alerts = new AlertsUI(() => tabsStore.active().symbol, () => c7.cursorPrice, {
     getDrawings: () => c7.panes?.[0]?.chart?.serializeDrawings?.() || null,
+    onOpenTokenModal: () => openTokenModal(),
   });
   alerts.onPick = pickSymbol;
   alerts.onBadgeChange = (n) => {
@@ -361,6 +382,11 @@ async function boot() {
   const toggleCleanChart = (force) => {
     const next = typeof force === 'boolean' ? force : !document.body.classList.contains('clean-chart');
     document.body.classList.toggle('clean-chart', next);
+    if (next) {
+      const bd = $('wl-backdrop');
+      if (bd) bd.hidden = true;
+    }
+    rightPanel?.applyState();
     setTimeout(() => c7?.resize(), 30);
     toast(next ? 'Clean chart — press F or Esc to exit' : 'Panels restored');
   };

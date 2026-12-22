@@ -215,8 +215,8 @@ export class WatchlistUI {
         li.innerHTML = `
           <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${logoChip(item.symbol, 'wl-logo')}<span class="sym-txt"><span class="sym-code">${escHtml(item.symbol)}</span>${subHtml}</span></span>
           ${rightHtml}
-          <button class="note-btn" title="Category & note for ${item.symbol}" aria-label="Edit category and note">${iconSvg('edit', { size: 12 })}</button>
-          <button class="rm" title="Remove symbol" aria-label="Remove">${iconSvg('close', { size: 12 })}</button>`;
+          <button type="button" class="note-btn" title="Category & note for ${item.symbol}" aria-label="Edit category and note">${iconSvg('edit', { size: 12 })}</button>
+          <button type="button" class="rm" title="Remove symbol" aria-label="Remove">${iconSvg('close', { size: 12 })}</button>`;
         const tipParts = [item.symbol];
         if (compName) tipParts.push(compName);
         if (item.category) tipParts.push(`Category: ${categoryLabel(item.category)}`);

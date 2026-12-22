@@ -340,7 +340,7 @@ export class Layout7D {
       .swing-hud-layer {position:absolute;inset:0;pointer-events:none;z-index:6}
       .swing-hud-tr,.swing-hud-br {position:absolute;right:68px;display:flex;flex-direction:column;gap:2px;padding:0;background:transparent;border:none;font-family:var(--mono);font-variant-numeric:tabular-nums;text-shadow:var(--hud-shadow);pointer-events:none}
       .swing-hud-tr {top:8px}
-      .swing-hud-br {bottom:32px}
+      .swing-hud-br {bottom:32px;background:var(--hud-scrim,rgba(0,0,0,0.72));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:6px 10px;border-radius:var(--radius,4px);border:1px solid var(--border)}
       .hud-row {display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:11px;line-height:1.3;font-weight:400;pointer-events:auto}
       .hud-k {color:var(--muted)}
       .hud-v {color:var(--text);font-weight:500;text-align:right}

@@ -171,7 +171,7 @@ export class ScanUI {
 
           <div class="sc-search-wrap">
             ${iconSvg('search', { size: 13 })}
-            <input id="sc-text-filter" type="text" value="${esc(this.textQuery)}" placeholder="Search symbol or name..." autocomplete="off">
+            <input id="sc-text-filter" type="text" value="${esc(this.textQuery)}" placeholder="Search symbol or name..." autocomplete="off" aria-label="Search symbol or company name">
           </div>
 
           <div class="sc-right-actions">

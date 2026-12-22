@@ -43,7 +43,7 @@ function sparkSvg(vals, stroke = '#3B82F6', w = 220, h = 42) {
   }).join(' ');
   const lastX = (w - 2).toFixed(1);
   const lastY = (h - 4 - ((clean[clean.length - 1] - min) / span) * (h - 8)).toFixed(1);
-  return `<svg class="me-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+  return `<svg class="me-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
     <polyline fill="none" stroke="${stroke}" stroke-width="1.6" points="${pts}" />
     <circle cx="${lastX}" cy="${lastY}" r="2.5" fill="${stroke}" />
   </svg>`;
