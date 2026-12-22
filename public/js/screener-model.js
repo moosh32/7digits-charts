@@ -179,6 +179,29 @@ export const COLUMN_SETS = {
   },
 };
 
+
+// Ticket 20: simple screener — filter fields grouped into clear categories
+// (search + categories with counts, TradingView-pattern dialog language).
+export const FIELD_CATEGORIES = [
+  { id: 'price', label: 'Price', fields: ['price', 'changePct', 'gapPct', 'distHigh52Pct', 'pctAboveLow52', 'newHigh52'] },
+  { id: 'volume', label: 'Volume', fields: ['volume', 'dollarVolume', 'avgDollarVolume20', 'avgDollarVolume50', 'avgVolume20', 'relVolume', 'hve', 'hv1'] },
+  { id: 'volatility', label: 'Volatility', fields: ['adrPct', 'atrPct'] },
+  { id: 'trend', label: 'Trend / MA', fields: ['priceVsEma20Pct', 'priceVsSma20Pct', 'priceVsSma50Pct', 'priceVsSma200Pct', 'sma20', 'sma50', 'sma200'] },
+  { id: 'performance', label: 'Performance', fields: ['perf5', 'perf21', 'perf63', 'perf126', 'perf252'] },
+  { id: 'strength', label: 'Relative Strength', fields: ['rsRating', 'rsPct21', 'rsPct63', 'rsScoreSpy21', 'rsScoreSpy63', 'rs63vsSpy'] },
+  { id: 'fundamental', label: 'Fundamental', fields: ['marketCap'] },
+];
+export function fieldCategoriesWithCounts(query = '') {
+  const q = String(query || '').trim().toLowerCase();
+  return FIELD_CATEGORIES.map((c) => ({
+    ...c,
+    fields: c.fields.filter((f) => FIELD_DEFS[f] && (!q || FIELD_DEFS[f].label.toLowerCase().includes(q) || f.toLowerCase().includes(q) || c.label.toLowerCase().includes(q))),
+  })).filter((c) => c.fields.length).map((c) => ({ ...c, count: c.fields.length }));
+}
+export function activeFilterCount(criteria = [], orGroups = []) {
+  return (criteria?.length || 0) + (orGroups || []).reduce((n, g) => n + (g?.length || 0), 0);
+}
+
 export function formatChipValue(field, val) {
   if (val == null || !Number.isFinite(Number(val))) return '?';
   const n = Number(val);

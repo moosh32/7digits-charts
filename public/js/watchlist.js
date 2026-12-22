@@ -20,6 +20,8 @@ import {
 const COLORS = [null, 'red', 'orange', 'yellow', 'green', 'blue'];
 const COLS_KEY = '7d.wl.cols.v1';
 const NAMES_KEY = '7d.wl.names.v1';
+const SORT_KEY = '7d.wl.sort.v1';
+export const WL_SORTS = Object.freeze(['manual', 'symbol', 'rs', 'change', 'relVol', 'dollarVol', 'hi52', 'volume', 'atr']);
 const COLUMNS = [
   { k: 'px', label: 'Price', title: 'Last Price' },
   { k: 'chg', label: 'Chg%', title: 'Daily Change %' },
@@ -51,7 +53,7 @@ export class WatchlistUI {
     this.showNames = loadShowNames();
     this.textFilter = '';
     this.tagFilter = '';
-    this.sort = 'manual';
+    try { const s = localStorage.getItem(SORT_KEY); this.sort = WL_SORTS.includes(s) ? s : 'manual'; } catch { this.sort = 'manual'; }
     this.collapsedCats = new Set();
     this._qT = null;
   }
@@ -68,7 +70,7 @@ export class WatchlistUI {
   }
 
   stepSymbol(delta) {
-    const ordered = flattenGroupedSymbols(this.rows());
+    const ordered = this.sort === 'manual' ? flattenGroupedSymbols(this.rows()) : this.rows().map((i) => i.symbol);
     const next = stepWatchlistSymbol(ordered, this.getActiveSymbol(), delta);
     if (next && this.onPick) {
       this.onPick(next);
@@ -89,7 +91,9 @@ export class WatchlistUI {
     }
     sel.onchange = () => { wlStore.activeListId = sel.value; wlStore.save(); this.render(); this.refreshQuotes(); this.onChange(); };
     document.getElementById('wl-filter').oninput = (e) => { this.textFilter = e.target.value.toLowerCase(); this.renderItems(); };
-    document.getElementById('wl-sort').onchange = (e) => { this.sort = e.target.value; this.renderItems(); };
+    const sortSel = document.getElementById('wl-sort');
+    if (sortSel) sortSel.value = this.sort;
+    sortSel.onchange = (e) => { this.sort = e.target.value; try { localStorage.setItem(SORT_KEY, this.sort); } catch { /* */ } this.renderItems(); };
     document.querySelectorAll('#wl-tags .tag-filter').forEach((b) => {
       b.classList.toggle('active', (b.dataset.tag || '') === this.tagFilter);
       b.onclick = () => { this.tagFilter = b.dataset.tag || ''; this.render(); };
@@ -155,6 +159,8 @@ export class WatchlistUI {
     else if (this.sort === 'relVol') items.sort((a, b) => (this.stats[b.symbol]?.relVol ?? -1) - (this.stats[a.symbol]?.relVol ?? -1));
     else if (this.sort === 'atr') items.sort((a, b) => (this.stats[b.symbol]?.atrPct ?? -1) - (this.stats[a.symbol]?.atrPct ?? -1));
     else if (this.sort === 'hi52') items.sort((a, b) => (this.stats[b.symbol]?.distHigh52Pct ?? -1e9) - (this.stats[a.symbol]?.distHigh52Pct ?? -1e9));
+    else if (this.sort === 'rs') items.sort((a, b) => (this.stats[b.symbol]?.rsRating ?? -1) - (this.stats[a.symbol]?.rsRating ?? -1));
+    else if (this.sort === 'dollarVol') items.sort((a, b) => (this.stats[b.symbol]?.dollarVolume ?? -1) - (this.stats[a.symbol]?.dollarVolume ?? -1));
     else if (this.sort === 'volume') items.sort((a, b) => (q[b.symbol]?.volume ?? this.stats[b.symbol]?.volume ?? -1) - (q[a.symbol]?.volume ?? this.stats[a.symbol]?.volume ?? -1));
     return items;
   }
@@ -172,7 +178,7 @@ export class WatchlistUI {
       return;
     }
 
-    const groups = groupWatchlistRows(rows);
+    const groups = this.sort === 'manual' ? groupWatchlistRows(rows) : [{ category: null, label: null, items: rows }];
     const activeSym = this.getActiveSymbol();
 
     for (const grp of groups) {

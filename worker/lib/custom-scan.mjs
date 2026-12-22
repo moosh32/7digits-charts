@@ -4,6 +4,7 @@
 // Stocks/ETFs toggle, RS Rating (1–99), APTR/ADR/EMA20/1W/1M/3M/6M/1Y fields, and provenance.
 import { getRsRating, RS_FORMULA_DOC } from './rs-rating.mjs';
 import { getEarningsProximity } from './themes-engine.mjs';
+import { resolveIndustry } from './industry-overrides.mjs';
 
 const pctAbove = (price, base) =>
     (price != null && base != null && base !== 0) ? (price / base - 1) * 100 : null;
@@ -201,6 +202,8 @@ export function watchlistStats(snap, symbols) {
             changePct: r2(f.chg), gapPct: r2(f.gap),
             volume: f.vol ?? null, relVol: r1(f.relVol), atrPct: r2(f.atrPct),
             distHigh52Pct: r2(FIELDS.distHigh52Pct(f)), newHigh52: FIELDS.newHigh52(f) === 1,
+            rsRating: getRsRating(snap.feats, sym),
+            dollarVolume: (f.vol != null && f.price != null) ? Math.round(f.vol * f.price) : null,
             name: f.name || sym, asOf: snap.asOf || null,
         };
     }
@@ -225,7 +228,7 @@ function rowOf(f, snap, uFeats, earningsDoc) {
         name: f.name,
         etf: Boolean(f.etf),
         sector: f.sector || null,
-        industry: f.industry || null,
+        industry: resolveIndustry(f.s, f.industry),
         price: r2(f.price),
         changePct: r2(f.chg),
         volume: f.vol ?? null,

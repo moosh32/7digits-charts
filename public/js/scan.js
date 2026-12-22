@@ -25,11 +25,14 @@ import {
   summarizeResults,
   buildHeatmapGroups,
   buildProvenanceCsv,
+  fieldCategoriesWithCounts,
+  activeFilterCount,
 } from './screener-model.js';
 
 const LS_COLS = '7d.scan.cols.v1';
 const LS_COLSET = '7d.scan.colset.v1';
 const LS_DENSITY = '7d.scan.density.v1';
+const LS_SORT = '7d.scan.sort.v1';
 const ROW_H_COMFORTABLE = 34;
 const ROW_H_COMPACT = 28;
 const OVERSCAN = 12;
@@ -80,7 +83,7 @@ export class ScanUI {
     this.assetType = 'stocks'; // 'stocks' | 'etfs'
     this.criteria = [];
     this.orGroups = [];
-    this.sort = { field: 'dollarVolume', dir: 'desc' };
+    this.sort = (() => { try { const s = JSON.parse(localStorage.getItem(LS_SORT)); if (s?.field && FIELD_DEFS[s.field]) return { field: s.field, dir: s.dir === 'asc' ? 'asc' : 'desc' }; } catch { /* */ } return { field: 'dollarVolume', dir: 'desc' }; })();
     this.activePresetId = 'full-universe';
     this.activeScreenName = 'Full Universe';
     this.activePrebuilt = null;
@@ -118,13 +121,71 @@ export class ScanUI {
   render() {
     this._renderToolbarAndFilters();
     this._renderResultsArea();
+    this.renderRightPanel();
   }
+  activeFilterCount() { return activeFilterCount(this.criteria, this.orGroups); }
 
   _watchlistMap() {
     const map = new Map();
     const active = wlStore.active();
     for (const it of active?.items || []) map.set(it.symbol, it);
     return map;
+  }
+
+
+  // Ticket 20: screener lives in the right panel too — saved chips, flat
+  // filter rows, badge, top results ticker+logo → chart. Full view stays.
+  renderRightPanel() {
+    const box = document.getElementById('rp-screener-panel');
+    if (!box) return;
+    const r = this.lastResult;
+    const rows = (r?.tickers || []).slice(0, 60);
+    box.innerHTML = `
+      <div class="rp-pane-head"><span class="rp-pane-title">Screener</span>
+        <span class="peers-src num">${r?.count != null ? `${r.count} matches` : ''}</span></div>
+      <div class="rp-pane-sub">${esc(this.activeScreenName || 'Custom')} · Filters (${this.activeFilterCount()})${this.activeFilterCount() ? '' : ' · full universe'}</div>
+      <div class="sc-saved-chips" aria-label="Saved scans and presets">
+        ${QUICK_PRESETS.map((p) => `<button type="button" class="sc-preset${this.activePresetId === p.id ? ' active' : ''}" data-rp-preset="${esc(p.id)}">${esc(p.label)}</button>`).join('')}
+        ${scanStore.scans.map((s) => `<button type="button" class="sc-preset${this.activeScreenName === s.name ? ' active' : ''}" data-rp-saved="${esc(s.id)}">${esc(s.name)}</button>`).join('')}
+      </div>
+      <div class="sc-filter-rows">
+        ${this.criteria.map((c, idx) => `<span class="sc-filter-row"><span class="sc-chip-txt">${esc(formatRuleChip(c))}</span><button type="button" class="sc-chip-x" data-rp-rm="${idx}" aria-label="Remove filter">${iconSvg('close', { size: 11 })}</button></span>`).join('')}
+        <button type="button" class="sc-chip-action" id="rp-sc-add">+ Filter</button>
+        <button type="button" class="sc-chip-action sc-reset" id="rp-sc-reset">Reset</button>
+        <button type="button" class="sc-chip-action" id="rp-sc-full">Full Screener</button>
+      </div>
+      <div class="ind-scan-list">
+        ${this.loading && !rows.length ? '<div class="rp-empty"><span>Scanning full universe...</span></div>'
+          : !rows.length ? '<div class="rp-empty"><span>No results yet — run a scan</span></div>'
+          : rows.map((x) => `
+            <button type="button" class="peer-row" data-rp-sym="${esc(x.symbol)}" title="${esc(`${x.symbol} · ${x.name || ''}`)}">
+              <span class="peer-id">${logoChip(x.symbol, 'wl-logo')}<span class="peer-txt"><b>${esc(x.symbol)}</b><span class="peer-name">${esc(x.industry || x.name || '')}</span></span></span>
+              <span class="peer-vals num"><span class="peer-px">${x.price != null ? formatPrice(x.price) : '—'}</span>
+              <span class="peer-chg ${x.changePct == null ? '' : x.changePct >= 0 ? 'up' : 'dn'}">${x.changePct != null ? `${x.changePct >= 0 ? '+' : ''}${x.changePct.toFixed(2)}%` : '—'}</span></span>
+              <span class="peer-rs num">${x.rsRating ?? '—'}</span>
+            </button>`).join('')}
+      </div>`;
+    box.querySelectorAll('[data-rp-preset]').forEach((b) => { b.onclick = () => {
+      const p = QUICK_PRESETS.find((x) => x.id === b.dataset.rpPreset); if (!p) return;
+      this.activePrebuilt = null; this.activePresetId = p.id; this.activeScreenName = p.label;
+      this.assetType = p.assetType || 'stocks'; this.criteria = structuredClone(p.criteria);
+      this.orGroups = structuredClone(p.orGroups || []); this.sort = p.sort ? { ...p.sort } : this.sort;
+      this.runCurrentScan();
+    }; });
+    box.querySelectorAll('[data-rp-saved]').forEach((b) => { b.onclick = () => {
+      const s = scanStore.scans.find((x) => x.id === b.dataset.rpSaved); if (s) this.loadSavedScreen(s);
+    }; });
+    box.querySelectorAll('[data-rp-rm]').forEach((b) => { b.onclick = () => {
+      this.criteria.splice(Number(b.dataset.rpRm), 1); this.activePresetId = null;
+      this.activeScreenName = 'Custom Screen'; this.runCurrentScan();
+    }; });
+    const add = box.querySelector('#rp-sc-add'); if (add) add.onclick = () => this.openRuleEditor({ mode: 'and-add' });
+    const reset = box.querySelector('#rp-sc-reset'); if (reset) reset.onclick = () => {
+      this.activePrebuilt = null; this.activePresetId = 'full-universe'; this.activeScreenName = 'Full Universe';
+      this.criteria = []; this.orGroups = []; this.runCurrentScan();
+    };
+    const full = box.querySelector('#rp-sc-full'); if (full) full.onclick = () => document.getElementById('btn-scan')?.click();
+    box.querySelectorAll('[data-rp-sym]').forEach((b) => { b.onclick = () => this.onPick && this.onPick(b.dataset.rpSym); });
   }
 
   // ── Top Bar + Prebuilt Drawer + Interactive Filter Chips ──
@@ -198,8 +259,11 @@ export class ScanUI {
         <!-- Optional Collapsible Prebuilt Library (56 English scanners in 6 groups) -->
         ${this.libOpen ? this._renderPrebuiltDrawerHtml() : ''}
 
-        <!-- Row 2: Active Filter Chips (AND + OR groups) & Quick-Add Chips -->
+        <!-- Row 2 (Ticket 20 simple screener): saved-scan chips + flat filter rows -->
         <div class="sc-chips-bar">
+          ${scanStore.scans.length ? `<div class="sc-saved-chips" aria-label="Saved scans">
+            ${scanStore.scans.map((s) => `<button type="button" class="sc-preset${this.activeScreenName === s.name ? ' active' : ''}" data-saved-chip="${esc(s.id)}" title="Run saved scan">${esc(s.name)}</button>`).join('')}
+          </div>` : ''}
           ${isPrebuilt ? `
             <div class="sc-prebuilt-banner">
               <span class="sc-pb-pill">Prebuilt: <b>${esc(this.activePrebuilt.name)}</b></span>
@@ -207,38 +271,26 @@ export class ScanUI {
               <button type="button" class="sc-chip-action" id="sc-exit-prebuilt">Switch to Custom Filters</button>
             </div>
           ` : `
-            <div class="sc-chips-row">
+            <div class="sc-filter-rows" aria-label="Active filters">
+              <span class="sc-filter-badge num" title="Active filters">Filters (${this.activeFilterCount()})</span>
               ${this.criteria.map((c, idx) => `
-                <span class="sc-chip active" data-edit-and="${idx}" title="${esc(FIELD_DEFS[c.field]?.desc || c.field)} — click to edit">
+                <span class="sc-filter-row" data-edit-and="${idx}" title="${esc(FIELD_DEFS[c.field]?.desc || c.field)} — click to edit">
                   <span class="sc-chip-txt">${esc(formatRuleChip(c))}</span>
                   <button type="button" class="sc-chip-x" data-rm-and="${idx}" aria-label="Remove filter">${iconSvg('close', { size: 11 })}</button>
                 </span>
               `).join('')}
-
-              ${this.orGroups.map((g, gi) => `
-                <div class="sc-or-block">
-                  <span class="sc-or-badge">OR</span>
-                  ${g.map((c, ri) => `
-                    ${ri > 0 ? '<span class="sc-or-sep">or</span>' : ''}
-                    <span class="sc-chip active or-chip" data-edit-or="${gi}:${ri}" title="${esc(FIELD_DEFS[c.field]?.desc || c.field)} — click to edit">
-                      <span class="sc-chip-txt">${esc(formatRuleChip(c))}</span>
-                      <button type="button" class="sc-chip-x" data-rm-or="${gi}:${ri}" aria-label="Remove OR rule">${iconSvg('close', { size: 11 })}</button>
-                    </span>
-                  `).join('')}
-                  <button type="button" class="sc-or-add" data-add-or-rule="${gi}" title="Add alternative condition to this OR block">+ Rule</button>
-                  <button type="button" class="sc-chip-x sc-or-rm" data-rm-or-group="${gi}" title="Remove OR block" aria-label="Remove OR group">${iconSvg('close', { size: 11 })}</button>
-                </div>
-              `).join('')}
-
-              ${QUICK_CHIP_FIELDS.filter((q) => !activeFields.has(q.field)).slice(0, 8).map((q) => `
+              ${this.orGroups.flatMap((g, gi) => g.map((c, ri) => `
+                <span class="sc-filter-row" data-edit-or="${gi}:${ri}" title="${esc(FIELD_DEFS[c.field]?.desc || c.field)} — click to edit">
+                  <span class="sc-chip-txt">${esc(formatRuleChip(c))}</span>
+                  <button type="button" class="sc-chip-x" data-rm-or="${gi}:${ri}" aria-label="Remove filter">${iconSvg('close', { size: 11 })}</button>
+                </span>
+              `)).join('')}
+              ${QUICK_CHIP_FIELDS.filter((q) => !activeFields.has(q.field)).slice(0, 6).map((q) => `
                 <button type="button" class="sc-chip muted" data-quick-field="${esc(q.field)}" title="${esc(FIELD_DEFS[q.field]?.desc || q.label)}">
-                  <span>${esc(q.label)}</span>
-                  ${iconSvg('chevronDown', { size: 11 })}
+                  <span>+ ${esc(q.label)}</span>
                 </button>
               `).join('')}
-
               <button type="button" class="sc-chip-action" id="sc-add-filter">+ Filter</button>
-              <button type="button" class="sc-chip-action" id="sc-add-or">+ OR Group</button>
               <button type="button" class="sc-chip-action sc-reset" id="sc-reset-filters" title="Clear all filters and scan entire universe">Reset</button>
             </div>
           `}
@@ -247,6 +299,7 @@ export class ScanUI {
     `;
 
     this._bindToolbarEvents(root);
+    this.renderRightPanel();
   }
 
   _renderPrebuiltDrawerHtml() {
@@ -325,6 +378,9 @@ export class ScanUI {
       };
     }
 
+    root.querySelectorAll('[data-saved-chip]').forEach((b) => {
+      b.onclick = () => { const s = scanStore.scans.find((x) => x.id === b.dataset.savedChip); if (s) this.loadSavedScreen(s); };
+    });
     const saveBtn = root.querySelector('#sc-save-btn');
     if (saveBtn) saveBtn.onclick = () => this.openSaveDialog();
 
@@ -490,12 +546,14 @@ export class ScanUI {
     dialog(title, (box, close) => {
       const body = document.createElement('div');
       body.className = 'sc-rule-modal';
-      const fieldKeys = Object.keys(FIELD_DEFS);
+      const fieldOptions = (q = '') => fieldCategoriesWithCounts(q).map((c) =>
+        `<optgroup label="${esc(c.label)} (${c.count})">${c.fields.map((k) => `<option value="${esc(k)}"${k === initial.field ? ' selected' : ''}>${esc(FIELD_DEFS[k].label)}</option>`).join('')}</optgroup>`).join('');
       body.innerHTML = `
+        <label>Search fields
+          <input id="rm-field-search" type="text" placeholder="Search filter fields..." autocomplete="off" aria-label="Search filter fields">
+        </label>
         <label>Field
-          <select id="rm-field">
-            ${fieldKeys.map((k) => `<option value="${esc(k)}"${k === initial.field ? ' selected' : ''}>${esc(FIELD_DEFS[k].label)}</option>`).join('')}
-          </select>
+          <select id="rm-field">${fieldOptions()}</select>
         </label>
         <div id="rm-desc" class="sc-rule-desc"></div>
         <div class="sc-rule-grid">
@@ -535,6 +593,13 @@ export class ScanUI {
       const syncDesc = () => {
         descEl.textContent = FIELD_DEFS[fSel.value]?.desc || '';
         v2Wrap.style.display = oSel.value === 'between' ? '' : 'none';
+      };
+      const fSearch = body.querySelector('#rm-field-search');
+      if (fSearch) fSearch.oninput = () => {
+        const cur = fSel.value;
+        fSel.innerHTML = fieldOptions(fSearch.value);
+        if ([...fSel.options].some((o) => o.value === cur)) fSel.value = cur;
+        syncDesc();
       };
       fSel.onchange = syncDesc;
       oSel.onchange = syncDesc;
@@ -670,6 +735,7 @@ export class ScanUI {
 
   // ── Scan Execution ──
   async runCurrentScan() {
+    try { if (this.sort) localStorage.setItem(LS_SORT, JSON.stringify(this.sort)); } catch { /* */ }
     const seq = ++this._runSeq;
     this.loading = true;
     this._renderToolbarAndFilters();

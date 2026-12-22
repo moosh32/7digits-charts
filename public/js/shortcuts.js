@@ -1,4 +1,5 @@
-// shortcuts.js — global keyboard: Ctrl+K, Alt+1..7, Alt+T/W/[/]/A, D/W/M, T/H/F, Esc, Delete, ?.
+// shortcuts.js — global keyboard: type-anywhere symbol search, Ctrl+K, Alt+1..7, Esc, Delete, ?.
+import { isTypeAnywhereKey } from './owner-ui.js';
 const VIEW_KEYS = {
   '1': 'game-plan',
   '2': 'workspace',
@@ -80,6 +81,14 @@ export function wireShortcuts(ctx) {
       return;
     }
     if (e.key === '?') { openHelp(); return; }
+
+    // Ticket 20: type anywhere -> symbol search opens prefilled (zero clicks).
+    // Plain letters/digits only; never in inputs/textareas/Pine/modal (checked above).
+    if (isTypeAnywhereKey(e, { inInput, isContentEditable: document.activeElement?.isContentEditable, searchOpen: ctx.search.isOpen })) {
+      e.preventDefault();
+      ctx.search.open(e.key.toUpperCase());
+      return;
+    }
 
     // Screener keyboard navigation (Arrows + Enter open chart)
     const activeView = ctx.shell ? ctx.shell.activeView : (document.getElementById('scan-view').hidden ? 'workspace' : 'screener');

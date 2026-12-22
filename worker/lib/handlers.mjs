@@ -7,6 +7,7 @@ import {
     cacheGet, cacheSet, INTRADAY_TTL, DAILY_TTL, SEARCH_TTL, QUOTE_TTL,
 } from './market.mjs';
 import { listScanners, runScanner } from '../../server/scans/definitions.mjs';
+import { resolveIndustry } from './industry-overrides.mjs';
 import {
     validateScanBody, runCustomScan, watchlistStats, ScanValidationError,
     listCustomScans, saveCustomScan, updateCustomScan, deleteCustomScan, getCustomScan,
@@ -177,7 +178,7 @@ export function hSymbolInfo(params, deps) {
             exclusionReason: excl ? excl.reason : null,
             universeId: snap?.universeId || 'us-eod-legacy',
             sector: f?.sector || meta?.sector || null,
-            industry: f?.industry || meta?.industry || null,
+            industry: resolveIndustry(symbol, f?.industry || meta?.industry || null),
             country: meta?.country || null,
             ipoYear: meta?.ipoYear || null,
             metadataSource: (f?.sector || meta?.sector) ? (snap?.metadataSource || deps.sectorMeta?.source || 'Nasdaq Screener API') : null,

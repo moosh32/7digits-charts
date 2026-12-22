@@ -3,6 +3,7 @@
 // Strict honesty rule: Sectors & Industries come ONLY from real snapshot metadata (Nasdaq Screener API).
 // Curated Themes are explicitly labeled ETF baskets that Israel can edit locally — never fabricated stock membership.
 import { buildUniverseRsMap } from './rs-rating.mjs';
+import { resolveIndustry } from './industry-overrides.mjs';
 
 // 32 liquid sector & thematic ETFs — all verified present in snapshot etfFeats.
 // Labeled explicitly in UI as editable curated ETF baskets.
@@ -184,7 +185,7 @@ export function buildGroupSummary(snap, opts = {}) {
 
   for (const sym of stockKeys) {
     const f = feats[sym];
-    const groupName = mode === 'industry' ? f.industry : f.sector;
+    const groupName = mode === 'industry' ? resolveIndustry(sym, f.industry) : f.sector;
     if (!groupName) continue;
     classifiedCount++;
     if (!buckets.has(groupName)) buckets.set(groupName, []);
@@ -240,7 +241,7 @@ export function buildGroupSummary(snap, opts = {}) {
       relVol: r2(f.relVol),
       dollarVolume: (isNum(f.vol) && isNum(f.price)) ? Math.round(f.vol * f.price) : null,
       sector: f.sector || null,
-      industry: f.industry || null,
+      industry: resolveIndustry(f.s, f.industry),
     }));
 
     const hMap = { '1D': p1d, '1W': p5, '1M': p21, '3M': p63, '6M': p126, '1Y': p252 };

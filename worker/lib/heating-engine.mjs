@@ -39,6 +39,7 @@
 //     upDownVolRatio = sum(vol where chg > 0) / sum(vol where chg < 0) (null if no down volume).
 
 import { buildUniverseRsMap } from './rs-rating.mjs';
+import { resolveIndustry, industryOverrideSource } from './industry-overrides.mjs';
 import { DEFAULT_CURATED_THEMES } from './themes-engine.mjs';
 import {
   SECTOR_ROT_DOC,
@@ -357,10 +358,11 @@ export function buildIndustryRotation(snap, opts = {}) {
   let classifiedCount = 0;
   for (const sym of stockKeys) {
     const f = feats[sym];
-    if (!f?.industry) continue;
+    const ind = resolveIndustry(sym, f?.industry);
+    if (!ind) continue;
     classifiedCount++;
-    if (!buckets.has(f.industry)) buckets.set(f.industry, []);
-    buckets.get(f.industry).push({ f, rs: stockRsMap.get(sym) ?? null });
+    if (!buckets.has(ind)) buckets.set(ind, []);
+    buckets.get(ind).push({ f, rs: stockRsMap.get(sym) ?? null });
   }
 
   const totalAllIndustries = buckets.size;
@@ -824,7 +826,8 @@ export function getRotationMembers(snap, kind, name, limit = 120) {
   const members = [];
   for (const sym of Object.keys(feats)) {
     const f = feats[sym];
-    if (f?.[field] !== name) continue;
+    const grp = field === 'industry' ? resolveIndustry(sym, f?.industry) : f?.[field];
+    if (grp !== name) continue;
     const offHigh52 = (isNum(f.hi52) && f.hi52 > 0 && isNum(f.price)) ? ((f.price / f.hi52 - 1) * 100) : null;
     members.push({
       symbol: f.s,
@@ -852,8 +855,9 @@ export function getRotationMembers(snap, kind, name, limit = 120) {
 }
 
 // ── 5) Industry Peers for Right Panel (Ticket 12) ────────────────────────────
+export const PEER_SORTS = Object.freeze(['rs', 'chg', 'perf5', 'relVol', 'dollarVol', 'dist52w']);
 export function sortPeersList(rows, sort = 'rs') {
-  const key = sort === 'chg' ? 'chg' : sort === 'perf5' ? 'perf5' : 'rsRating';
+  const key = { chg: 'chg', perf5: 'perf5', relVol: 'relVol', dollarVol: 'dollarVolume', dist52w: 'offHigh52Pct' }[sort] || 'rsRating';
   return [...(rows || [])].sort((a, b) => {
     const av = a[key], bv = b[key];
     const aOk = isNum(av), bOk = isNum(bv);
@@ -869,12 +873,12 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
   const sym = String(rawSymbol || '').trim().toUpperCase();
   if (!snap || !sym) return null;
   const feats = snap.feats || {};
-  const sort = ['rs', 'chg', 'perf5'].includes(String(opts.sort || 'rs').toLowerCase())
-    ? String(opts.sort || 'rs').toLowerCase()
+  const sort = PEER_SORTS.includes(String(opts.sort || 'rs'))
+    ? String(opts.sort || 'rs')
     : 'rs';
   const limit = Math.max(10, Math.min(300, Number(opts.limit) || 120));
   const f = feats[sym] || null;
-  const industry = f?.industry || null;
+  const industry = resolveIndustry(sym, f?.industry);
 
   if (!industry) {
     return {
@@ -904,7 +908,7 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
   const all = [];
   for (const s of Object.keys(feats)) {
     const row = feats[s];
-    if (row?.industry !== industry) continue;
+    if (resolveIndustry(s, row?.industry) !== industry) continue;
     all.push({
       symbol: row.s || s,
       name: row.name || s,
@@ -915,6 +919,7 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
       perf63: r2(row.perf63),
       rsRating: rsMap.get(s) ?? null,
       relVol: r2(row.relVol),
+      dollarVolume: (isNum(row.vol) && isNum(row.price)) ? Math.round(row.vol * row.price) : null,
       marketCap: isNum(row.mcap) ? row.mcap : null,
       offHigh52Pct: (isNum(row.hi52) && row.hi52 > 0 && isNum(row.price)) ? r2((row.price / row.hi52 - 1) * 100) : null,
     });
@@ -943,7 +948,7 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
     peerCount: others.length,
     sort,
     asOf: snap.asOf || null,
-    source: snap.metadataSource ? `EOD Snapshot + ${snap.metadataSource}` : 'EOD Snapshot',
+    source: industryOverrideSource(sym) || (snap.metadataSource ? `EOD Snapshot + ${snap.metadataSource}` : 'EOD Snapshot'),
     peers: others.slice(0, limit),
   };
 }

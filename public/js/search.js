@@ -23,12 +23,17 @@ export class SearchUI {
     if (this.input) this.input.placeholder = 'Jump to ticker, screen, saved scan, or plan...';
   }
 
-  open() {
+  open(initial = '') {
     this._prevFocus = document.activeElement;
     this.modal.hidden = false;
-    this.input.value = '';
-    this.renderPalette('');
-    setTimeout(() => this.input.focus(), 30);
+    this.input.value = String(initial || '');
+    this.renderPalette(this.input.value.trim());
+    setTimeout(() => {
+      this.input.focus();
+      const v = this.input.value;
+      try { this.input.setSelectionRange(v.length, v.length); } catch { /* */ }
+      if (v.trim()) this.input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, 30);
   }
   close() {
     if (this.modal.hidden) return;
