@@ -17,7 +17,8 @@ export const MAX_DETAILS_RATIO = 0.62;
 export const DEFAULT_PANEL_WIDTH = 280;
 export const MIN_PANEL_WIDTH = 240;
 export const MAX_PANEL_WIDTH = 440;
-export const RP_TABS = Object.freeze(['watchlist', 'peers', 'details', 'alerts']);
+export const RP_TABS = Object.freeze(['watchlist', 'screener', 'industries', 'peers', 'details', 'alerts']);
+export const PEER_SORT_IDS = Object.freeze(['rs', 'chg', 'perf5', 'relVol', 'dollarVol', 'dist52w']);
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,7 +61,7 @@ export function loadRightPanelPrefs(storage = null) {
       const h = Number(st.getItem(LS_RP_DETAILS_H));
       if (Number.isFinite(h) && h > 0) detailsH = h;
       const ps = st.getItem(LS_PEERS_SORT);
-      if (['rs', 'chg', 'perf5'].includes(ps)) peersSort = ps;
+      if (PEER_SORT_IDS.includes(ps)) peersSort = ps;
     } catch { /* ignore */ }
   }
   return { tab, collapsed, detailsH: clampDetailsHeight(detailsH), peersSort };
@@ -115,7 +116,7 @@ export class IndustryPeersUI {
   }
 
   setSort(sort) {
-    if (!['rs', 'chg', 'perf5'].includes(sort)) return;
+    if (!PEER_SORT_IDS.includes(sort)) return;
     this.sort = sort;
     saveRightPanelPref(LS_PEERS_SORT, sort);
     if (this.symbol) this.updateSymbol(this.symbol);
@@ -127,8 +128,8 @@ export class IndustryPeersUI {
     const d = this.data;
     const sym = this.symbol || '—';
     const dateStr = d?.asOf ? formatSnapshotDate(d.asOf) : '';
-    const metricKey = this.sort === 'perf5' ? 'perf5' : 'chg';
-    const metricLbl = this.sort === 'perf5' ? '1W' : '1D';
+    const metricKey = { perf5: 'perf5', relVol: 'relVol', dollarVol: 'dollarVolume', dist52w: 'offHigh52Pct' }[this.sort] || 'chg';
+    const metricLbl = { perf5: '1W', relVol: 'RVol', dollarVol: '$Vol', dist52w: '52wH' }[this.sort] || '1D';
 
     box.innerHTML = `
       <div class="rp-pane-head">
@@ -148,6 +149,9 @@ export class IndustryPeersUI {
           <button type="button" data-peer-sort="rs" class="${this.sort === 'rs' ? 'active' : ''}">RS</button>
           <button type="button" data-peer-sort="chg" class="${this.sort === 'chg' ? 'active' : ''}">1D</button>
           <button type="button" data-peer-sort="perf5" class="${this.sort === 'perf5' ? 'active' : ''}">1W</button>
+          <button type="button" data-peer-sort="relVol" class="${this.sort === 'relVol' ? 'active' : ''}">RVol</button>
+          <button type="button" data-peer-sort="dollarVol" class="${this.sort === 'dollarVol' ? 'active' : ''}">$Vol</button>
+          <button type="button" data-peer-sort="dist52w" class="${this.sort === 'dist52w' ? 'active' : ''}">52wH</button>
         </div>
         <span class="peers-src num">${d?.source ? esc(d.source) : 'EOD'}${dateStr ? ` · ${esc(dateStr)}` : ''}</span>
       </div>
@@ -164,7 +168,8 @@ export class IndustryPeersUI {
           : !d.peers?.length ? `<div class="rp-empty"><span>Only listed stock in ${esc(d.industry)}</span><button type="button" class="rp-empty-act" data-peer-action="screener">Open Screener</button></div>`
           : d.peers.map((p) => {
               const mv = p[metricKey];
-              const cls = mv == null ? '' : mv >= 0 ? 'up' : 'dn';
+              const cls = mv == null || metricKey === 'relVol' || metricKey === 'dollarVolume' ? '' : mv >= 0 ? 'up' : 'dn';
+              const mvTxt = mv == null ? '—' : metricKey === 'relVol' ? `${mv.toFixed(1)}x` : metricKey === 'dollarVolume' ? `$${(mv / 1e6).toFixed(1)}M` : formatSignedPct(mv);
               return `
                 <button type="button" class="peer-row" data-peer-sym="${esc(p.symbol)}" title="${esc(`${p.symbol} · ${p.name}`)}">
                   <span class="peer-id">
@@ -176,7 +181,7 @@ export class IndustryPeersUI {
                   </span>
                   <span class="peer-vals num">
                     <span class="peer-px">${p.price != null ? formatPrice(p.price) : '—'}</span>
-                    <span class="peer-chg ${cls}">${mv != null ? formatSignedPct(mv) : '—'}</span>
+                    <span class="peer-chg ${cls}">${mvTxt}</span>
                   </span>
                   <span class="peer-rs ${rsPillClass(p.rsRating)} num">${p.rsRating ?? '—'}</span>
                 </button>
@@ -344,6 +349,8 @@ export class RightPanelUI {
 
     const panes = {
       watchlist: document.getElementById('rp-pane-watchlist'),
+      screener: document.getElementById('rp-pane-screener'),
+      industries: document.getElementById('rp-pane-industries'),
       peers: document.getElementById('rp-pane-peers'),
       details: document.getElementById('rp-pane-details'),
       alerts: document.getElementById('rp-pane-alerts'),

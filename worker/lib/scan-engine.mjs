@@ -3,6 +3,7 @@
 // save/load) and the Cloudflare worker (returns the snapshot object; the
 // worker persists it to KV).
 import { computeFeatures } from './features.mjs';
+import { resolveIndustry } from './industry-overrides.mjs';
 import LEVERAGED_ETFS from './leveraged-etfs.json' with { type: 'json' };
 
 export { computeFeatures };
@@ -286,7 +287,7 @@ export async function buildSnapshot(prev = null, log = () => {}, opts = {}) {
         const m = metaBySym[u.s] || {};
         const mcap = m.mcap || u.mcap || prev?.feats?.[u.s]?.mcap || 0;
         const sector = m.sector || u.sector || prev?.feats?.[u.s]?.sector || null;
-        const industry = m.industry || u.industry || prev?.feats?.[u.s]?.industry || null;
+        const industry = resolveIndustry(u.s, m.industry || u.industry || prev?.feats?.[u.s]?.industry || null);
         const feat = computeFeatures(u.s, u.n, res.bars, {
             mcap,
             etf: res.etf,
@@ -387,7 +388,7 @@ export async function buildSnapshotFromBars(prev, barsMap, log = () => {}) {
         if (!raw.length) continue;
         const bars = raw.map((a) => ({ time: a[0], open: a[1], high: a[2], low: a[3], close: a[4], volume: a[5] }));
         const mcap = u.mcap || prev?.feats?.[u.s]?.mcap || 0;
-        const f = computeFeatures(u.s, u.n, bars, { mcap, etf: false, spy: spyMap, sector: prev?.feats?.[u.s]?.sector || null, industry: prev?.feats?.[u.s]?.industry || null, minBars: 2 });
+        const f = computeFeatures(u.s, u.n, bars, { mcap, etf: false, spy: spyMap, sector: prev?.feats?.[u.s]?.sector || null, industry: resolveIndustry(u.s, prev?.feats?.[u.s]?.industry || null), minBars: 2 });
         if (f) { feats[f.s] = f; ok++; }
     }
     const prevFeats = prev?.feats || {};

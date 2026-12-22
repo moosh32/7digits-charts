@@ -20,6 +20,7 @@ import { MarketEnvUI } from './market-env.js';
 import { CotDrawer } from './cot-drawer.js';
 import { FocusDockUI, SymbolSidePanelsUI } from './workspace-panels.js';
 import { RightPanelUI, IndustryPeersUI } from './right-panel.js';
+import { IndustryScannerUI } from './owner-ui.js';
 import { snapshotStore } from './snapshot-store.js';
 import { themeStore } from './theme-store.js';
 import { ThemeSwitcherPopover } from './theme-ui.js';
@@ -203,10 +204,13 @@ async function boot() {
     api,
     onPickSymbol: pickSymbol,
   });
+  const industryScanner = new IndustryScannerUI({ api, onPickSymbol: pickSymbol });
   rightPanel = new RightPanelUI({
     onResize: () => setTimeout(() => c7.resize(), 30),
     onTabOpen: (tabId) => {
       if (tabId === 'peers') peersUI.updateSymbol(tabsStore.active()?.symbol);
+      if (tabId === 'industries') industryScanner.refresh();
+      if (tabId === 'screener' && scan) { scan.ensureLoaded(); scan.renderRightPanel(); }
       if (tabId === 'alerts') sidePanels?.renderAlerts();
       if (tabId === 'details') sidePanels?.renderDetails(false);
     },
