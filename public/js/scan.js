@@ -1152,6 +1152,7 @@ export class ScanUI {
     const slice = stage.querySelector('#sc-vt-slice');
     this._vRows = rows;
     this._vScrollEl = viewport;
+    this._vSlice = slice;
 
     const renderSlice = () => {
       const wlMap = this._watchlistMap();
@@ -1221,14 +1222,27 @@ export class ScanUI {
     if (!rows.length) return null;
     const idx = this._activeSym ? rows.findIndex((r) => r.symbol === this._activeSym) : -1;
     const nextIdx = idx < 0 ? (delta >= 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, idx + delta));
+    const prevSym = this._activeSym;
     this._activeSym = rows[nextIdx].symbol;
     const rowH = this.density === 'compact' ? ROW_H_COMPACT : ROW_H_COMFORTABLE;
     const vp = this._vScrollEl;
+    let scrolled = false;
     if (vp) {
       const top = nextIdx * rowH;
       const vh = vp.clientHeight || 560;
-      if (top < vp.scrollTop + 32) vp.scrollTop = Math.max(0, top - 32);
-      else if (top + rowH > vp.scrollTop + vh) vp.scrollTop = top + rowH - vh + 12;
+      if (top < vp.scrollTop + 32) { vp.scrollTop = Math.max(0, top - 32); scrolled = true; }
+      else if (top + rowH > vp.scrollTop + vh) { vp.scrollTop = top + rowH - vh + 12; scrolled = true; }
+    }
+    // Fast path: same virtual window, only move the active class (O(1), no innerHTML rebuild).
+    if (!scrolled && this._vSlice) {
+      const nextEl = this._vSlice.querySelector(`.sc-vt-row[data-sym="${CSS.escape(this._activeSym)}"]`);
+      if (nextEl) {
+        if (prevSym && prevSym !== this._activeSym) {
+          this._vSlice.querySelector(`.sc-vt-row[data-sym="${CSS.escape(prevSym)}"]`)?.classList.remove('active-row');
+        }
+        nextEl.classList.add('active-row');
+        return this._activeSym;
+      }
     }
     this._vRenderSlice?.();
     return this._activeSym;
