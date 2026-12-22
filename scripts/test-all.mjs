@@ -31,6 +31,7 @@ const SUITES = [
   { name: 'audit-round3', file: 'audit-round3-test.mjs' },
   { name: 'audit-round4', file: 'audit-round4-test.mjs' },
   { name: 'ticket20', file: 'ticket20-test.mjs' },
+  { name: 'indicators', file: 'indicators-test.mjs' },
 ];
 
 let passed = 0;

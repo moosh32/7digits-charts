@@ -8,6 +8,7 @@ import { ScanUI, showScanView, registerScanViewHandler } from './scan.js';
 import { SearchUI } from './search.js';
 import { AlertsUI } from './alerts.js';
 import { PineUI } from './pine.js';
+import { IndicatorsUI } from './indicators-ui.js';
 import { wireShortcuts } from './shortcuts.js';
 import { iconSvg } from './icons.js';
 import { PlatformShell } from './shell.js';
@@ -317,6 +318,10 @@ async function boot() {
     () => scan.lastResult,
     pickSymbol);
   pine.wire();
+  const indicatorsUI = new IndicatorsUI({
+    c7, tabs, getTab: () => tabsStore.active(), saveTab: () => tabsStore.save(),
+  });
+  indicatorsUI.wire();
 
   // ── EOD alerts + right-rail Active Alerts & Symbol Details drawers ──
   alerts = new AlertsUI(() => tabsStore.active().symbol, () => c7.cursorPrice, {

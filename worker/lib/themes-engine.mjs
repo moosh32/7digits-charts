@@ -185,7 +185,7 @@ export function buildGroupSummary(snap, opts = {}) {
 
   for (const sym of stockKeys) {
     const f = feats[sym];
-    const groupName = mode === 'industry' ? resolveIndustry(sym, f.industry) : f.sector;
+    const groupName = mode === 'industry' ? resolveIndustry(sym, f.industry, f.name) : f.sector;
     if (!groupName) continue;
     classifiedCount++;
     if (!buckets.has(groupName)) buckets.set(groupName, []);
@@ -241,7 +241,7 @@ export function buildGroupSummary(snap, opts = {}) {
       relVol: r2(f.relVol),
       dollarVolume: (isNum(f.vol) && isNum(f.price)) ? Math.round(f.vol * f.price) : null,
       sector: f.sector || null,
-      industry: resolveIndustry(f.s, f.industry),
+      industry: resolveIndustry(f.s, f.industry, f.name),
     }));
 
     const hMap = { '1D': p1d, '1W': p5, '1M': p21, '3M': p63, '6M': p126, '1Y': p252 };

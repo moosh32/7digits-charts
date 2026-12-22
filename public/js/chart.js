@@ -12,6 +12,7 @@ import { iconSvg } from './icons.js';
 import { computeSwingHudMetrics, buildPlanOverlayPine } from './swing-hud.js';
 import { formatPrice, formatCompact, formatSnapshotDate, getUsMarketSession } from './metrics.js';
 import { themeStore, buildVelaTheme } from './theme-store.js';
+import { INDICATOR_BY_ID } from './indicators.js';
 
 export const SEVEN_D_THEME = buildVelaTheme({ themeId: 'midnight' });
 
@@ -26,21 +27,9 @@ export const PRICE_STYLES = [
 const TOOL_TYPES = new Set(drawingTypes().map((d) => d.type));
 export function drawingToolExists(t) { return TOOL_TYPES.has(t); }
 
-// Pine fallback overlays (used only when no matching native indicator exists)
-const PINE_SRC = {
-  ma20: `//@version=6
-indicator("MA 20", overlay=true)
-plot(ta.sma(close, 20), "MA20", color.new(#3b82f6, 0), 2)`,
-  ma50: `//@version=6
-indicator("MA 50", overlay=true)
-plot(ta.sma(close, 50), "MA50", color.new(#3b82f6, 0), 2)`,
-  ema20: `//@version=6
-indicator("EMA 20", overlay=true)
-plot(ta.ema(close, 20), "EMA20", color.new(#f59e0b, 0), 2)`,
-  volume: `//@version=6
-indicator("Volume", overlay=false)
-plot(volume, "Volume", close >= open ? color.new(#22c55e, 25) : color.new(#ef4444, 25), 1, plot.style_columns)`,
-};
+// Built-in indicators render from the Pine catalog (indicators.js);
+// native Vela indicators are used only as a fast path for MA/EMA toggles.
+const pineSourceFor = (key) => INDICATOR_BY_ID[key]?.source || null;
 
 export class Chart7D {
   constructor(el) {
@@ -132,10 +121,8 @@ export class Chart7D {
       const find = (...needles) => list.find((i) => needles.some((n) => (i.type + ' ' + i.title).toLowerCase().includes(n)));
       const ma = find('sma', 'moving average', ' simple');
       const ema = find('ema', 'exponential');
-      const vol = find('volume');
       if (ma) { this.nativeMap.ma20 = ma.type; this.nativeMap.ma50 = ma.type; }
       if (ema) this.nativeMap.ema20 = ema.type;
-      if (vol) this.nativeMap.volume = vol.type;
     } catch (e) { console.warn('native indicator probe failed', e); }
   }
 
@@ -157,20 +144,20 @@ export class Chart7D {
     const nativeType = this.nativeMap[key];
     try {
       if (nativeType) {
-        const inputs = key === 'ma50' ? { length: 50 } : key === 'volume' ? {} : { length: 20 };
+        const inputs = key === 'ma50' ? { length: 50 } : { length: 20 };
         const h = this.chart.addNativeIndicator(nativeType, { inputs });
         this.indHandles[key] = h; this.indKind[key] = 'native';
-      } else if (this.pineReady && PINE_SRC[key]) {
-        const h = this.chart.addIndicator(PINE_SRC[key]);
+      } else if (this.pineReady && pineSourceFor(key)) {
+        const h = this.chart.addIndicator(pineSourceFor(key));
         this.indHandles[key] = h; this.indKind[key] = 'pine';
       } else {
         return false;
       }
       return true;
     } catch (e) {
-      if (nativeType && this.pineReady && PINE_SRC[key]) {
+      if (nativeType && this.pineReady && pineSourceFor(key)) {
         try {
-          const h = this.chart.addIndicator(PINE_SRC[key]);
+          const h = this.chart.addIndicator(pineSourceFor(key));
           this.indHandles[key] = h; this.indKind[key] = 'pine'; return true;
         } catch (e2) { console.warn('pine fallback failed', e2); }
       }
@@ -195,6 +182,16 @@ export class Chart7D {
     }
   }
   trackPine(key, handle) { this.indHandles[key] = handle; this.indKind[key] = 'pine'; }
+  removePineBySource(source) {
+    let removed = 0;
+    for (const [k, h] of Object.entries(this.indHandles)) {
+      if (h.source === source) {
+        try { h.remove(); } catch { /* gone */ }
+        delete this.indHandles[k]; removed++;
+      }
+    }
+    return removed;
+  }
 
   // ── drawings ──
   armTool(tool) {

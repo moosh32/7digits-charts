@@ -358,7 +358,7 @@ export function buildIndustryRotation(snap, opts = {}) {
   let classifiedCount = 0;
   for (const sym of stockKeys) {
     const f = feats[sym];
-    const ind = resolveIndustry(sym, f?.industry);
+    const ind = resolveIndustry(sym, f?.industry, f?.name);
     if (!ind) continue;
     classifiedCount++;
     if (!buckets.has(ind)) buckets.set(ind, []);
@@ -826,7 +826,7 @@ export function getRotationMembers(snap, kind, name, limit = 120) {
   const members = [];
   for (const sym of Object.keys(feats)) {
     const f = feats[sym];
-    const grp = field === 'industry' ? resolveIndustry(sym, f?.industry) : f?.[field];
+    const grp = field === 'industry' ? resolveIndustry(sym, f?.industry, f?.name) : f?.[field];
     if (grp !== name) continue;
     const offHigh52 = (isNum(f.hi52) && f.hi52 > 0 && isNum(f.price)) ? ((f.price / f.hi52 - 1) * 100) : null;
     members.push({
@@ -878,7 +878,7 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
     : 'rs';
   const limit = Math.max(10, Math.min(300, Number(opts.limit) || 120));
   const f = feats[sym] || null;
-  const industry = resolveIndustry(sym, f?.industry);
+  const industry = resolveIndustry(sym, f?.industry, f?.name);
 
   if (!industry) {
     return {
@@ -908,7 +908,7 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
   const all = [];
   for (const s of Object.keys(feats)) {
     const row = feats[s];
-    if (resolveIndustry(s, row?.industry) !== industry) continue;
+    if (resolveIndustry(s, row?.industry, row?.name) !== industry) continue;
     all.push({
       symbol: row.s || s,
       name: row.name || s,
@@ -948,7 +948,7 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
     peerCount: others.length,
     sort,
     asOf: snap.asOf || null,
-    source: industryOverrideSource(sym) || (snap.metadataSource ? `EOD Snapshot + ${snap.metadataSource}` : 'EOD Snapshot'),
+    source: industryOverrideSource(sym, f?.name) || (snap.metadataSource ? `EOD Snapshot + ${snap.metadataSource}` : 'EOD Snapshot'),
     peers: others.slice(0, limit),
   };
 }
