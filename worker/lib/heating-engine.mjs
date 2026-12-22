@@ -266,10 +266,10 @@ export function computeHeatAndDrivers(item, kind = 'industry') {
     drivers.push({ label: `Share spike ${item.relVolShareRatio.toFixed(1)}x`, tone: 'warn' });
   }
   if (item.heldUpOnDownDay) {
-    drivers.push({ label: 'Held up on down day', tone: 'gold' });
+    drivers.push({ label: 'Held up on down day', tone: 'accent' });
   }
   if (item.quadrant === 'Improving' && isNum(item.rsMomentum) && item.rsMomentum >= 100) {
-    drivers.push({ label: `Improving (${item.rsMomentum.toFixed(1)})`, tone: 'gold' });
+    drivers.push({ label: `Improving (${item.rsMomentum.toFixed(1)})`, tone: 'accent' });
   } else if (isNum(item.deltaBreadth20_5d) && item.deltaBreadth20_5d >= 8) {
     drivers.push({ label: `ΔBreadth +${Math.round(item.deltaBreadth20_5d)}pp 5d`, tone: 'up' });
   } else if (!isTheme && isNum(item.ema10RisingPct) && item.ema10RisingPct >= 60) {
@@ -278,10 +278,10 @@ export function computeHeatAndDrivers(item, kind = 'industry') {
     drivers.push({ label: '10E/20E rising', tone: 'up' });
   }
   if (isNum(item.relVolShareRatio) && item.relVolShareRatio >= 1.2 && !shareSpikeWarn) {
-    drivers.push({ label: `Share ${item.relVolShareRatio.toFixed(1)}x vs 20d`, tone: item.relVolShareRatio >= 1.6 ? 'gold' : 'up' });
+    drivers.push({ label: `Share ${item.relVolShareRatio.toFixed(1)}x vs 20d`, tone: item.relVolShareRatio >= 1.6 ? 'accent' : 'up' });
   }
   if (!isTheme && isNum(item.ewCwSpread21) && item.ewCwSpread21 >= 3) {
-    drivers.push({ label: `Small/mid +${item.ewCwSpread21.toFixed(0)}pp vs cap`, tone: 'gold' });
+    drivers.push({ label: `Small/mid +${item.ewCwSpread21.toFixed(0)}pp vs cap`, tone: 'accent' });
   }
   if (!isTheme && (item.rs90Breakouts || 0) >= 1 && (item.tier2ConfirmCount || 0) >= 1) {
     drivers.push({ label: `${item.rs90Breakouts} RS90+ & ${item.tier2ConfirmCount} T2`, tone: 'up' });

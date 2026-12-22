@@ -182,7 +182,7 @@ export class ScanUI {
                 ${iconSvg('grid', { size: 12 })}<span>Heatmap</span>
               </button>
             </div>
-            <button type="button" class="sc-btn sc-btn-gold" id="sc-open-ws" title="Load current scan results into Workspace side list dock and open charts" ${!r?.tickers?.length ? 'disabled' : ''}>
+            <button type="button" class="sc-btn sc-btn-accent" id="sc-open-ws" title="Load current scan results into Workspace side list dock and open charts" ${!r?.tickers?.length ? 'disabled' : ''}>
               ${iconSvg('workspace', { size: 13 })}<span>Open in Workspace</span>
             </button>
             <button type="button" class="sc-btn" id="sc-add-all-wl" title="Add filtered symbols to watchlist" ${!r?.tickers?.length ? 'disabled' : ''}>

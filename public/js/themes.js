@@ -515,7 +515,7 @@ export class ThemesUI {
             <span class="th-sub num">${group.count} stocks · Avg RS ${group.avgRsRating ?? '—'} · ${group.aboveSma50Pct != null ? group.aboveSma50Pct.toFixed(0) + '% > 50D' : '—'}</span>
           </div>
           <div class="th-drawer-acts">
-            <button type="button" class="sc-btn sc-btn-gold" id="th-open-group-ws" title="Open all members in Workspace side list dock">Open in Workspace</button>
+            <button type="button" class="sc-btn sc-btn-accent" id="th-open-group-ws" title="Open all members in Workspace side list dock">Open in Workspace</button>
             <button type="button" class="icon-btn" id="th-close-drawer" aria-label="Close drawer">${iconSvg('close', { size: 14 })}</button>
           </div>
         </div>
