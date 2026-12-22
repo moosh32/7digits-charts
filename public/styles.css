@@ -2053,7 +2053,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border-right: 1px solid var(--border);
   min-height: 0;
   overflow: hidden;
-  transition: width 160ms ease-out, flex-basis 160ms ease-out;
+  transition: flex-basis 160ms ease-out;
+  contain: layout paint;
 }
 #focus-dock.collapsed {
   flex: 0 0 0;
@@ -5712,7 +5713,8 @@ body.rp-resizing {
   border-left: 1px solid var(--t12-hairline);
   border-radius: 0;
   box-shadow: none;
-  transition: width 160ms ease-out, flex-basis 160ms ease-out;
+  transition: flex-basis 160ms ease-out;
+  contain: layout paint;
   overflow: hidden;
 }
 #watchlist-panel.wl-wide {

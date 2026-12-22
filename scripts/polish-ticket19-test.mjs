@@ -41,7 +41,7 @@ const allPublicFiles = walkPublic(PUB);
 ok('panel open/close uses 160-200ms ease-out and width 280px default',
   DEFAULT_PANEL_WIDTH === 280
   && clampPanelWidth(NaN) === 280
-  && /transition:\s*width\s+1[6-9]\dms\s+ease-out,\s*flex-basis\s+1[6-9]\dms\s+ease-out/.test(css)
+  && /transition:\s*flex-basis\s+1[6-9]\dms\s+ease-out/.test(css) && css.includes('contain: layout paint')
   && /animation:\s*rp-pane-in\s+(?:[1-9]\d|1[01]\d|120)ms\s+ease-out/.test(css));
 
 ok('prefers-reduced-motion disables transitions and animations instantly',
@@ -146,6 +146,12 @@ ok('zero capitalized word "Focus" across public/ HTML, CSS, and JS + fullscreen 
 const emojiRe = /[\p{Extended_Pictographic}]/u;
 const emojiHits = allPublicFiles.filter((fp) => emojiRe.test(fs.readFileSync(fp, 'utf8'))).map((fp) => path.basename(fp));
 ok('zero emoji pictographs across all public/ files', emojiHits.length === 0, emojiHits.join(', '));
+
+// Ticket 19 finish: arrow nav fast path + CLS guards
+ok('screener arrow nav toggles active class without innerHTML rebuild in same window',
+  scanJs.includes("classList.add('active-row')") && scanJs.includes('this._vSlice'));
+ok('scrollbar-gutter stable reserved against hydration shift',
+  css.includes('scrollbar-gutter: stable'));
 
 console.log(`\nTicket 19 polish tests: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
