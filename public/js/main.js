@@ -27,6 +27,7 @@ import { snapshotStore } from './snapshot-store.js';
 import { themeStore } from './theme-store.js';
 import { ThemeSwitcherPopover } from './theme-ui.js';
 import { installA11yGuard } from './a11y-guard.js';
+import { ChartToolsUI } from './chart-tools.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -340,6 +341,12 @@ async function boot() {
     sidePanels?.renderAlerts();
   };
   alerts.wire();
+  const chartTools = new ChartToolsUI({
+    api, c7, alerts,
+    getTab: () => tabsStore.active(),
+    reloadChart: async () => { await c7.loadTab(tabsStore.active()); },
+  });
+  chartTools.wire();
 
   sidePanels = new SymbolSidePanelsUI({
     api,
@@ -381,6 +388,7 @@ async function boot() {
     sidePanels.updateSymbol(sym);
     peersUI.updateSymbol(sym);
     await refreshQuote();
+    chartTools?.refreshOverlays();
   }
 
   // ── theme switcher & live chart/density sync ──
@@ -531,6 +539,7 @@ async function boot() {
   refreshQuote();
   setInterval(refreshQuote, 60000);
   await c7.loadTab(t0);
+  chartTools.refreshOverlays();
   if (shell.activeView === 'workspace') setTimeout(() => c7.resize(), 40);
 
   console.info('[7d] ready. server=%s', serverOk);

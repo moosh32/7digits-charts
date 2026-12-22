@@ -65,7 +65,8 @@ export const api = {
   },
 
   // ── public market endpoints (never need auth) ──
-  bars: (symbol, timeframe, opts) => req(`/api/bars?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}`, opts),
+  bars: (symbol, timeframe, opts = {}) => req(`/api/bars?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}${opts.ext ? '&ext=1' : ''}`, opts),
+  news: (symbol) => req(`/api/news?symbol=${encodeURIComponent(symbol)}`),
   search: (q, limit = 12) => req(`/api/search?q=${encodeURIComponent(q)}&limit=${limit}`),
   quote: (symbol, opts) => req(`/api/quote?symbol=${encodeURIComponent(symbol)}`, opts),
   wlStats: (symbols) => req(`/api/wl-stats?symbols=${symbols.map(encodeURIComponent).join(',')}`),

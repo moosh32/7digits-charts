@@ -129,7 +129,9 @@ export default {
             // ----- market data (public) -----
             if (method === 'GET' && pathname === '/api/health') return json(...toTuple(H.hHealth(deps)));
             if (method === 'GET' && pathname === '/api/bars')
-                return json(...toTuple(await H.hBars({ symbol: qp('symbol'), timeframe: qp('timeframe') }, deps)));
+                return json(...toTuple(await H.hBars({ symbol: qp('symbol'), timeframe: qp('timeframe'), ext: qp('ext') }, deps)));
+            if (method === 'GET' && pathname === '/api/news')
+                return json(...toTuple(await H.hNews({ symbol: qp('symbol') }, deps)));
             if (method === 'GET' && pathname === '/api/search')
                 return json(...toTuple(H.hSearch({ q: qp('q'), limit: qp('limit') }, deps)));
             if (method === 'GET' && pathname === '/api/quote')

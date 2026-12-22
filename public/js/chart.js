@@ -14,6 +14,7 @@ import { formatPrice, formatCompact, formatSnapshotDate, getUsMarketSession } fr
 import { themeStore, buildVelaTheme } from './theme-store.js';
 import { INDICATOR_BY_ID } from './indicators.js';
 import { chartSettingsStore, buildChartConfig } from './chart-settings.js';
+import { saveDrawingsForSymbol, loadDrawingsForSymbol, extHoursOn } from './chart-tools.js';
 
 export const SEVEN_D_THEME = buildVelaTheme({ themeId: 'midnight' });
 
@@ -43,7 +44,7 @@ export class Chart7D {
     this.pineReady = false;
     this.statusEl = document.getElementById('chart-status');
     this.onDrawingsChange = null;
-    this.cursorPrice = null;   // last crosshair price on the price pane (for Alt+A alerts)
+    this.cursorPrice = null; this.cursorTime = null; this.bars = []; this.symbol = null;
     this.priceStyle = 'candles';
   }
 
@@ -54,6 +55,7 @@ export class Chart7D {
   }
 
   async create(symbol, timeframe, bars, { priceStyle = 'candles' } = {}) {
+    this.symbol = symbol; this.bars = bars || [];
     if (this.chart) this.chart.destroy();
     this.indHandles = {};
     this.planHandle = null;
@@ -75,7 +77,7 @@ export class Chart7D {
       const rc = this.chart.renderer || this.chart.rendererControl || this.chart;
       if (typeof rc.onCrosshairMove === 'function') {
         rc.onCrosshairMove((e) => {
-          this.cursorPrice = (e && e.price != null && e.paneKind !== 'study') ? e.price : this.cursorPrice;
+          if (e && e.price != null && e.paneKind !== 'study') { this.cursorPrice = e.price; this.cursorTime = e.time ?? null; }
         });
       }
     } catch { /* Alt+A falls back to manual entry */ }
@@ -599,7 +601,7 @@ export class Layout7D {
 
     const [barResponses, infoMap] = await Promise.all([
       Promise.all(activePanes.map((p) =>
-        this.api.bars(p.symbol, p.timeframe, { timeoutMs: 8000 }).catch((e) => ({ bars: [], error: true, detail: e?.message || 'Source unavailable' })),
+        this.api.bars(p.symbol, p.timeframe, { timeoutMs: 8000, ext: extHoursOn() }).catch((e) => ({ bars: [], error: true, detail: e?.message || 'Source unavailable' })),
       )),
       Promise.all(uniqueSyms.map((s) => this.api.symbolInfo(s).catch(() => null))).then((arr) =>
         Object.fromEntries(uniqueSyms.map((s, idx) => [s, arr[idx]])),
@@ -660,7 +662,8 @@ export class Layout7D {
       const sessTag = document.createElement('span');
       sessTag.className = 'cell-session-tag';
       sessTag.textContent = session.label;
-      sessTag.title = 'Extended-hours feed pending; displaying US regular session status';
+      sessTag.title = extHoursOn() ? 'Extended hours ON: intraday includes pre/post (Yahoo); daily = regular session' : 'Regular session. Toggle EXT for pre/post intraday.';
+      if (extHoursOn()) sessTag.textContent += ' · EXT';
 
       const count = document.createElement('span');
       count.className = 'cell-count';
@@ -695,7 +698,7 @@ export class Layout7D {
       let hudLayer = null;
       let lastHud = null;
 
-      this.panes.push({ chart: c, el: cell, button, input, tf, styleSel, hudLayer: null, lastHud: null });
+      this.panes.push({ chart: c, el: cell, button, input, tf, styleSel, hudLayer: null, lastHud: null, bars, symbol: p.symbol, timeframe: p.timeframe });
       const paneEntry = this.panes[this.panes.length - 1];
       cell.addEventListener('pointerdown', () => this.selectPane(i), true);
       button.onclick = () => this.selectPane(i);
@@ -720,11 +723,11 @@ export class Layout7D {
 
       if (bars.length) {
         await c.create(p.symbol, p.timeframe, bars, { priceStyle: p.priceStyle || 'candles' });
-        c.restoreDrawings(p.drawings);
+        c.restoreDrawings(loadDrawingsForSymbol(p.symbol) || p.drawings);
         for (const [key, on] of Object.entries(p.indicators || {})) if (on) await c.setIndicator(key, true);
         for (const [n, src] of (p.pine || []).entries()) { try { c.trackPine('pane-pine-' + n, c.runPine(src)); } catch {} }
         c.applyPlanOverlay(p.symbol, plans);
-        c.onDrawingsChange = () => { if (this.generation === generation) { this.capture(); this.store.save(); } };
+        c.onDrawingsChange = () => { if (this.generation === generation) { saveDrawingsForSymbol(p.symbol, c.serializeDrawings()); this.capture(); this.store.save(); } };
         const wm = document.createElement('div');
         wm.className = 'chart-watermark';
         wm.setAttribute('aria-hidden', 'true');

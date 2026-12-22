@@ -3,7 +3,7 @@
 // and the express adapter (server/contract-routes.mjs) both call these, so the
 // API contract is implemented exactly once.
 import {
-    TF_MAP, TIMEFRAMES, getBars, getQuote, sanitizeSymbol, searchUniverse,
+    TF_MAP, TIMEFRAMES, getBars, getQuote, getNews, sanitizeSymbol, searchUniverse,
     cacheGet, cacheSet, INTRADAY_TTL, DAILY_TTL, SEARCH_TTL, QUOTE_TTL,
 } from './market.mjs';
 import { listScanners, runScanner } from '../../server/scans/definitions.mjs';
@@ -74,11 +74,12 @@ export async function hBars(params, deps) {
     const symbol = sanitizeSymbol(params.symbol);
     if (!symbol) return { status: 400, body: { error: 'symbol required' } };
     const tfKey = TIMEFRAMES.includes(params.timeframe) ? params.timeframe : 'D';
-    const ck = `bars:${symbol}:${tfKey}`;
+    const ext = params.ext === '1' || params.ext === true;
+    const ck = `bars:${symbol}:${tfKey}:${ext ? 'ext' : 'reg'}`;
     const hit = cacheGet(ck);
     if (hit) return { status: 200, body: hit };
     try {
-        const bars = await getBars(symbol, tfKey, deps.twelvedataKey);
+        const bars = await getBars(symbol, tfKey, deps.twelvedataKey, { ext });
         const last = bars[bars.length - 1];
         const payload = {
             symbol,
@@ -88,11 +89,28 @@ export async function hBars(params, deps) {
             source: bars._source || 'Market Data',
             asOf: last && Number.isFinite(last.time) ? new Date(last.time).toISOString() : null,
             delayed: true,
+            extendedHours: ext && !['D','W','M'].includes(tfKey),
         };
         cacheSet(ck, payload, ['1', '5', '15', '30', '60'].includes(tfKey) ? INTRADAY_TTL : DAILY_TTL);
         return { status: 200, body: payload };
     } catch (e) {
         return { status: 502, body: { error: 'data unavailable', detail: String(e.message || e).slice(0, 120) } };
+    }
+}
+
+export async function hNews(params, deps) {
+    const symbol = sanitizeSymbol(params.symbol);
+    if (!symbol) return { status: 400, body: { error: 'symbol required' } };
+    const ck = `news:${symbol}`;
+    const hit = cacheGet(ck);
+    if (hit) return { status: 200, body: hit };
+    try {
+        const news = await getNews(symbol);
+        const payload = { symbol, news, source: 'Yahoo Finance News' };
+        cacheSet(ck, payload, 30 * 60 * 1000);
+        return { status: 200, body: payload };
+    } catch (e) {
+        return { status: 200, body: { symbol, news: [], source: 'Yahoo Finance News', unavailable: String(e.message || e).slice(0, 80) } };
     }
 }
 

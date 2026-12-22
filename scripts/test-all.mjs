@@ -34,6 +34,7 @@ const SUITES = [
   { name: 'indicators', file: 'indicators-test.mjs' },
   { name: 'list-sort', file: 'list-sort-test.mjs' },
   { name: 'chart-settings', file: 'chart-settings-test.mjs' },
+  { name: 'chart-tools', file: 'chart-tools-test.mjs' },
 ];
 
 let passed = 0;

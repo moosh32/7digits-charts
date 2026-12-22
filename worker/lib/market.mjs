@@ -68,10 +68,10 @@ export function toYahooSymbol(symbol) {
     return s.replace(/\./g, '-');
 }
 
-async function yahooBars(symbol, tf) {
+async function yahooBars(symbol, tf, ext = false) {
     const ySym = toYahooSymbol(symbol);
     const j = await yahooGet('query1.finance.yahoo.com',
-        `/v8/finance/chart/${encodeURIComponent(ySym)}?interval=${tf.interval}&range=${tf.range}`);
+        `/v8/finance/chart/${encodeURIComponent(ySym)}?interval=${tf.interval}&range=${tf.range}${ext ? '&includePrePost=true' : ''}`);
     const result = j?.chart?.result?.[0];
     const t = result?.timestamp || [];
     const q = result?.indicators?.quote?.[0] || {};
@@ -141,7 +141,8 @@ let nasdaqBackoffUntil = 0;
 
 // Priority: Nasdaq official API for D/W/M (bounded failover) -> TwelveData intraday -> Yahoo.
 // Returns bars array (plus non-enumerable .source metadata for handlers).
-export async function getBars(symbol, tfKey, twelvedataKey = '') {
+export async function getBars(symbol, tfKey, twelvedataKey = '', opts = {}) {
+    const ext = !!opts.ext && !['D','W','M'].includes(tfKey);
     const tf = TF_MAP[tfKey] || TF_MAP.D;
     const eod = tfKey === 'D' || tfKey === 'W' || tfKey === 'M';
     const errors = [];
@@ -157,20 +158,20 @@ export async function getBars(symbol, tfKey, twelvedataKey = '') {
             errors.push(e.message);
         }
     }
-    if (!eod && twelvedataKey) {
+    if (!eod && twelvedataKey && !ext) {
         try {
             return tag(await withTimeout(twelveDataBars(symbol, tfKey, twelvedataKey), 5000, 'twelvedata'), 'Twelve Data');
         } catch (e) { errors.push(e.message); }
     }
     try {
-        let yb = await withTimeout(yahooBars(symbol, tf), 6000, 'yahoo');
+        let yb = await withTimeout(yahooBars(symbol, tf, ext), 6000, 'yahoo');
         if ((tfKey === 'W' || tfKey === 'M') && yb.length >= 2) {
             const avgGapDays = (yb[yb.length - 1].time - yb[0].time) / ((yb.length - 1) * 86_400_000);
             if ((tfKey === 'W' && avgGapDays < 4) || (tfKey === 'M' && avgGapDays < 20)) {
                 yb = resampleDaily(yb, tfKey);
             }
         }
-        return tag(yb, eod ? 'Yahoo Finance EOD' : 'Yahoo Finance Intraday');
+        return tag(yb, eod ? 'Yahoo Finance EOD' : (ext ? 'Yahoo Intraday +EXT (pre/post)' : 'Yahoo Finance Intraday'));
     } catch (e) { errors.push(e.message); }
     if (twelvedataKey) return tag(await twelveDataBars(symbol, tfKey, twelvedataKey), 'Twelve Data');
     throw new Error(errors.join(' | ') || 'no data');
@@ -233,4 +234,15 @@ export async function getQuote(symbol) {
         source,
         asOf: Number.isFinite(last.time) ? new Date(last.time).toISOString() : null,
     };
+}
+
+// ---------- news (Yahoo search, honest empty on failure) ----------
+export async function getNews(symbol) {
+    const ySym = toYahooSymbol(symbol);
+    const j = await yahooGet('query1.finance.yahoo.com',
+        `/v1/finance/search?q=${encodeURIComponent(ySym)}&newsCount=20&quotesCount=0`);
+    return (j?.news || []).map((n) => ({
+        title: n.title || '', publisher: n.publisher || '', link: n.link || '',
+        time: n.providerPublishTime ? n.providerPublishTime * 1000 : null,
+    })).filter((n) => n.time);
 }
