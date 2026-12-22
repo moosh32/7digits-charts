@@ -154,16 +154,18 @@ check('RotationDrawer.openGroupDetail opens industry/theme cleanly headless', ()
 check('Live snapshot integration: 143 industries, 32 themes, Key(10+10), Heating Up, Cooling Down, members', () => {
   const snapPath = path.join(ROOT, 'data', 'scan-snapshot.json');
   const histPath = path.join(ROOT, 'data', 'rotation-history.json');
-  if (!fs.existsSync(snapPath)) return;
+  assert.ok(fs.existsSync(snapPath), `missing snapshot: ${snapPath}`);
   const snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
   const hist = fs.existsSync(histPath) ? JSON.parse(fs.readFileSync(histPath, 'utf8')) : null;
+  const histDays = Array.isArray(hist?.days) ? hist.days.length : 0;
+  const priorDays = (Array.isArray(hist?.days) ? hist.days : []).filter((d) => d?.date && d.date < String(snap.asOf).slice(0, 10)).length;
 
   const indAll = buildIndustryRotation(snap, { rotationHistory: hist, minMembers: 3 });
   assert.ok(indAll.totalCount>=50&&indAll.totalCount<=300,`industries=${indAll.totalCount}`);
   assert.ok(indAll.totalAllIndustries>=indAll.totalCount&&indAll.totalAllIndustries<=300);
   assert.equal(indAll.heatVersion, HEAT_FORMULA_DOC.version);
-  assert.equal(typeof indAll.historyStatus.available,'boolean');
-  assert.ok(['pending_history','evaluated'].includes(indAll.downDayStatus.evaluated));
+  assert.equal(indAll.historyStatus.available, priorDays >= 1, `historyDays=${histDays}`);
+  assert.ok(['pending_history','evaluated','today_only'].includes(indAll.downDayStatus.evaluated));
   assert.equal(
     indAll.quadrantCounts.Leading + indAll.quadrantCounts.Improving + indAll.quadrantCounts.Weakening + indAll.quadrantCounts.Lagging,
     indAll.totalCount,

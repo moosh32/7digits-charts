@@ -93,10 +93,11 @@ ok('1 missed session -> aging', oneSessionBehind.status === 'aging' && oneSessio
 const dec16Check = assessDataFreshness('2026-12-16T18:02:45.128Z', new Date('2026-12-20T14:23:00Z'));
 ok('Dec 16 snapshot flagged stale on Dec 20', dec16Check.status === 'stale' && dec16Check.stale === true && dec16Check.missedSessions === 2, JSON.stringify(dec16Check));
 
-// Committed v6 snapshot (Dec 18 Friday EOD) evaluated on Sunday Dec 20 -> fresh
+// Committed snapshot is fresh at its own asOf (never pin to a calendar date)
 const snap = JSON.parse(fs.readFileSync(new URL('../data/scan-snapshot.json', import.meta.url), 'utf8'));
-const dec18Check = assessDataFreshness(snap.asOf, new Date('2026-12-20T14:23:00Z'));
-ok('committed Dec 18 v6 snapshot is fresh on Sunday Dec 20', dec18Check.status === 'fresh' && dec18Check.stale === false && dec18Check.missedSessions === 0, JSON.stringify(dec18Check));
+const snapTime = Date.parse(snap.asOf);
+const selfCheck = assessDataFreshness(snap.asOf, new Date(snapTime + 90 * 60_000));
+ok('committed snapshot is fresh 90m after its asOf', Number.isFinite(snapTime) && selfCheck.status === 'fresh' && selfCheck.stale === false && selfCheck.missedSessions === 0, JSON.stringify(selfCheck));
 
 // Missing & invalid timestamps
 const missing = assessDataFreshness(null);

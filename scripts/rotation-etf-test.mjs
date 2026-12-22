@@ -198,15 +198,17 @@ check('sortRotationRows & computeRrgScatterLayout behave accurately', () => {
 check('Live snapshot integration: median Sector Rotation, honest history, dual-cohort ETF RS, RS/liquidity filters', () => {
   const snapPath = path.join(ROOT, 'data', 'scan-snapshot.json');
   const histPath = path.join(ROOT, 'data', 'rotation-history.json');
-  if (!fs.existsSync(snapPath)) return;
+  assert.ok(fs.existsSync(snapPath), `missing snapshot: ${snapPath}`);
   const snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
   const rotHist = fs.existsSync(histPath) ? JSON.parse(fs.readFileSync(histPath, 'utf8')) : null;
+  const histDays = Array.isArray(rotHist?.days) ? rotHist.days.length : 0;
+  const priorDays = (Array.isArray(rotHist?.days) ? rotHist.days : []).filter((d) => d?.date && d.date < String(snap.asOf).slice(0, 10)).length;
 
   const rot = buildSectorRotation(snap, { benchmark: 'sector_avg', rotationHistory: rotHist });
   assert.ok(rot.rows.length >= 10);
   assert.equal(rot.rsVersion, SECTOR_ROT_DOC.version);
-  assert.equal(typeof rot.historyStatus.available, 'boolean');
-  assert.ok(rot.rows.every((r) => r.rankChange1d === null && r.rankYesterday === null));
+  assert.equal(rot.historyStatus.available, priorDays >= 1, `historyDays=${histDays}`);
+  if (priorDays < 1) assert.ok(rot.rows.every((r) => r.rankChange1d === null && r.rankYesterday === null));
   assert.ok(rot.rows.some((r) => r.etfRef?.symbol === 'XLK'));
   assert.ok(typeof rot.verdict === 'string' && rot.verdict.length > 10);
 
