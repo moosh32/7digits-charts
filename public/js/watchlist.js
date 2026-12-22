@@ -22,13 +22,37 @@ const COLS_KEY = '7d.wl.cols.v1';
 const NAMES_KEY = '7d.wl.names.v1';
 const SORT_KEY = '7d.wl.sort.v1';
 export const WL_SORTS = Object.freeze(['manual', 'symbol', 'rs', 'change', 'relVol', 'dollarVol', 'hi52', 'volume', 'atr']);
+// w = column track width (px) at normal panel width, wn = narrow panel (<=320px).
 const COLUMNS = [
-  { k: 'px', label: 'Price', title: 'Last Price' },
-  { k: 'chg', label: 'Chg%', title: 'Daily Change %' },
-  { k: 'relVol', label: 'RVol', title: 'Relative Volume (vs 20-day avg)' },
-  { k: 'atr', label: 'ATR%', title: '14-day ATR %' },
-  { k: 'hi52', label: '52wH', title: 'Distance from 52-week High %' },
+  { k: 'px', label: 'Price', title: 'Last Price', w: 60, wn: 54 },
+  { k: 'chg', label: 'Chg%', title: 'Daily Change %', w: 64, wn: 58 },
+  { k: 'relVol', label: 'RVol', title: 'Relative Volume (vs 20-day avg)', w: 46, wn: 42 },
+  { k: 'atr', label: 'ATR%', title: '14-day ATR %', w: 46, wn: 42 },
+  { k: 'hi52', label: '52wH', title: 'Distance from 52-week High %', w: 52, wn: 46 },
 ];
+// 2-Line mode stacks Price over Chg% in one column.
+const STACK_COL = { k: 'stack', label: 'Price', sub: 'Chg%', title: 'Last Price / Daily Change %', w: 64, wn: 58 };
+const SYM_MIN = 88;
+const SYM_MIN_N = 84;
+
+// Pure layout for the watchlist table: which columns are visible (in order),
+// the CSS grid tracks for normal/narrow panel widths, and the table's
+// minimum width (below it the list scrolls sideways instead of wrapping).
+export function watchlistTableLayout(cols, showNames) {
+  const byKey = Object.fromEntries(COLUMNS.map((c) => [c.k, c]));
+  const visible = showNames
+    ? [STACK_COL, ...(cols || []).filter((k) => k !== 'px' && k !== 'chg').map((k) => byKey[k]).filter(Boolean)]
+    : (cols || []).map((k) => byKey[k]).filter(Boolean);
+  const grid = (symMin, key) => `minmax(${symMin}px,1fr)` + visible.map((c) => ` ${c[key]}px`).join('');
+  const minW = (symMin, key) => symMin + visible.reduce((s, c) => s + c[key], 0);
+  return {
+    columns: visible,
+    grid: grid(SYM_MIN, 'w'),
+    gridNarrow: grid(SYM_MIN_N, 'wn'),
+    minW: minW(SYM_MIN, 'w'),
+    minWNarrow: minW(SYM_MIN_N, 'wn'),
+  };
+}
 const loadCols = () => {
   try {
     const v = JSON.parse(localStorage.getItem(COLS_KEY));
@@ -137,12 +161,12 @@ export class WatchlistUI {
     const sg = (v, d = 2, suf = '%') => (v == null ? '—' : (v >= 0 ? '+' : '') + v.toFixed(d) + suf);
     if (k === 'px') {
       const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : null);
-      return `<span class="px num">${px != null ? px.toFixed(2) : '—'}</span>`;
+      return `<span class="px num wl-cell" data-col="px">${px != null ? px.toFixed(2) : '—'}</span>`;
     }
-    if (k === 'chg') { const v = q?.changePct ?? st?.changePct; return `<span class="c chg num ${v == null ? '' : v >= 0 ? 'up' : 'dn'}">${sg(v)}</span>`; }
-    if (k === 'relVol') { const v = st?.relVol; return `<span class="c num ${v >= 2 ? 'up' : ''}">${v == null ? '—' : v.toFixed(1) + 'x'}</span>`; }
-    if (k === 'atr') { const v = st?.atrPct; return `<span class="c num">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
-    if (k === 'hi52') { const v = st?.distHigh52Pct; return `<span class="c num ${st?.newHigh52 ? 'up nh' : ''}" title="${st?.newHigh52 ? 'New 52-week high' : ''}">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
+    if (k === 'chg') { const v = q?.changePct ?? st?.changePct; return `<span class="c chg num wl-cell ${v == null ? '' : v >= 0 ? 'up' : 'dn'}" data-col="chg">${sg(v)}</span>`; }
+    if (k === 'relVol') { const v = st?.relVol; return `<span class="c num wl-cell ${v >= 2 ? 'up' : ''}" data-col="relVol">${v == null ? '—' : v.toFixed(1) + 'x'}</span>`; }
+    if (k === 'atr') { const v = st?.atrPct; return `<span class="c num wl-cell" data-col="atr">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
+    if (k === 'hi52') { const v = st?.distHigh52Pct; return `<span class="c num wl-cell ${st?.newHigh52 ? 'up nh' : ''}" data-col="hi52" title="${st?.newHigh52 ? 'New 52-week high' : ''}">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
     return '';
   }
 
@@ -181,6 +205,20 @@ export class WatchlistUI {
     const groups = this.sort === 'manual' ? groupWatchlistRows(rows) : [{ category: null, label: null, items: rows }];
     const activeSym = this.getActiveSymbol();
 
+    // Table layout: one shared grid for the header row, category bands and
+    // data rows, so every number sits under its column heading.
+    const layout = watchlistTableLayout(this.cols, this.showNames);
+    ul.style.setProperty('--wl-grid', layout.grid);
+    ul.style.setProperty('--wl-grid-n', layout.gridNarrow);
+    ul.style.setProperty('--wl-minw', layout.minW + 'px');
+    ul.style.setProperty('--wl-minw-n', layout.minWNarrow + 'px');
+    const head = document.createElement('li');
+    head.className = 'wl-col-head';
+    head.setAttribute('aria-hidden', 'true');
+    head.innerHTML = '<span class="wl-th wl-th-sym">Symbol</span>' + layout.columns.map((c) =>
+      `<span class="wl-th" data-col="${c.k}" title="${c.title}">${c.sub ? `<span class="wl-th-stack"><span>${c.label}</span><span>${c.sub}</span></span>` : c.label}</span>`).join('');
+    ul.appendChild(head);
+
     for (const grp of groups) {
       if (grp.label) {
         const hdr = document.createElement('li');
@@ -212,14 +250,14 @@ export class WatchlistUI {
         let rightHtml = '';
         if (this.showNames) {
           const extraCols = this.cols.filter((k) => k !== 'px' && k !== 'chg').map((k) => this.cell(k, item)).join('');
-          rightHtml = `<span class="wl-val-stack num"><span class="wl-px-top">${px != null ? px.toFixed(2) : '—'}</span><span class="wl-chg-bot ${chgCls}">${chgTxt}</span></span>${extraCols}`;
+          rightHtml = `<span class="wl-val-stack num wl-cell" data-col="stack"><span class="wl-px-top">${px != null ? px.toFixed(2) : '—'}</span><span class="wl-chg-bot ${chgCls}">${chgTxt}</span></span>${extraCols}`;
         } else {
           rightHtml = this.cols.map((k) => this.cell(k, item)).join('');
         }
 
         const subHtml = this.showNames ? `<span class="wl-sub">${escHtml(compName || item.symbol)}</span>` : '';
         li.innerHTML = `
-          <span class="sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${logoChip(item.symbol, 'wl-logo')}<span class="sym-txt"><span class="sym-code">${escHtml(item.symbol)}</span>${subHtml}</span></span>
+          <span class="sym wl-cell wl-cell-sym"><span class="dot ${item.color || ''}" style="${item.color ? '' : 'visibility:hidden'}"></span>${logoChip(item.symbol, 'wl-logo')}<span class="sym-txt"><span class="sym-code">${escHtml(item.symbol)}</span>${subHtml}</span></span>
           ${rightHtml}
           <button type="button" class="note-btn" title="Category & note for ${item.symbol}" aria-label="Edit category and note">${iconSvg('edit', { size: 12 })}</button>
           <button type="button" class="rm" title="Remove symbol" aria-label="Remove">${iconSvg('close', { size: 12 })}</button>`;

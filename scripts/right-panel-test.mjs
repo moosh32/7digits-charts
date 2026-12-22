@@ -25,6 +25,7 @@ import {
   PEER_SORT_LABELS,
 } from '../public/js/right-panel.js';
 import { sortPeersList, getIndustryPeers } from '../worker/lib/heating-engine.mjs';
+import { watchlistTableLayout } from '../public/js/watchlist.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -148,6 +149,29 @@ check('Live snapshot integration: NVDA Semiconductors peers ranked accurately & 
 
   const byChg = getIndustryPeers(snap, 'NVDA', { sort: 'chg', limit: 200 });
   assert.ok(byChg.peers[0].chg >= byChg.peers[1].chg);
+});
+
+check('watchlist table layout: headings match visible columns, fits panel widths', () => {
+  // Owner's columns from the Dec 22 photo: Chg% / RVol / ATR%.
+  const t = watchlistTableLayout(['chg', 'relVol', 'atr'], false);
+  assert.deepEqual(t.columns.map((c) => c.label), ['Chg%', 'RVol', 'ATR%']);
+  assert.ok(t.grid.startsWith('minmax(88px,1fr)'), 'symbol column flexes, numbers fixed');
+  assert.ok(t.minW <= 280, `3-col table fits default 280px panel (minW=${t.minW})`);
+  assert.ok(t.minWNarrow <= 240, `3-col table fits narrow 240px panel (minWNarrow=${t.minWNarrow})`);
+  // All five columns: still one track per column, scrolls instead of wrapping at 240.
+  const all = watchlistTableLayout(['px', 'chg', 'relVol', 'atr', 'hi52'], false);
+  assert.deepEqual(all.columns.map((c) => c.k), ['px', 'chg', 'relVol', 'atr', 'hi52']);
+  assert.ok(all.minWNarrow <= 440, 'all columns fit widest 440px panel');
+  // 2-Line mode: Price/Chg% stack is one column, px/chg not duplicated.
+  const two = watchlistTableLayout(['px', 'chg', 'relVol'], true);
+  assert.deepEqual(two.columns.map((c) => c.k), ['stack', 'relVol']);
+  assert.equal(two.columns[0].sub, 'Chg%');
+  // No columns chosen: symbol only, no phantom tracks.
+  const none = watchlistTableLayout([], false);
+  assert.deepEqual(none.columns, []);
+  assert.equal(none.grid, 'minmax(88px,1fr)');
+  // Unknown keys are dropped, never rendered as headings.
+  assert.deepEqual(watchlistTableLayout(['chg', 'bogus'], false).columns.map((c) => c.k), ['chg']);
 });
 
 console.log(`ALL ${passed} RIGHT PANEL & PEERS CHECKS PASSED`);
