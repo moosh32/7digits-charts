@@ -803,10 +803,10 @@ export class GamePlanUI {
 
       const foot = document.createElement('div');
       foot.className = 'modal-foot';
-      const saveBtn = document.createElement('button');
+      const saveBtn = document.createElement('button'); saveBtn.type = 'button';
       saveBtn.className = 'btn-primary';
       saveBtn.textContent = isEdit ? 'Save Changes' : 'Save Plan';
-      const cancelBtn = document.createElement('button');
+      const cancelBtn = document.createElement('button'); cancelBtn.type = 'button';
       cancelBtn.className = 'btn-ghost';
       cancelBtn.textContent = 'Cancel';
       cancelBtn.onclick = close;
@@ -956,11 +956,11 @@ export class GamePlanUI {
       `;
       const foot = document.createElement('div');
       foot.className = 'modal-foot';
-      const createBtn = document.createElement('button');
+      const createBtn = document.createElement('button'); createBtn.type = 'button';
       createBtn.className = 'btn-primary';
       createBtn.textContent = 'Create Selected Alerts';
       createBtn.disabled = !serverOk;
-      const cancelBtn = document.createElement('button');
+      const cancelBtn = document.createElement('button'); cancelBtn.type = 'button';
       cancelBtn.className = 'btn-ghost';
       cancelBtn.textContent = 'Cancel';
       cancelBtn.onclick = close;

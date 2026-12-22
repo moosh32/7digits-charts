@@ -13,6 +13,7 @@ export class TabsUI {
     this.el.innerHTML = '';
     for (const t of tabsStore.tabs) {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'tab' + (t.id === tabsStore.activeId ? ' active' : '');
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', t.id === tabsStore.activeId);
       b.draggable = true;

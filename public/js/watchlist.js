@@ -105,7 +105,7 @@ export class WatchlistUI {
     box.innerHTML = '<span class="wl-cols-lbl">Cols:</span>';
     document.getElementById('watchlist-panel').classList.toggle('wl-wide', this.cols.length >= 3);
     for (const c of COLUMNS) {
-      const b = document.createElement('button');
+      const b = document.createElement('button'); b.type = 'button';
       b.className = 'col-chip' + (this.cols.includes(c.k) ? ' on' : '');
       b.textContent = c.label; b.title = c.title; b.setAttribute('aria-pressed', this.cols.includes(c.k));
       b.onclick = () => {
@@ -115,7 +115,7 @@ export class WatchlistUI {
       };
       box.appendChild(b);
     }
-    const nb = document.createElement('button');
+    const nb = document.createElement('button'); nb.type = 'button';
     nb.className = 'col-chip wl-names-chip' + (this.showNames ? ' on' : '');
     nb.textContent = '2-Line';
     nb.title = 'Show company name on second line';
@@ -268,7 +268,7 @@ export class WatchlistUI {
         </label>
       `;
       wrap.querySelector('#wle-note').value = item.note || '';
-      const save = document.createElement('button'); save.className = 'btn-primary'; save.textContent = 'Save';
+      const save = document.createElement('button'); save.type = 'button'; save.className = 'btn-primary'; save.textContent = 'Save';
       save.onclick = async () => {
         const cat = normalizeCategory(wrap.querySelector('#wle-cat').value);
         if (cat) item.category = cat; else delete item.category;
@@ -301,7 +301,7 @@ export class WatchlistUI {
     dialog('Import Tickers to ' + l.name, (box, close) => {
       const input = document.createElement('textarea'); input.className = 'ux-text'; input.placeholder = 'NVDA, AAPL, NASDAQ:AMD'; input.setAttribute('aria-label', 'Ticker list');
       const preview = document.createElement('p'); preview.className = 'ux-hint';
-      const save = document.createElement('button'); save.className = 'btn-primary'; save.textContent = 'Add to Watchlist';
+      const save = document.createElement('button'); save.type = 'button'; save.className = 'btn-primary'; save.textContent = 'Add to Watchlist';
       const update = () => {
         const p = parseTickers(input.value);
         preview.textContent = `${p.symbols.length} unique tickers · duplicates skipped` + (p.invalid.length ? ` · invalid: ${p.invalid.join(', ')}` : '');

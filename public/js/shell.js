@@ -154,7 +154,8 @@ export class PlatformShell {
     this.activeView = this._loadInitialView();
     this.health = null;
     this.freshness = assessDataFreshness(null);
-    this.bannerDismissed = false;
+    this.bannerDismissed = true;
+    this.bannerExpanded = false;
   }
 
   _loadInitialView() {
@@ -338,11 +339,13 @@ export class PlatformShell {
     if (railDot) railDot.className = `status-dot dot-${f.status}`;
     if (railBtn) railBtn.title = `Data status: ${f.label} · ${f.reason}`;
 
-    // 2. Topbar compact freshness pill (always visible, never stale-as-fresh)
+    // 2. Topbar compact freshness pill (always visible, never stale-as-fresh; click toggles freshness detail banner)
     const pill = document.getElementById('freshness-pill');
     if (pill) {
       pill.className = `freshness-pill state-${f.status}`;
-      pill.title = `${f.reason}${countText ? ` · ${countText}` : ''}`;
+      pill.title = `${f.reason}${countText ? ` · ${countText}` : ''} (click for details)`;
+      pill.setAttribute('aria-expanded', String(this.bannerExpanded));
+      pill.setAttribute('aria-controls', 'stale-banner');
       pill.innerHTML = `
         <span class="status-dot dot-${f.status}"></span>
         <span class="fp-label">${escapeHtml(f.label)}</span>
@@ -350,7 +353,11 @@ export class PlatformShell {
         <span class="fp-date num">${escapeHtml(f.asOfDate ? f.asOfLabel : 'No snapshot')}</span>
         ${f.ageText !== 'Unavailable' ? `<span class="fp-age num">(${escapeHtml(f.ageText)})</span>` : ''}
       `;
-      pill.onclick = () => this.setView('settings');
+      pill.onclick = () => {
+        this.bannerExpanded = !this.bannerExpanded;
+        this.bannerDismissed = !this.bannerExpanded;
+        this.renderFreshness();
+      };
     }
 
     // 3. Status bar data telemetry
@@ -362,26 +369,38 @@ export class PlatformShell {
         : 'EOD Snapshot: unavailable';
     }
 
-    // 4. Stale data banner
+    // 4. Stale data banner (collapsed by default to preserve chart height; expanded from topbar pill)
     const banner = document.getElementById('stale-banner');
     if (banner) {
-      if (f.stale && !this.bannerDismissed) {
+      if (this.bannerExpanded) {
         banner.hidden = false;
         banner.className = `stale-banner state-${f.status}`;
+        const heading = f.status === 'missing'
+          ? 'Market snapshot unavailable'
+          : f.stale
+            ? 'Stale EOD snapshot'
+            : 'EOD snapshot status';
         banner.innerHTML = `
-          <span class="stale-ico">${iconSvg('alertTriangle', { size: 15 })}</span>
+          <span class="stale-ico">${iconSvg(f.stale ? 'alertTriangle' : 'checkCircle', { size: 15 })}</span>
           <span class="stale-msg">
-            <strong>${f.status === 'missing' ? 'Market snapshot unavailable' : 'Stale EOD snapshot'}</strong>
+            <strong>${heading}</strong>
             — ${escapeHtml(f.reason)}${countText ? ` <span class="num">(${escapeHtml(countText)})</span>` : ''}
-            Prices and screener results are not current.
+            ${f.stale ? 'Prices and screener results are not current.' : ''}
           </span>
           <button class="stale-action" id="stale-open-settings" type="button">Data status</button>
-          <button class="stale-dismiss" id="stale-dismiss" type="button" title="Dismiss banner for this session (status indicator remains visible)" aria-label="Dismiss stale banner">${iconSvg('close', { size: 14 })}</button>
+          <button class="stale-dismiss" id="stale-dismiss" type="button" title="Collapse banner (status pill remains visible)" aria-label="Collapse freshness banner">${iconSvg('close', { size: 14 })}</button>
         `;
-        banner.querySelector('#stale-open-settings').onclick = () => this.setView('settings');
-        banner.querySelector('#stale-dismiss').onclick = () => {
+        banner.querySelector('#stale-open-settings').onclick = () => {
+          this.bannerExpanded = false;
           this.bannerDismissed = true;
           banner.hidden = true;
+          this.setView('settings');
+        };
+        banner.querySelector('#stale-dismiss').onclick = () => {
+          this.bannerExpanded = false;
+          this.bannerDismissed = true;
+          banner.hidden = true;
+          pill?.setAttribute('aria-expanded', 'false');
         };
       } else {
         banner.hidden = true;

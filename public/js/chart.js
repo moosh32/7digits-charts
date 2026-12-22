@@ -360,7 +360,7 @@ export class Layout7D {
     document.head.appendChild(style);
 
     // Tabstrip Workspace Pro controls: D+W Preset, Layout selector, Link Panes, Fullscreen expand icon, Lock Layout
-    const dwBtn = document.createElement('button');
+    const dwBtn = document.createElement('button'); dwBtn.type = 'button';
     dwBtn.className = 'ws-preset-btn';
     dwBtn.id = 'btn-dw-preset';
     dwBtn.innerHTML = `${iconSvg('layout2h', { size: 13 })}<span>D + W</span>`;
@@ -371,13 +371,13 @@ export class Layout7D {
     select.setAttribute('aria-label', 'Chart pane layout');
     select.innerHTML = '<option value="1">1 Pane</option><option value="2h">2 Side-by-Side</option><option value="2v">2 Stacked</option><option value="4">4 Panes</option>';
 
-    const link = document.createElement('button');
+    const link = document.createElement('button'); link.type = 'button';
     link.className = 'pane-link';
     link.id = 'pane-link';
     link.innerHTML = `${iconSvg('link', { size: 13 })}<span>Link Panes</span>`;
     link.title = 'Same symbol across all panes with independent timeframes';
 
-    const expandBtn = document.createElement('button');
+    const expandBtn = document.createElement('button'); expandBtn.type = 'button';
     expandBtn.className = 'ws-preset-btn' + (this.focusMode ? ' on' : '');
     expandBtn.id = 'btn-focus-mode';
     expandBtn.innerHTML = iconSvg(this.focusMode ? 'minimize' : 'maximize', { size: 13 });
@@ -385,7 +385,7 @@ export class Layout7D {
     expandBtn.setAttribute('aria-label', 'Toggle fullscreen chart');
     expandBtn.setAttribute('aria-pressed', String(this.focusMode));
 
-    const lockBtn = document.createElement('button');
+    const lockBtn = document.createElement('button'); lockBtn.type = 'button';
     lockBtn.className = 'ws-preset-btn';
     lockBtn.id = 'btn-lock-layout';
     lockBtn.innerHTML = `${iconSvg('lock', { size: 13 })}<span>Lock</span>`;
@@ -622,7 +622,7 @@ export class Layout7D {
       const head = document.createElement('div');
       head.className = 'cell-head';
 
-      const button = document.createElement('button');
+      const button = document.createElement('button'); button.type = 'button';
       button.textContent = this.isDailyWeeklyPreset(t) ? (i === 0 ? 'Daily' : 'Weekly') : `Pane ${i + 1}`;
       button.title = 'Select pane for editing';
 

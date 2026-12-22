@@ -7688,6 +7688,270 @@ body.clean-chart #wl-backdrop { display: none !important; }
   font-size: max(11px, 0.6875rem);
 }
 
+/* ══════════════════════════════════════════════════════════════════
+ * Ticket 17: Compact Chrome Height, Pine Toolbar/Docs, Responsive 1024/768
+ * ══════════════════════════════════════════════════════════════════ */
+
+/* P1-3: Reclaim vertical space so chart canvas grows >= +32px at 1440x900 first load */
+#tabstrip { height: 28px; flex: 0 0 28px; }
+.tab { height: 28px; }
+#statusbar { height: 22px; flex: 0 0 22px; }
+.status-line {
+  padding: 0 10px;
+  line-height: 18px;
+  min-height: 0;
+}
+.status-line:empty { display: none; }
+
+/* P2-1: Pine presets / saved scripts toolbar & Supported Functions drawer */
+.pine-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+.pine-tb-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.pine-tb-grow { flex: 1 1 150px; min-width: 0; }
+.pine-tb-field select,
+#pine-script-name {
+  height: 28px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 12px;
+  padding: 0 8px;
+  min-width: 0;
+}
+.pine-tb-grow select { flex: 1 1 auto; width: 100%; }
+#pine-script-name { width: 150px; flex: 0 1 160px; }
+.pine-tb-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  flex: 0 0 1px;
+}
+.pine-docs {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel2);
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.pine-docs summary {
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 500;
+  font-size: 12px;
+  user-select: none;
+}
+.pine-docs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin-top: 8px;
+  line-height: 1.45;
+}
+.pine-docs-k {
+  color: var(--text);
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.pine-docs code {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text);
+}
+
+/* P2-2: Mobile rail toggle, backdrop & topbar overflow menu */
+.tb-rail-toggle,
+.tb-overflow-btn { display: none; }
+#rail-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.56);
+}
+#rail-backdrop[hidden] { display: none !important; }
+.tb-overflow-menu {
+  position: fixed;
+  top: 40px;
+  right: 8px;
+  z-index: 95;
+  width: 220px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tb-overflow-menu[hidden] { display: none !important; }
+.tb-ov-section {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 2px 4px;
+}
+.tb-ov-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.tb-ov-grid button,
+.tb-ov-item {
+  height: 32px;
+  padding: 0 8px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.tb-ov-grid button { text-align: center; }
+.tb-ov-grid button.active,
+.tb-ov-grid button.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.tb-ov-grid button:hover,
+.tb-ov-item:hover { background: var(--panel-hover); }
+.tb-ov-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+/* Zero horizontal overflow safeguard across desktop/tablet breakpoints */
+html, body, #app, #workspace-shell, #main, #center {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+#game-plan-view,
+#scan-view,
+#themes-view,
+#calendar-view,
+#market-env-view,
+#shell-view {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+#scan-results,
+.gp-panel,
+.gp-card,
+.sp-section,
+.me-card,
+.cal-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Breakpoint: 1024px (tablet landscape / narrow laptop) */
+@media (max-width: 1024px) {
+  .tb-secondary { display: none !important; }
+  .tb-overflow-btn { display: inline-flex; }
+  .quote-chip { display: none; }
+  .tb-brand .tb-divider,
+  .tb-brand .tb-sub { display: none; }
+  #topbar { gap: 4px; padding: 0 6px; }
+  .tb-search { min-width: 84px; max-width: 128px; }
+  .fp-age { display: none; }
+  .gp-grid,
+  .gp-main-grid,
+  .me-grid,
+  .me-cot-grid,
+  .sp-grid,
+  .settings-grid,
+  .pine-docs-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .sc-toolbar,
+  .sc-chips-row,
+  .sc-header,
+  .sp-header {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  #scan-results,
+  .gp-table-wrap,
+  .sc-table-wrap,
+  .th-table-wrap,
+  .cal-table-wrap {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+}
+
+/* Breakpoint: 768px (tablet portrait / compact window) */
+@media (max-width: 768px) {
+  .tb-rail-toggle { display: inline-flex; }
+  #nav-rail {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 90;
+    width: 56px;
+    transform: translateX(-100%);
+    transition: transform 140ms ease;
+    border-right: 1px solid var(--border-strong);
+  }
+  body.rail-open #nav-rail { transform: translateX(0); }
+  #focus-dock { display: none !important; }
+  #tf-bar {
+    max-width: calc(100vw - 320px);
+    min-width: 245px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .swing-hud-tr,
+  .swing-hud-br {
+    right: 68px !important;
+  }
+  #tf-bar::-webkit-scrollbar { display: none; }
+  .fp-label,
+  .fp-sep,
+  .fp-age { display: none; }
+  .freshness-pill { padding: 0 6px; }
+  #tb-brand, .tb-brand { display: none; }
+  .tb-search { min-width: 72px; max-width: 112px; }
+  #right-rail { flex: 0 0 38px; width: 38px; }
+  .rp-rail-btn { width: 32px; height: 32px; }
+  #statusbar { font-size: 11px; padding: 0 6px; overflow: hidden; }
+  #sb-data { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }
+  #watchlist-panel { max-width: calc(100vw - 38px); }
+  .pine-toolbar { gap: 4px; }
+  .pine-tb-sep { display: none; }
+  #pine-script-name { width: 120px; flex: 1 1 120px; }
+  .modal-box,
+  .modal-box.wide {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+  .gp-strip,
+  .gp-health-strip,
+  .sp-head-meta {
+    flex-wrap: wrap !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .settings-row,
+  .theme-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
 /* Screen-reader-only utility */
 .sr-only {
   position: absolute;
@@ -7700,9 +7964,3 @@ body.clean-chart #wl-backdrop { display: none !important; }
   white-space: nowrap;
   border: 0;
 }
-
-
-
-
-
-

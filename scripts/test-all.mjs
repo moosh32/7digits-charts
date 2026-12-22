@@ -28,6 +28,7 @@ const SUITES = [
   { name: 'data-integrity', file: 'data-integrity-test.mjs' },
   { name: 'themes-ui', file: 'themes-ui-test.mjs' },
   { name: 'audit-round2', file: 'audit-round2-test.mjs' },
+  { name: 'audit-round3', file: 'audit-round3-test.mjs' },
 ];
 
 let passed = 0;

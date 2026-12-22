@@ -23,6 +23,7 @@ import { RightPanelUI, IndustryPeersUI } from './right-panel.js';
 import { snapshotStore } from './snapshot-store.js';
 import { themeStore } from './theme-store.js';
 import { ThemeSwitcherPopover } from './theme-ui.js';
+import { installA11yGuard } from './a11y-guard.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -38,6 +39,7 @@ function hydrateStaticIcons() {
 async function boot() {
   themeStore.init();
   hydrateStaticIcons();
+  installA11yGuard();
 
   const serverOk = await api.init();
   const adapters = createDataAdapters(api);
@@ -417,8 +419,62 @@ async function boot() {
     activeTabId: () => tabsStore.activeId,
   });
 
+  // ── responsive rail drawer (<=768px) & topbar overflow menu (<=1024px) ──
+  const railToggle = $('btn-rail-toggle');
+  const railBackdrop = $('rail-backdrop');
+  const setRailOpen = (open) => {
+    document.body.classList.toggle('rail-open', open);
+    if (railBackdrop) railBackdrop.hidden = !open;
+    railToggle?.setAttribute('aria-expanded', String(open));
+  };
+  railToggle?.addEventListener('click', () => setRailOpen(!document.body.classList.contains('rail-open')));
+  railBackdrop?.addEventListener('click', () => setRailOpen(false));
+  $('nav-rail')?.addEventListener('click', (e) => {
+    if (e.target.closest?.('[data-view], #rail-alerts, #rail-freshness')) setRailOpen(false);
+  });
+
+  const ovBtn = $('tb-overflow-btn');
+  const ovMenu = $('tb-overflow-menu');
+  const setOvOpen = (open) => {
+    if (!ovMenu) return;
+    ovMenu.hidden = !open;
+    ovBtn?.setAttribute('aria-expanded', String(open));
+    if (open) {
+      ovMenu.querySelectorAll('[data-ov-ind]').forEach((b) => {
+        const src = document.querySelector(`#ind-toggles [data-ind="${b.dataset.ovInd}"]`);
+        b.classList.toggle('active', !!src?.classList.contains('active'));
+      });
+    }
+  };
+  ovBtn?.addEventListener('click', (e) => { e.stopPropagation(); setOvOpen(!!ovMenu?.hidden); });
+  ovMenu?.addEventListener('click', (e) => {
+    const ind = e.target.closest?.('[data-ov-ind]');
+    if (ind) {
+      document.querySelector(`#ind-toggles [data-ind="${ind.dataset.ovInd}"]`)?.click();
+      ind.classList.toggle('active');
+      return;
+    }
+    const trig = e.target.closest?.('[data-ov-trigger]');
+    if (trig) {
+      setOvOpen(false);
+      document.getElementById(trig.dataset.ovTrigger)?.click();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (ovMenu && !ovMenu.hidden && !ovMenu.contains(e.target) && e.target !== ovBtn && !ovBtn?.contains(e.target)) {
+      setOvOpen(false);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (ovMenu && !ovMenu.hidden) { setOvOpen(false); e.stopPropagation(); }
+    else if (document.body.classList.contains('rail-open')) { setRailOpen(false); e.stopPropagation(); }
+  }, true);
+
   // ── resize / unload ──
   window.addEventListener('resize', () => {
+    if (window.innerWidth > 768 && document.body.classList.contains('rail-open')) setRailOpen(false);
+    if (window.innerWidth > 1024 && ovMenu && !ovMenu.hidden) setOvOpen(false);
     if (shell.activeView === 'workspace') {
       rightPanel?.applyDetailsHeight(rightPanel.detailsH);
       c7.resize();

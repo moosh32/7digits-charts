@@ -515,10 +515,10 @@ export class ScanUI {
 
       const foot = document.createElement('div');
       foot.className = 'modal-foot';
-      const applyBtn = document.createElement('button');
+      const applyBtn = document.createElement('button'); applyBtn.type = 'button';
       applyBtn.className = 'btn-primary';
       applyBtn.textContent = 'Apply Filter';
-      const cancelBtn = document.createElement('button');
+      const cancelBtn = document.createElement('button'); cancelBtn.type = 'button';
       cancelBtn.className = 'btn-ghost';
       cancelBtn.textContent = 'Cancel';
       cancelBtn.onclick = close;
@@ -587,10 +587,10 @@ export class ScanUI {
       `;
       const foot = document.createElement('div');
       foot.className = 'modal-foot';
-      const saveBtn = document.createElement('button');
+      const saveBtn = document.createElement('button'); saveBtn.type = 'button';
       saveBtn.className = 'btn-primary';
       saveBtn.textContent = 'Save Screen';
-      const cancelBtn = document.createElement('button');
+      const cancelBtn = document.createElement('button'); cancelBtn.type = 'button';
       cancelBtn.className = 'btn-ghost';
       cancelBtn.textContent = 'Cancel';
       cancelBtn.onclick = close;
@@ -1173,7 +1173,7 @@ export class ScanUI {
       body.innerHTML = '<div class="skel">Loading exclusion audit log...</div>';
       const foot = document.createElement('div');
       foot.className = 'modal-foot';
-      const done = document.createElement('button');
+      const done = document.createElement('button'); done.type = 'button';
       done.className = 'btn-ghost';
       done.textContent = 'Close';
       done.onclick = close;
@@ -1289,10 +1289,10 @@ export class ScanUI {
       `).join('');
       const foot = document.createElement('div');
       foot.className = 'modal-foot';
-      const applyBtn = document.createElement('button');
+      const applyBtn = document.createElement('button'); applyBtn.type = 'button';
       applyBtn.className = 'btn-primary';
       applyBtn.textContent = 'Apply Columns';
-      const cancelBtn = document.createElement('button');
+      const cancelBtn = document.createElement('button'); cancelBtn.type = 'button';
       cancelBtn.className = 'btn-ghost';
       cancelBtn.textContent = 'Cancel';
       cancelBtn.onclick = close;
@@ -1332,10 +1332,10 @@ export class ScanUI {
       `;
       const foot = document.createElement('div');
       foot.className = 'modal-foot';
-      const addBtn = document.createElement('button');
+      const addBtn = document.createElement('button'); addBtn.type = 'button';
       addBtn.className = 'btn-primary';
       addBtn.textContent = `Add ${capped} Symbols`;
-      const cancelBtn = document.createElement('button');
+      const cancelBtn = document.createElement('button'); cancelBtn.type = 'button';
       cancelBtn.className = 'btn-ghost';
       cancelBtn.textContent = 'Cancel';
       cancelBtn.onclick = close;

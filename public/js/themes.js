@@ -860,6 +860,7 @@ export class ThemesUI {
       const foot = document.createElement('div');
       foot.className = 'modal-foot';
       const done = document.createElement('button');
+      done.type = 'button';
       done.className = 'btn-ghost';
       done.textContent = 'Done';
       done.onclick = close;

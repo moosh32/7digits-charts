@@ -8,26 +8,34 @@
 <meta property="og:title" content="7-DIGITS — Personal Trading Platform">
 <meta property="og:description" content="Personal trading platform with full-universe US stock & ETF charting, breadth, rotation, and screening.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="https://sevend-charts.mooshkriss2005.workers.dev/favicon.svg">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://sevend-charts.mooshkriss2005.workers.dev/og-preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="7-DIGITS — Personal Trading Platform">
 <meta name="twitter:description" content="Full-universe US stock & ETF charting, breadth, rotation, and screening.">
+<meta name="twitter:image" content="https://sevend-charts.mooshkriss2005.workers.dev/og-preview.png">
 <link rel="canonical" href="https://sevend-charts.mooshkriss2005.workers.dev/">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230B0E11' stroke='%231E242D' stroke-width='2'/%3E%3Ctext x='16' y='21.5' font-family='ui-monospace,SFMono-Regular,monospace' font-size='14' font-weight='700' text-anchor='middle' fill='%23E6EDF3'%3E7D%3C/text%3E%3C/svg%3E">
 <title>7-DIGITS — Personal Trading Platform</title>
-<script>try{var p=JSON.parse(localStorage.getItem('7d.ui.theme.v1')||'{}')||{};var t=p.themeId||'midnight';var d=p.density||localStorage.getItem('7d.scan.density.v1')||'comfortable';document.documentElement.dataset.theme=t;document.documentElement.dataset.density=d;if(t==='light')document.documentElement.style.colorScheme='light';}catch(e){}</script>
-<style>html,body{background:var(--bg,#0B0E11);color:var(--text,#E6EDF3);margin:0}html[data-theme="light"],html[data-theme="light"] body{background:#F3F5F8;color:#111827}</style>
+<script>try{var p=JSON.parse(localStorage.getItem('7d.ui.theme.v1')||'{}')||{};var M={midnight:['#0B0E11','#11151A','#171C23','#1E242D','#E6EDF3','#8B949E','dark'],graphite:['#121316','#181A1F','#202329','#292D35','#ECEEF2','#9BA1AD','dark'],'tv-obsidian':['#0D0E12','#131722','#1E222D','#252A36','#D1D4DC','#8E95A5','dark'],'deep-navy':['#08111E','#0E1A2B','#14243B','#1F3350','#E3ECF7','#8CA5C4','dark'],light:['#F3F5F8','#FFFFFF','#EAEFF5','#D4DCE6','#111827','#4B5563','light']};var t=M[p.themeId]?p.themeId:'midnight';var c=M[t];var r=document.documentElement;var d=p.density||localStorage.getItem('7d.scan.density.v1')||'comfortable';r.dataset.theme=t;r.dataset.density=d;r.style.colorScheme=c[6];r.style.setProperty('--bg',c[0]);r.style.setProperty('--bg-elev',c[1]);r.style.setProperty('--panel',c[1]);r.style.setProperty('--panel2',c[2]);r.style.setProperty('--border',c[3]);r.style.setProperty('--text',c[4]);r.style.setProperty('--muted',c[5]);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',c[0]);}catch(e){}</script>
+<style>html,body{background:var(--bg,#0B0E11);color:var(--text,#E6EDF3);margin:0;height:100%;overflow:hidden}.chart-skel{position:absolute;inset:0;background:var(--bg,#0B0E11);padding:12px 16px;display:flex;flex-direction:column;gap:12px}.chart-skel-head{display:flex;gap:8px;align-items:center}.skel-bar{display:inline-block;height:12px;background:var(--panel2,#171C23);border-radius:2px}.skel-bar.w-sm{width:140px}.skel-bar.w-xs{width:72px}.chart-skel-body{flex:1;display:flex;align-items:flex-end;gap:10px;border-bottom:1px solid var(--border,#1E242D);padding-bottom:8px}.skel-candle{flex:1;max-width:28px;background:var(--panel2,#171C23);border-radius:2px}</style>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body data-view="workspace">
 <div id="app">
   <!-- ═══ Left Icon Rail (populated by shell.js with SVG icons) ═══ -->
   <aside id="nav-rail" aria-label="Platform navigation"></aside>
+  <div id="rail-backdrop" hidden></div>
 
   <!-- ═══ Workspace Shell ═══ -->
   <div id="workspace-shell">
     <!-- ═══ Top Bar ═══ -->
     <header id="topbar">
+      <button type="button" id="btn-rail-toggle" class="tb-btn tb-icon-only tb-rail-toggle" title="Open navigation menu" aria-label="Open navigation menu" aria-expanded="false" aria-controls="nav-rail">
+        <span class="ico-slot" data-icon="menu"></span>
+      </button>
       <div class="tb-brand">
         <span class="tb-mark">7-DIGITS</span>
         <span class="tb-divider"></span>
@@ -52,25 +60,25 @@
           <button type="button" data-tf="M">M</button>
         </nav>
 
-        <div class="tb-group" id="ind-toggles" aria-label="Indicators">
+        <div class="tb-group tb-secondary" id="ind-toggles" aria-label="Indicators">
           <button type="button" data-ind="ma20" title="20-period Simple Moving Average">MA20</button>
           <button type="button" data-ind="ma50" title="50-period Simple Moving Average">MA50</button>
           <button type="button" data-ind="ema20" title="20-period Exponential Moving Average">EMA20</button>
           <button type="button" data-ind="volume" title="Volume">VOL</button>
         </div>
 
-        <button type="button" id="btn-pine" class="tb-btn tb-icon-label" title="Pine Script Editor — overlay or scan">
+        <button type="button" id="btn-pine" class="tb-btn tb-icon-label tb-secondary" title="Pine Script Editor — overlay or scan">
           <span class="ico-slot" data-icon="code"></span>
           <span>Pine</span>
         </button>
       </div>
 
-      <button type="button" id="btn-scan" class="tb-btn tb-icon-label" title="Screener (Alt+3)">
+      <button type="button" id="btn-scan" class="tb-btn tb-icon-label tb-secondary" title="Screener (Alt+3)">
         <span class="ico-slot" data-icon="screener"></span>
         <span>Screener</span>
       </button>
 
-      <button type="button" id="btn-alerts" class="tb-btn tb-icon-label" title="EOD Alerts (Alt+A at cursor price)">
+      <button type="button" id="btn-alerts" class="tb-btn tb-icon-label tb-secondary" title="EOD Alerts (Alt+A at cursor price)">
         <span class="ico-slot" data-icon="bell"></span>
         <span>Alerts</span>
         <span id="alerts-badge" class="al-badge num" hidden>0</span>
@@ -81,13 +89,32 @@
       <span id="quote-chip" class="quote-chip num"></span>
       <button id="freshness-pill" class="freshness-pill state-missing" type="button" title="Data freshness status"></button>
 
+      <button type="button" id="tb-overflow-btn" class="tb-btn tb-icon-only tb-overflow-btn" title="More tools" aria-label="More toolbar controls" aria-expanded="false" aria-controls="tb-overflow-menu">
+        <span class="ico-slot" data-icon="more"></span>
+      </button>
+      <div id="tb-overflow-menu" class="tb-overflow-menu" hidden>
+        <div class="tb-ov-section">Indicators</div>
+        <div class="tb-ov-grid">
+          <button type="button" data-ov-ind="ma20">MA20</button>
+          <button type="button" data-ov-ind="ma50">MA50</button>
+          <button type="button" data-ov-ind="ema20">EMA20</button>
+          <button type="button" data-ov-ind="volume">VOL</button>
+        </div>
+        <div class="tb-ov-sep"></div>
+        <button type="button" class="tb-ov-item" data-ov-trigger="btn-pine">Pine Script Editor</button>
+        <button type="button" class="tb-ov-item" data-ov-trigger="btn-scan">Open Screener</button>
+        <button type="button" class="tb-ov-item" data-ov-trigger="btn-alerts">EOD Alerts</button>
+        <button type="button" class="tb-ov-item" data-ov-trigger="btn-focus-dock">Side List Dock</button>
+        <button type="button" class="tb-ov-item" data-ov-trigger="btn-help">Keyboard Shortcuts</button>
+      </div>
+
       <button type="button" id="btn-theme" class="tb-btn tb-icon-only" title="Color theme & appearance" aria-label="Color theme and appearance">
         <span class="ico-slot" data-icon="palette"></span>
       </button>
-      <button type="button" id="btn-help" class="tb-btn tb-icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+      <button type="button" id="btn-help" class="tb-btn tb-icon-only tb-secondary" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
         <span class="ico-slot" data-icon="help"></span>
       </button>
-      <button type="button" id="btn-focus-dock" class="tb-btn tb-icon-only" title="Side list dock" aria-label="Toggle side list dock">
+      <button type="button" id="btn-focus-dock" class="tb-btn tb-icon-only tb-secondary" title="Side list dock" aria-label="Toggle side list dock">
         <span class="ico-slot" data-icon="layout2h"></span>
       </button>
       <button type="button" id="btn-wl" class="tb-btn tb-icon-only" title="Toggle right panel" aria-label="Toggle right panel">
@@ -289,6 +316,20 @@
         <span class="ico-slot" data-icon="close"></span>
       </button>
     </div>
+    <div class="pine-toolbar">
+      <label class="pine-tb-field">
+        <span>Preset</span>
+        <select id="pine-preset-select" aria-label="Load Pine v6 preset template"></select>
+      </label>
+      <span class="pine-tb-sep"></span>
+      <label class="pine-tb-field pine-tb-grow">
+        <span>Saved</span>
+        <select id="pine-saved-select" aria-label="Saved Pine scripts"></select>
+      </label>
+      <input id="pine-script-name" type="text" maxlength="48" placeholder="Script name..." aria-label="Script name to save" autocomplete="off">
+      <button type="button" id="pine-save-btn" class="btn-ghost">Save</button>
+      <button type="button" id="pine-delete-btn" class="btn-ghost">Delete</button>
+    </div>
     <div class="pine-editor-wrap">
       <pre id="pine-gutter" class="pine-gutter num" aria-hidden="true"></pre>
       <div class="pine-code-layer">
@@ -297,6 +338,27 @@
       </div>
     </div>
     <div id="pine-error" class="err" hidden></div>
+    <details id="pine-docs" class="pine-docs">
+      <summary>Supported Functions &amp; Scan Contract</summary>
+      <div class="pine-docs-grid">
+        <div>
+          <div class="pine-docs-k">Series &amp; Price</div>
+          <code>open</code>, <code>high</code>, <code>low</code>, <code>close</code>, <code>volume</code>, <code>hl2</code>, <code>hlc3</code>, <code>ohlc4</code>
+        </div>
+        <div>
+          <div class="pine-docs-k">Technical Analysis (<code>ta.*</code>)</div>
+          <code>ta.sma</code>, <code>ta.ema</code>, <code>ta.wma</code>, <code>ta.rsi</code>, <code>ta.macd</code>, <code>ta.atr</code>, <code>ta.stdev</code>, <code>ta.highest</code>, <code>ta.lowest</code>, <code>ta.crossover</code>, <code>ta.crossunder</code>
+        </div>
+        <div>
+          <div class="pine-docs-k">Outputs &amp; Style</div>
+          <code>indicator()</code>, <code>plot()</code>, <code>hline()</code>, <code>color.new(#hex, transp)</code>, <code>math.*</code>
+        </div>
+        <div>
+          <div class="pine-docs-k">Scan Match Rule</div>
+          A plot named <code>"signal"</code> (else first plot) matches when the last bar value is finite and <code>!= 0</code>. Scripts persist locally under <code>7d.pine.scripts.v1</code>.
+        </div>
+      </div>
+    </details>
     <div class="pine-scan">
       <h4>Run as Scan</h4>
       <p class="hint">Evaluates the script on daily bars for each symbol. Match rule:

@@ -20,6 +20,103 @@ plot(ta.sma(close, 20), "SMA20", color.new(#3b82f6, 0), 2)
 // signal = ta.crossover(ta.sma(close, 20), ta.sma(close, 50)) ? 1 : 0
 // plot(signal, "signal")`;
 
+export const LS_PINE_SCRIPTS = '7d.pine.scripts.v1';
+
+export const PINE_PRESETS = Object.freeze([
+  {
+    id: 'sma20',
+    name: 'SMA 20 Overlay',
+    code: DEFAULT_CODE,
+  },
+  {
+    id: 'ema_cross',
+    name: 'EMA 20 / 50 Crossover',
+    code: `//@version=6
+indicator("EMA 20/50 Crossover", overlay=true)
+fast = ta.ema(close, 20)
+slow = ta.ema(close, 50)
+plot(fast, "EMA20", color.new(#3b82f6, 0), 2)
+plot(slow, "EMA50", color.new(#f59e0b, 0), 2)
+// Scan signal: 1 on bullish crossover
+signal = ta.crossover(fast, slow) ? 1 : 0
+plot(signal, "signal", color.new(#22c55e, 100))`,
+  },
+  {
+    id: 'bbands',
+    name: 'Bollinger Bands (20, 2)',
+    code: `//@version=6
+indicator("Bollinger Bands", overlay=true)
+basis = ta.sma(close, 20)
+dev = 2.0 * ta.stdev(close, 20)
+plot(basis, "Basis", color.new(#8b949e, 0), 1)
+plot(basis + dev, "Upper", color.new(#3b82f6, 20), 1)
+plot(basis - dev, "Lower", color.new(#3b82f6, 20), 1)`,
+  },
+  {
+    id: 'rsi_zones',
+    name: 'RSI 14 Momentum Zones',
+    code: `//@version=6
+indicator("RSI 14", overlay=false)
+r = ta.rsi(close, 14)
+plot(r, "RSI", color.new(#3b82f6, 0), 2)
+hline(70, "Overbought", color.new(#ef4444, 40))
+hline(30, "Oversold", color.new(#22c55e, 40))
+signal = ta.crossover(r, 30) ? 1 : 0
+plot(signal, "signal", color.new(#22c55e, 100))`,
+  },
+  {
+    id: 'breakout_20d',
+    name: '20D High Breakout (Scan)',
+    code: `//@version=6
+indicator("20D High Breakout", overlay=true)
+hh = ta.highest(high[1], 20)
+plot(hh, "20D High", color.new(#22c55e, 30), 1)
+volAvg = ta.sma(volume, 20)
+signal = close > hh and volume > volAvg * 1.5 ? 1 : 0
+plot(signal, "signal", color.new(#22c55e, 100))`,
+  },
+]);
+
+function getStorage(storage) {
+  if (storage) return storage;
+  try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
+}
+
+export function loadSavedPineScripts(storage) {
+  const s = getStorage(storage);
+  if (!s) return [];
+  try {
+    const raw = JSON.parse(s.getItem(LS_PINE_SCRIPTS) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item) => item && typeof item.name === 'string' && item.name.trim() && typeof item.code === 'string');
+  } catch {
+    return [];
+  }
+}
+
+export function savePineScript(name, code, storage) {
+  const cleanName = String(name || '').trim().slice(0, 48);
+  if (!cleanName) throw new Error('Enter a script name before saving.');
+  const cleanCode = String(code ?? '');
+  const list = loadSavedPineScripts(storage);
+  const now = new Date().toISOString();
+  const idx = list.findIndex((item) => item.name.toLowerCase() === cleanName.toLowerCase());
+  const entry = { name: cleanName, code: cleanCode, updatedAt: now };
+  if (idx >= 0) list[idx] = entry;
+  else list.unshift(entry);
+  const s = getStorage(storage);
+  if (s) s.setItem(LS_PINE_SCRIPTS, JSON.stringify(list));
+  return list;
+}
+
+export function deletePineScript(name, storage) {
+  const cleanName = String(name || '').trim().toLowerCase();
+  const next = loadSavedPineScripts(storage).filter((item) => item.name.toLowerCase() !== cleanName);
+  const s = getStorage(storage);
+  if (s) s.setItem(LS_PINE_SCRIPTS, JSON.stringify(next));
+  return next;
+}
+
 const MAX_SCAN_SYMBOLS = 200;
 const FETCH_BATCH = 8;
 
@@ -59,6 +156,11 @@ export class PineUI {
     this.hl = document.getElementById('pine-hl');
     this.err = document.getElementById('pine-error');
     this.prog = document.getElementById('pine-scan-progress');
+    this.presetSel = document.getElementById('pine-preset-select');
+    this.savedSel = document.getElementById('pine-saved-select');
+    this.nameInput = document.getElementById('pine-script-name');
+    this.saveBtn = document.getElementById('pine-save-btn');
+    this.delBtn = document.getElementById('pine-delete-btn');
     this._scanning = false;
     this.code.value = localStorage.getItem('7d.pine.draft') || DEFAULT_CODE;
     this.code.addEventListener('input', () => {
@@ -72,6 +174,37 @@ export class PineUI {
         this.hl.scrollLeft = this.code.scrollLeft;
       }
     });
+    this.renderPresets();
+    this.renderSavedList();
+    this.syncEditorChrome();
+  }
+
+  renderPresets() {
+    if (!this.presetSel) return;
+    this.presetSel.innerHTML = '<option value="">Choose template...</option>' +
+      PINE_PRESETS.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
+  }
+
+  renderSavedList(selectedName = '') {
+    if (!this.savedSel) return;
+    const list = loadSavedPineScripts();
+    if (!list.length) {
+      this.savedSel.innerHTML = '<option value="">Saved (0)</option>';
+      if (this.delBtn) this.delBtn.disabled = true;
+      return;
+    }
+    this.savedSel.innerHTML = `<option value="">Saved (${list.length})</option>` +
+      list.map((item) => {
+        const esc = item.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        return `<option value="${esc}">${esc}</option>`;
+      }).join('');
+    if (selectedName) this.savedSel.value = selectedName;
+    if (this.delBtn) this.delBtn.disabled = !this.savedSel.value;
+  }
+
+  setCode(src) {
+    this.code.value = String(src ?? '');
+    localStorage.setItem('7d.pine.draft', this.code.value);
     this.syncEditorChrome();
   }
 
@@ -93,6 +226,7 @@ export class PineUI {
     this.modal._closeModal = () => this.close();
     this.modal.hidden = false;
     this.err.hidden = true;
+    this.renderSavedList(this.savedSel?.value || '');
     this.syncEditorChrome();
     setTimeout(() => this.code.focus(), 30);
   }
@@ -115,6 +249,53 @@ export class PineUI {
         else { target.hidden = true; target._prevFocus?.focus?.(); target._prevFocus = null; }
       };
     });
+    if (this.presetSel) {
+      this.presetSel.onchange = () => {
+        const preset = PINE_PRESETS.find((p) => p.id === this.presetSel.value);
+        if (!preset) return;
+        this.setCode(preset.code);
+        if (this.nameInput && !this.nameInput.value.trim()) this.nameInput.value = preset.name;
+        this.err.hidden = true;
+        toast(`Loaded preset: ${preset.name}`);
+      };
+    }
+    if (this.savedSel) {
+      this.savedSel.onchange = () => {
+        const name = this.savedSel.value;
+        if (this.delBtn) this.delBtn.disabled = !name;
+        if (!name) return;
+        const found = loadSavedPineScripts().find((item) => item.name === name);
+        if (!found) return;
+        this.setCode(found.code);
+        if (this.nameInput) this.nameInput.value = found.name;
+        this.err.hidden = true;
+        toast(`Loaded script: ${found.name}`);
+      };
+    }
+    if (this.saveBtn) {
+      this.saveBtn.onclick = () => {
+        this.err.hidden = true;
+        const name = (this.nameInput?.value || this.savedSel?.value || '').trim();
+        try {
+          savePineScript(name, this.code.value);
+          this.renderSavedList(name);
+          if (this.nameInput) this.nameInput.value = name;
+          toast(`Saved script: ${name}`);
+        } catch (e) {
+          this.fail(e?.message || 'Could not save script');
+        }
+      };
+    }
+    if (this.delBtn) {
+      this.delBtn.onclick = () => {
+        const name = (this.savedSel?.value || this.nameInput?.value || '').trim();
+        if (!name) return;
+        deletePineScript(name);
+        if (this.nameInput && this.nameInput.value.trim() === name) this.nameInput.value = '';
+        this.renderSavedList('');
+        toast(`Deleted script: ${name}`);
+      };
+    }
     document.getElementById('pine-run').onclick = () => this.run();
     document.getElementById('pine-scan-run').onclick = () => this.runAsScan();
     document.getElementById('pine-clear').onclick = () => {
