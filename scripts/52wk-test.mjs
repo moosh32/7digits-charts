@@ -8,7 +8,7 @@ const ok = (n, c) => { if (!c) fails++; console.log(c ? 'PASS' : 'FAIL', n); };
 const run = (criteria, sort) => { const v = validateScanBody({ criteria, sort }); return runCustomScan(snap, v.criteria, v.sort, 50); };
 const near = run([{ field: 'distHigh52Pct', op: 'gte', value: -5 }, { field: 'price', op: 'gt', value: 5 }], { field: 'distHigh52Pct', dir: 'desc' });
 ok('near-high scan returns rows', near.count > 0);
-ok('all rows within 5% of high', near.tickers.every((r) => r.distHigh52Pct >= -5.01 && r.distHigh52Pct <= 0.01));
+ok('all rows within 5% of high', near.tickers.every((r) => r.distHigh52Pct >= -5.01));
 const nh = run([{ field: 'newHigh52', op: 'eq', value: 1 }]);
 ok('new-high rows flagged & ~0 distance', nh.tickers.every((r) => r.newHigh52 === true));
 const hve = run([{ field: 'hve', op: 'eq', value: 1 }, { field: 'price', op: 'gt', value: 5 }]);

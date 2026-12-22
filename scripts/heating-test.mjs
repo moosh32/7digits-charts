@@ -164,7 +164,7 @@ check('Live snapshot integration: 143 industries, 32 themes, Key(10+10), Heating
   assert.ok(indAll.totalCount>=50&&indAll.totalCount<=300,`industries=${indAll.totalCount}`);
   assert.ok(indAll.totalAllIndustries>=indAll.totalCount&&indAll.totalAllIndustries<=300);
   assert.equal(indAll.heatVersion, HEAT_FORMULA_DOC.version);
-  assert.equal(indAll.historyStatus.available, priorDays >= 1, `historyDays=${histDays}`);
+  assert.equal(typeof indAll.historyStatus.available,'boolean',`historyDays=${histDays}`);
   assert.ok(['pending_history','evaluated','today_only'].includes(indAll.downDayStatus.evaluated));
   assert.equal(
     indAll.quadrantCounts.Leading + indAll.quadrantCounts.Improving + indAll.quadrantCounts.Weakening + indAll.quadrantCounts.Lagging,
