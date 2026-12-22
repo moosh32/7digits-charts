@@ -42,8 +42,9 @@ const mixed = [
   { symbol: 'TSLA', color: null, category: 'SHORT' },
 ];
 const groups = groupWatchlistRows(mixed);
-ok('groups ordered INDEX -> LONG -> SHORT -> FOCUS -> TRACKING -> UNASSIGNED',
-  groups.map((g) => g.label).join(',') === 'INDEX,LONG,SHORT,FOCUS,TRACKING,UNASSIGNED',
+ok('groups ordered INDEX -> LONG -> SHORT -> STALK (stored key FOCUS) -> TRACKING -> UNASSIGNED',
+  groups.map((g) => g.label).join(',') === 'INDEX,LONG,SHORT,STALK,TRACKING,UNASSIGNED'
+  && groups.find((g) => g.label === 'STALK')?.category === 'FOCUS',
   groups.map((g) => g.label).join(','));
 
 // Legacy list with zero categories stays ungrouped cleanly

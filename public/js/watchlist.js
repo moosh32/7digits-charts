@@ -13,6 +13,7 @@ import {
   flattenGroupedSymbols,
   stepWatchlistSymbol,
   normalizeCategory,
+  categoryLabel,
 } from './watchlist-categories.js';
 
 const COLORS = [null, 'red', 'orange', 'yellow', 'green', 'blue'];
@@ -217,7 +218,7 @@ export class WatchlistUI {
           <button class="rm" title="Remove symbol" aria-label="Remove">${iconSvg('close', { size: 12 })}</button>`;
         const tipParts = [item.symbol];
         if (compName) tipParts.push(compName);
-        if (item.category) tipParts.push(`Category: ${item.category}`);
+        if (item.category) tipParts.push(`Category: ${categoryLabel(item.category)}`);
         if (item.color) tipParts.push(`Flag: ${COLOR_EN[item.color]}`);
         if (item.note) tipParts.push(item.note);
         tipParts.push('Right-click to cycle flag');
@@ -239,7 +240,7 @@ export class WatchlistUI {
     const l = this.active();
     if (!l || !l.items.length) return;
     try {
-      // Collect symbols from all watchlists so Focus/Stalk dock also has fresh quotes
+      // Collect symbols from all watchlists so side list dock also has fresh quotes
       const syms = [...new Set(wlStore.lists.flatMap((x) => (x.items || []).map((i) => i.symbol)))].slice(0, 100);
       const [qs, st] = await Promise.all([
         api.quotes(syms, { timeoutMs: 2500 }).catch(() => ({})),
@@ -260,7 +261,7 @@ export class WatchlistUI {
         <label class="wl-edit-lbl">Category
           <select id="wle-cat">
             <option value="">None (Unassigned)</option>
-            ${WATCHLIST_CATEGORIES.map((c) => `<option value="${c}"${curCat === c ? ' selected' : ''}>${c}</option>`).join('')}
+            ${WATCHLIST_CATEGORIES.map((c) => `<option value="${c}"${curCat === c ? ' selected' : ''}>${categoryLabel(c)}</option>`).join('')}
           </select>
         </label>
         <label class="wl-edit-lbl">Note

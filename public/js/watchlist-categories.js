@@ -10,6 +10,19 @@ export const WATCHLIST_CATEGORIES = Object.freeze([
   'TRACKING',
 ]);
 
+export const CATEGORY_LABELS = Object.freeze({
+  INDEX: 'INDEX',
+  LONG: 'LONG',
+  SHORT: 'SHORT',
+  FOCUS: 'STALK',
+  TRACKING: 'TRACKING',
+});
+
+export function categoryLabel(cat) {
+  const norm = normalizeCategory(cat);
+  return norm ? (CATEGORY_LABELS[norm] || norm) : '';
+}
+
 const VALID_CATS = new Set(WATCHLIST_CATEGORIES);
 const VALID_COLORS = new Set(['red', 'orange', 'yellow', 'green', 'blue']);
 
@@ -33,9 +46,8 @@ export function normalizeWatchlistItem(item) {
 }
 
 // Group an already-filtered/sorted list of watchlist items into ordered sections:
-// INDEX -> LONG -> SHORT -> FOCUS -> TRACKING -> UNCATEGORIZED (only non-empty sections,
-// unless includeEmpty is true). If NO items have categories, returns a single ungrouped
-// section so legacy lists stay compact and uncluttered.
+// INDEX -> LONG -> SHORT -> STALK (stored key: FOCUS) -> TRACKING -> UNASSIGNED.
+// If NO items have categories, returns a single ungrouped section so legacy lists stay compact.
 export function groupWatchlistRows(items = [], { alwaysShowGroups = false } = {}) {
   const list = Array.isArray(items) ? items : [];
   const hasAnyCategory = list.some((it) => normalizeCategory(it?.category) != null);
@@ -57,7 +69,7 @@ export function groupWatchlistRows(items = [], { alwaysShowGroups = false } = {}
   for (const cat of WATCHLIST_CATEGORIES) {
     const rows = buckets.get(cat);
     if (rows.length || alwaysShowGroups) {
-      groups.push({ category: cat, label: cat, items: rows });
+      groups.push({ category: cat, label: CATEGORY_LABELS[cat] || cat, items: rows });
     }
   }
   if (uncategorized.length) {
@@ -81,16 +93,16 @@ export function stepWatchlistSymbol(orderedSymbols = [], currentSymbol = null, d
   return orderedSymbols[next];
 }
 
-// Derive the compact Focus / Stalk dock items:
-// - If `sourceListId === '__focus__'` (default smart mode): collects all FOCUS-category
-//   items (plus orange/yellow flagged symbols if no FOCUS items exist yet) across all lists.
+// Derive the compact Stalk dock items:
+// - If `sourceListId === '__focus__'` (default smart mode, legacy key preserved): collects
+//   all FOCUS-keyed (displayed as STALK) items (or flagged symbols) across all lists.
 // - Otherwise returns the items of the specified watchlist id.
 export function resolveFocusDockItems(lists = [], sourceListId = '__focus__') {
   const safeLists = Array.isArray(lists) ? lists : [];
   if (sourceListId && sourceListId !== '__focus__') {
     const target = safeLists.find((l) => l.id === sourceListId);
     return {
-      title: target ? target.name : 'Focus / Stalk',
+      title: target ? target.name : 'Stalk List',
       items: (target?.items || []).slice(),
     };
   }
@@ -112,7 +124,7 @@ export function resolveFocusDockItems(lists = [], sourceListId = '__focus__') {
   }
 
   if (focusOnly.length) {
-    return { title: 'Focus / Stalk', items: focusOnly };
+    return { title: 'Stalk List', items: focusOnly };
   }
 
   const uniqueFlagged = [];
@@ -122,5 +134,5 @@ export function resolveFocusDockItems(lists = [], sourceListId = '__focus__') {
       uniqueFlagged.push(it);
     }
   }
-  return { title: 'Focus / Stalk', items: uniqueFlagged };
+  return { title: 'Stalk List', items: uniqueFlagged };
 }

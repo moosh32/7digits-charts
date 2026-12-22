@@ -98,13 +98,13 @@ export class FocusDockUI {
         <span class="fd-title">${iconSvg('activity', { size: 13 })}<span title="${esc(title)}">${esc(title)}</span><b class="fd-cnt num">${items.length}</b></span>
         <select id="fd-src" class="fd-select" aria-label="Side list source" title="Choose side list source">
           ${this.scanResults?.items?.length ? `<option value="__scan__"${isScan ? ' selected' : ''}>Scan: ${esc(this.scanResults.title)} (${this.scanResults.items.length})</option>` : ''}
-          <option value="__focus__"${!isScan && this.sourceId === '__focus__' ? ' selected' : ''}>Focus / Flagged</option>
+          <option value="__focus__"${!isScan && this.sourceId === '__focus__' ? ' selected' : ''}>Stalk / Flagged</option>
           ${(wlStore.lists || []).map((l) => `<option value="${esc(l.id)}"${!isScan && this.sourceId === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}
         </select>
       </div>
       <div class="fd-cols"><span>Symbol</span><span>Last / Chg%</span></div>
       <ul class="fd-list">
-        ${!items.length ? `<li class="fd-empty">Assign items to <b>FOCUS</b> or flag with a color to populate this stalk dock.</li>` : items.map((it) => {
+        ${!items.length ? `<li class="fd-empty">Assign items to <b>STALK</b> or flag a symbol to populate this list.</li>` : items.map((it) => {
           const q = quotes[it.symbol];
           const st = stats[it.symbol];
           const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : (typeof it.price === 'number' ? it.price : null));
