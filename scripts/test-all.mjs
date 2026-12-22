@@ -26,6 +26,7 @@ const SUITES = [
   { name: 'heating', file: 'heating-test.mjs' },
   { name: 'right-panel', file: 'right-panel-test.mjs' },
   { name: 'data-integrity', file: 'data-integrity-test.mjs' },
+  { name: 'themes-ui', file: 'themes-ui-test.mjs' },
 ];
 
 let passed = 0;

@@ -164,13 +164,13 @@ function renderRrgSvg(rot) {
             <g class="rrg-node" data-rot-open="${esc(r.name)}">
               <title>${esc(tip)}</title>
               ${pos?.shifted ? `<line x1="${x0}" y1="${y0}" x2="${pos.lx + (pos.anchor === 'start' ? -2 : 2)}" y2="${pos.ly - 3}" stroke="rgba(255,255,255,0.22)" stroke-width="0.9" />` : ''}
-              <circle cx="${x0}" cy="${y0}" r="5" fill="${col}" stroke="#09090B" stroke-width="1.4" />
-              ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="#E4E4E7" font-size="11" font-weight="600">${esc(shortName)}</text>` : ''}
+              <circle cx="${x0}" cy="${y0}" r="5" fill="${col}" stroke="var(--bg)" stroke-width="1.4" />
+              ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="var(--text)" font-size="11" font-weight="600">${esc(shortName)}</text>` : ''}
             </g>
           `;
         }).join('')}
-        <text x="${L.cx}" y="${L.height - 9}" text-anchor="middle" fill="#A1A1AA" font-size="11">RS-Ratio vs ${esc(rot.benchmark?.symbol || 'Sector Avg')} (100 = even · median 3M/1M →)</text>
-        <text x="14" y="${L.cy}" text-anchor="middle" fill="#A1A1AA" font-size="11" transform="rotate(-90 14 ${L.cy})">RS-Momentum (short-term thrust ↑)</text>
+        <text x="${L.cx}" y="${L.height - 9}" text-anchor="middle" fill="var(--muted)" font-size="11">RS-Ratio vs ${esc(rot.benchmark?.symbol || 'Sector Avg')} (100 = even · median 3M/1M →)</text>
+        <text x="14" y="${L.cy}" text-anchor="middle" fill="var(--muted)" font-size="11" transform="rotate(-90 14 ${L.cy})">RS-Momentum (short-term thrust ↑)</text>
       </svg>
     </div>
   `;

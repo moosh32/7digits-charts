@@ -9,6 +9,7 @@ import { toast } from './tabs.js';
 import { dialog } from './ux.js';
 import { iconSvg } from './icons.js';
 import { logoChip } from './logos.js';
+import { themeStore } from './theme-store.js';
 import { formatPrice, formatCompact, formatSnapshotDate } from './metrics.js';
 import {
   FIELD_DEFS,
@@ -30,7 +31,7 @@ const LS_COLS = '7d.scan.cols.v1';
 const LS_COLSET = '7d.scan.colset.v1';
 const LS_DENSITY = '7d.scan.density.v1';
 const ROW_H_COMFORTABLE = 34;
-const ROW_H_COMPACT = 26;
+const ROW_H_COMPACT = 28;
 const OVERSCAN = 12;
 const FLAG_CYCLE = ['green', 'yellow', 'orange', 'red', 'blue', null];
 
@@ -945,8 +946,9 @@ export class ScanUI {
     const densBtn = box.querySelector('#sc-density-btn');
     if (densBtn) {
       densBtn.onclick = () => {
-        this.density = this.density === 'compact' ? 'comfortable' : 'compact';
-        try { localStorage.setItem(LS_DENSITY, this.density); } catch { /* */ }
+        const next = this.density === 'compact' ? 'comfortable' : 'compact';
+        this.density = next;
+        themeStore.setDensity(next);
         this._renderResultsArea();
       };
     }
@@ -1042,9 +1044,10 @@ export class ScanUI {
       for (let i = start; i < end; i++) {
         const x = rows[i];
         const wlItem = wlMap.get(x.symbol);
+        const isActive = this._activeSym === x.symbol;
         const flagLbl = wlItem ? `Cycle watchlist flag for ${x.symbol}` : `Add ${x.symbol} to watchlist`;
         parts.push(`
-          <div class="sc-vt-row" data-sym="${esc(x.symbol)}" style="grid-template-columns:${gridTemplate};height:${rowH}px">
+          <div class="sc-vt-row${isActive ? ' active-row' : ''}" data-sym="${esc(x.symbol)}" style="grid-template-columns:${gridTemplate};height:${rowH}px">
             <button type="button" class="sc-flag-btn${wlItem ? ' in-wl' : ''}" data-flag-sym="${esc(x.symbol)}"
               aria-label="${esc(flagLbl)}"
               title="${wlItem ? `In watchlist (${wlItem.color || 'no flag'}) — click to cycle color flag` : 'Add to active watchlist with green flag'}">
@@ -1063,6 +1066,7 @@ export class ScanUI {
       }
       slice.innerHTML = parts.join('');
     };
+    this._vRenderSlice = renderSlice;
 
     // Single delegated click handler for row open + per-row watchlist flag
     slice.onclick = (e) => {
@@ -1075,12 +1079,46 @@ export class ScanUI {
       }
       const rowEl = e.target.closest('.sc-vt-row[data-sym]');
       if (rowEl) {
+        this._activeSym = rowEl.dataset.sym;
         this._openSymbolFromScan(rowEl.dataset.sym);
       }
     };
 
     viewport.onscroll = renderSlice;
     renderSlice();
+  }
+
+  setDensity(density) {
+    const next = density === 'compact' ? 'compact' : 'comfortable';
+    this.density = next;
+    try { localStorage.setItem(LS_DENSITY, next); } catch { /* */ }
+    if (this.lastRes) this._renderResultsArea();
+  }
+
+  stepActiveRow(delta = 1) {
+    const rows = this._vRows || [];
+    if (!rows.length) return null;
+    const idx = this._activeSym ? rows.findIndex((r) => r.symbol === this._activeSym) : -1;
+    const nextIdx = idx < 0 ? (delta >= 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, idx + delta));
+    this._activeSym = rows[nextIdx].symbol;
+    const rowH = this.density === 'compact' ? ROW_H_COMPACT : ROW_H_COMFORTABLE;
+    const vp = this._vScrollEl;
+    if (vp) {
+      const top = nextIdx * rowH;
+      const vh = vp.clientHeight || 560;
+      if (top < vp.scrollTop + 32) vp.scrollTop = Math.max(0, top - 32);
+      else if (top + rowH > vp.scrollTop + vh) vp.scrollTop = top + rowH - vh + 12;
+    }
+    this._vRenderSlice?.();
+    return this._activeSym;
+  }
+
+  openActiveRow() {
+    if (this._activeSym) {
+      this._openSymbolFromScan(this._activeSym);
+      return this._activeSym;
+    }
+    return null;
   }
 
   _renderCell(x, c) {

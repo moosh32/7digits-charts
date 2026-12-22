@@ -2,6 +2,8 @@
 // indicator + stale banner, and designed institutional placeholder screens.
 import { iconSvg } from './icons.js';
 import { assessDataFreshness } from './metrics.js';
+import { renderThemeControlsHtml, bindThemeControls } from './theme-ui.js';
+import { themeStore } from './theme-store.js';
 
 const LS_VIEW = '7d.shell.view.v1';
 
@@ -177,13 +179,14 @@ export class PlatformShell {
     const settingsView = VIEWS.find((v) => v.id === 'settings');
 
     rail.innerHTML = `
-      <button class="rail-brand" id="rail-brand" title="7-DIGITS Trading Platform — Workspace" aria-label="7-DIGITS Workspace">
+      <button type="button" class="rail-brand" id="rail-brand" data-tooltip="7-DIGITS Workspace" title="7-DIGITS Trading Platform — Workspace" aria-label="7-DIGITS Workspace">
         <span class="brand-mark">7D</span>
       </button>
       <nav class="rail-group" aria-label="Primary navigation">
         ${primary.map((v) => `
-          <button class="rail-btn${v.id === this.activeView ? ' active' : ''}${v.live ? '' : ' roadmap'}"
+          <button type="button" class="rail-btn${v.id === this.activeView ? ' active' : ''}${v.live ? '' : ' roadmap'}"
             data-view="${v.id}"
+            data-tooltip="${v.label} (${v.shortcut})"
             title="${v.label} (${v.shortcut})${v.live ? '' : ' — Planned'}"
             aria-label="${v.label}"
             aria-current="${v.id === this.activeView ? 'page' : 'false'}">
@@ -192,18 +195,19 @@ export class PlatformShell {
       </nav>
       <div class="rail-spacer"></div>
       <div class="rail-group rail-util" aria-label="System utilities">
-        <button class="rail-btn rail-freshness-btn" id="rail-freshness" title="Data freshness status" aria-label="Data freshness status">
+        <button type="button" class="rail-btn rail-freshness-btn" id="rail-freshness" data-tooltip="Data Status" title="Data freshness status" aria-label="Data freshness status">
           <span class="status-dot dot-missing" id="rail-freshness-dot"></span>
         </button>
-        <button class="rail-btn" id="rail-alerts" title="EOD Alerts (Alt+A)" aria-label="EOD Alerts">
+        <button type="button" class="rail-btn" id="rail-alerts" data-tooltip="EOD Alerts (Alt+A)" title="EOD Alerts (Alt+A)" aria-label="EOD Alerts">
           ${iconSvg('bell', { size: 18, strokeWidth: 1.5 })}
           <span class="rail-badge" id="rail-alerts-badge" hidden>0</span>
         </button>
-        <button class="rail-btn" id="rail-help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+        <button type="button" class="rail-btn" id="rail-help" data-tooltip="Shortcuts (?)" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
           ${iconSvg('help', { size: 18, strokeWidth: 1.5 })}
         </button>
-        <button class="rail-btn${settingsView.id === this.activeView ? ' active' : ''}"
+        <button type="button" class="rail-btn${settingsView.id === this.activeView ? ' active' : ''}"
           data-view="settings"
+          data-tooltip="${settingsView.label} (${settingsView.shortcut})"
           title="${settingsView.label} (${settingsView.shortcut})"
           aria-label="${settingsView.label}"
           aria-current="${settingsView.id === this.activeView ? 'page' : 'false'}">
@@ -533,6 +537,14 @@ export class PlatformShell {
           </section>
         </div>
 
+        <section class="sp-card th-settings-card">
+          <div class="sp-card-head">
+            <h2>Appearance &amp; Theme</h2>
+            <span class="sp-card-meta">${escapeHtml(themeStore.getResolved().name)} · ${escapeHtml(themeStore.getPrefs().density)}</span>
+          </div>
+          <div id="set-theme-host">${renderThemeControlsHtml({ compact: false })}</div>
+        </section>
+
         <section class="sp-card">
           <div class="sp-card-head">
             <h2>About · Data Attribution & Risk Disclaimer</h2>
@@ -548,6 +560,9 @@ export class PlatformShell {
       </div>
     `;
 
+    bindThemeControls(root.querySelector('#set-theme-host'), {
+      onUpdate: () => this.renderSettingsView(),
+    });
     root.querySelector('#set-token').onclick = () => this.onOpenTokenModal();
     root.querySelector('#set-alerts').onclick = () => this.onOpenAlerts();
     root.querySelector('#set-open-ws').onclick = () => this.setView('workspace');

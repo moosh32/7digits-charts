@@ -35,6 +35,7 @@ export function wireShortcuts(ctx) {
     const modK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
     if (modK) { e.preventDefault(); ctx.search.open(); return; }
     if (e.key === 'Escape') {
+      if (ctx.themeSwitcher?.isOpen) { ctx.themeSwitcher.close(); return; }
       if (ctx.search.isOpen) { ctx.search.close(); return; }
       const wlMenu = document.getElementById('wl-menu-popover');
       if (wlMenu && !wlMenu.hidden) {
@@ -52,6 +53,10 @@ export function wireShortcuts(ctx) {
       if (!document.getElementById('pine-modal').hidden) { ctx.pine.close(); return; }
       if (ctx.alerts.isOpen) { ctx.alerts.close(); return; }
       if (help && !help.hidden) { closeHelp(); return; }
+      if (document.body.classList.contains('clean-chart')) {
+        ctx.toggleCleanChart?.(false);
+        return;
+      }
       if (ctx.shell?.activeView === 'workspace') {
         ctx.chart.deselect();
         ctx.chart.armTool('select');
@@ -61,6 +66,13 @@ export function wireShortcuts(ctx) {
     if (inInput || document.activeElement?.isContentEditable) return;
     if (document.querySelector('.modal:not([hidden])')) return;
 
+    // Type-ahead search anywhere with `/`
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key === '/') {
+      e.preventDefault();
+      ctx.search.open();
+      return;
+    }
+
     // Platform navigation shortcuts (Alt+1..7) work from any view
     if (e.altKey && VIEW_KEYS[e.key] && ctx.shell) {
       e.preventDefault();
@@ -69,20 +81,31 @@ export function wireShortcuts(ctx) {
     }
     if (e.key === '?') { openHelp(); return; }
 
+    // Screener keyboard navigation (Arrows + Enter open chart)
+    const activeView = ctx.shell ? ctx.shell.activeView : (document.getElementById('scan-view').hidden ? 'workspace' : 'screener');
+    if (activeView === 'screener' && ctx.scanNav) {
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowDown') { e.preventDefault(); ctx.scanNav.step(1); return; }
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowUp') { e.preventDefault(); ctx.scanNav.step(-1); return; }
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'Enter') { e.preventDefault(); ctx.scanNav.openActive(); return; }
+      return;
+    }
+
     // Chart/tab/watchlist shortcuts apply only while Workspace is active
-    const inWorkspace = ctx.shell ? ctx.shell.activeView === 'workspace' : document.getElementById('scan-view').hidden;
+    const inWorkspace = activeView === 'workspace';
     if (!inWorkspace) return;
 
     if (!e.altKey && !e.ctrlKey && !e.metaKey) {
       if (e.key === 'ArrowDown' && ctx.wl) { e.preventDefault(); ctx.wl.stepSymbol(1); return; }
       if (e.key === 'ArrowUp' && ctx.wl) { e.preventDefault(); ctx.wl.stepSymbol(-1); return; }
       const key = e.key.toLowerCase();
+      if (key === 'f' && ctx.toggleCleanChart) { e.preventDefault(); ctx.toggleCleanChart(); return; }
       const tf = { d: 'D', w: 'W', m: 'M' }[key];
       if (tf) { e.preventDefault(); ctx.tabs.setTimeframe(tf); return; }
-      const tool = { t: 'trendline', h: 'hline', f: 'fibretracement' }[key];
+      const tool = { t: 'trendline', h: 'hline' }[key];
       if (tool) { e.preventDefault(); ctx.chart.armTool(tool); return; }
     }
-    if (e.altKey && (e.code === 'KeyA' || e.key.toLowerCase() === 'a')) { e.preventDefault(); ctx.alerts.openAtCursor(); }
+    if (e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); ctx.chart.armTool('fibretracement'); }
+    else if (e.altKey && (e.code === 'KeyA' || e.key.toLowerCase() === 'a')) { e.preventDefault(); ctx.alerts.openAtCursor(); }
     else if (e.altKey && e.key.toLowerCase() === 't') { e.preventDefault(); ctx.tabs.add(); }
     else if (e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); ctx.tabs.close(ctx.activeTabId()); }
     else if (e.altKey && e.key === '[') { e.preventDefault(); ctx.tabs.step(-1); }

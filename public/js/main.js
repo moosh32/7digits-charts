@@ -21,6 +21,8 @@ import { CotDrawer } from './cot-drawer.js';
 import { FocusDockUI, SymbolSidePanelsUI } from './workspace-panels.js';
 import { RightPanelUI, IndustryPeersUI } from './right-panel.js';
 import { snapshotStore } from './snapshot-store.js';
+import { themeStore } from './theme-store.js';
+import { ThemeSwitcherPopover } from './theme-ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,6 +36,7 @@ function hydrateStaticIcons() {
 }
 
 async function boot() {
+  themeStore.init();
   hydrateStaticIcons();
 
   const serverOk = await api.init();
@@ -343,6 +346,25 @@ async function boot() {
     await refreshQuote();
   }
 
+  // ── theme switcher & live chart/density sync ──
+  const themeSwitcher = new ThemeSwitcherPopover({
+    button: $('btn-theme'),
+    onDensityChange: (density) => { if (scan && scan.density !== density) scan.setDensity(density); },
+  });
+  themeSwitcher.wire();
+  themeStore.onChange((resolved, velaTheme) => {
+    c7?.setTheme(velaTheme);
+    if (scan && scan.density !== resolved.density) scan.setDensity(resolved.density);
+    if (shell.activeView === 'settings') shell.renderSettingsView();
+  });
+
+  const toggleCleanChart = (force) => {
+    const next = typeof force === 'boolean' ? force : !document.body.classList.contains('clean-chart');
+    document.body.classList.toggle('clean-chart', next);
+    setTimeout(() => c7?.resize(), 30);
+    toast(next ? 'Clean chart — press F or Esc to exit' : 'Panels restored');
+  };
+
   // ── shortcuts (Up/Down steps through active Scan list if side dock is on Scan Results, else watchlist) ──
   const stepNav = (delta) => {
     const scanSyms = focusDock.getActiveSymbols();
@@ -356,7 +378,18 @@ async function boot() {
     }
     return wl.stepSymbol(delta);
   };
-  wireShortcuts({ shell, search, pine, alerts, chart: c7, tabs, wl: { stepSymbol: stepNav }, activeTabId: () => tabsStore.activeId });
+  const scanNav = {
+    step: (d) => scan?.stepActiveRow?.(d),
+    openActive: () => scan?.openActiveRow?.(),
+  };
+  wireShortcuts({
+    shell, search, pine, alerts, chart: c7, tabs,
+    wl: { stepSymbol: stepNav },
+    themeSwitcher,
+    toggleCleanChart,
+    scanNav,
+    activeTabId: () => tabsStore.activeId,
+  });
 
   // ── resize / unload ──
   window.addEventListener('resize', () => {

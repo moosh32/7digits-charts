@@ -211,15 +211,14 @@ function renderGroupRrgSvg(rows, meta, opts = {}) {
               <g class="rrg-node ${isMatch ? 'is-match' : ''}" data-grp-open-kind="${kind}" data-grp-open-id="${esc(r.kind === 'theme' ? r.symbol : r.name)}" data-rrg-tip="${esc(tip)}">
                 <title>${esc(tip)}</title>
                 ${pos?.shifted ? `<line x1="${x0}" y1="${y0}" x2="${pos.lx + (pos.anchor === 'start' ? -2 : 2)}" y2="${pos.ly - 3}" stroke="rgba(230,237,243,0.18)" stroke-width="0.8" />` : ''}
-                ${isMatch ? `<circle cx="${x0}" cy="${y0}" r="${rad + 4}" fill="none" stroke="#3B82F6" stroke-width="1.5" stroke-opacity="0.9" />` : ''}
-                <circle cx="${x0}" cy="${y0}" r="${rad.toFixed(1)}" fill="${col}" stroke="#0B0E11" stroke-width="1.2" fill-opacity="${rows.length > 60 && !pos && !isMatch ? '0.68' : '0.94'}" />
-                ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="${isMatch ? '#3B82F6' : '#E6EDF3'}" font-size="11" font-weight="${isMatch ? '600' : '500'}">${esc(pos.lbl)}</text>` : ''}
+                ${isMatch ? `<circle cx="${x0}" cy="${y0}" r="${rad + 4}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-opacity="0.9" />` : ''}
+                <circle cx="${x0}" cy="${y0}" r="${rad.toFixed(1)}" fill="${col}" stroke="var(--bg)" stroke-width="1.2" fill-opacity="${rows.length > 60 && !pos && !isMatch ? '0.68' : '0.94'}" />
+                ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="${isMatch ? 'var(--accent)' : 'var(--text)'}" font-size="11" font-weight="${isMatch ? '600' : '500'}">${esc(pos.lbl)}</text>` : ''}
               </g>
             `;
           }).join('')}
-
-          <text x="${L.cx}" y="${L.height - 9}" text-anchor="middle" fill="#8B949E" font-size="11">RS-Ratio vs ${esc(meta.benchmark?.symbol || 'Avg')} (100 = even · bubble = ${kind === 'industry' ? 'up/dn vol' : 'share vs 20d'})</text>
-          <text x="14" y="${L.cy}" text-anchor="middle" fill="#8B949E" font-size="11" transform="rotate(-90 14 ${L.cy})">RS-Momentum (turning thrust ↑)</text>
+          <text x="${L.cx}" y="${L.height - 9}" text-anchor="middle" fill="var(--muted)" font-size="11">RS-Ratio vs ${esc(meta.benchmark?.symbol || 'Avg')} (100 = even · bubble = ${kind === 'industry' ? 'up/dn vol' : 'share vs 20d'})</text>
+          <text x="14" y="${L.cy}" text-anchor="middle" fill="var(--muted)" font-size="11" transform="rotate(-90 14 ${L.cy})">RS-Momentum (turning thrust ↑)</text>
         </svg>
       </div>
     </div>

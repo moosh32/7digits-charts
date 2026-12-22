@@ -10,7 +10,8 @@
 <meta property="og:type" content="website">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230B0E11' stroke='%231E242D' stroke-width='2'/%3E%3Ctext x='16' y='21.5' font-family='ui-monospace,SFMono-Regular,monospace' font-size='14' font-weight='700' text-anchor='middle' fill='%23E6EDF3'%3E7D%3C/text%3E%3C/svg%3E">
 <title>7-DIGITS — Personal Trading Platform</title>
-<style>html,body{background:#0B0E11;color:#E6EDF3;margin:0}</style>
+<script>try{var p=JSON.parse(localStorage.getItem('7d.ui.theme.v1')||'{}')||{};var t=p.themeId||'midnight';var d=p.density||localStorage.getItem('7d.scan.density.v1')||'comfortable';document.documentElement.dataset.theme=t;document.documentElement.dataset.density=d;if(t==='light')document.documentElement.style.colorScheme='light';}catch(e){}</script>
+<style>html,body{background:var(--bg,#0B0E11);color:var(--text,#E6EDF3);margin:0}html[data-theme="light"],html[data-theme="light"] body{background:#F3F5F8;color:#111827}</style>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body data-view="workspace">
@@ -75,6 +76,9 @@
       <span id="quote-chip" class="quote-chip num"></span>
       <button id="freshness-pill" class="freshness-pill state-missing" type="button" title="Data freshness status"></button>
 
+      <button type="button" id="btn-theme" class="tb-btn tb-icon-only" title="Color theme & appearance" aria-label="Color theme and appearance">
+        <span class="ico-slot" data-icon="palette"></span>
+      </button>
       <button type="button" id="btn-help" class="tb-btn tb-icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
         <span class="ico-slot" data-icon="help"></span>
       </button>
@@ -313,16 +317,16 @@
       </button>
     </div>
     <table class="kbd-table">
-      <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Symbol search (full US universe)</td></tr>
-      <tr><td><kbd>↑</kbd> / <kbd>↓</kbd></td><td>Step through watchlist symbols</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd> or <kbd>/</kbd></td><td>Type-ahead symbol search (full US universe)</td></tr>
+      <tr><td><kbd>↑</kbd> / <kbd>↓</kbd> · <kbd>Enter</kbd></td><td>Navigate watchlist / screener rows &amp; open chart</td></tr>
+      <tr><td><kbd>F</kbd></td><td>Toggle clean fullscreen chart (<kbd>Esc</kbd> returns)</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> .. <kbd>Alt</kbd>+<kbd>7</kbd></td><td>Switch platform views</td></tr>
-      <tr><td><kbd>Alt</kbd>+<kbd>T</kbd></td><td>New chart tab</td></tr>
-      <tr><td><kbd>Alt</kbd>+<kbd>W</kbd></td><td>Close active tab</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>T</kbd> / <kbd>Alt</kbd>+<kbd>W</kbd></td><td>New tab / close active tab</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>[</kbd> / <kbd>Alt</kbd>+<kbd>]</kbd></td><td>Previous / next tab</td></tr>
       <tr><td><kbd>D</kbd> / <kbd>W</kbd> / <kbd>M</kbd></td><td>Daily / Weekly / Monthly timeframe</td></tr>
-      <tr><td><kbd>T</kbd> / <kbd>H</kbd> / <kbd>F</kbd></td><td>Trendline / Horizontal line / Fibonacci</td></tr>
+      <tr><td><kbd>T</kbd> / <kbd>H</kbd> / <kbd>Alt</kbd>+<kbd>F</kbd></td><td>Trendline / Horizontal line / Fibonacci</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>A</kbd></td><td>Create EOD alert at cursor price</td></tr>
-      <tr><td><kbd>Esc</kbd></td><td>Restore side dock / deselect / close dialog</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close topmost layer / exit clean chart / deselect</td></tr>
       <tr><td><kbd>Delete</kbd></td><td>Remove selected drawing</td></tr>
       <tr><td><kbd>?</kbd></td><td>Toggle shortcuts dialog</td></tr>
     </table>

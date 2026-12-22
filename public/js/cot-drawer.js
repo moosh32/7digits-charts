@@ -170,7 +170,7 @@ function renderCotChartSvg(inst) {
         <circle cx="${last.x}" cy="${last.y}" r="3.2" fill="${stroke}" />
 
         <!-- Weekly change histogram track -->
-        <line x1="${g.padL}" x2="${g.padL + g.plotW}" y1="${g.histMidY.toFixed(1)}" y2="${g.histMidY.toFixed(1)}" stroke="#1E242D" stroke-width="1" />
+        <line x1="${g.padL}" x2="${g.padL + g.plotW}" y1="${g.histMidY.toFixed(1)}" y2="${g.histMidY.toFixed(1)}" stroke="var(--border)" stroke-width="1" />
         ${g.pts.map((p) => {
           const up = (p.wow || 0) >= 0;
           const y = up ? g.histMidY - p.barH : g.histMidY;
@@ -180,24 +180,24 @@ function renderCotChartSvg(inst) {
         <!-- Y-axis ticks -->
         ${yTicks.map((v) => {
           const y = yOf(v);
-          return `<text x="${g.padL - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#8B949E" font-size="11" font-family="ui-monospace, monospace">${fmtCotContracts(v)}</text>`;
+          return `<text x="${g.padL - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11" font-family="var(--mono)">${fmtCotContracts(v)}</text>`;
         }).join('')}
-        <text x="${g.padL - 7}" y="${(g.histMidY + 3).toFixed(1)}" text-anchor="end" fill="#58616D" font-size="11">WoW</text>
+        <text x="${g.padL - 7}" y="${(g.histMidY + 3).toFixed(1)}" text-anchor="end" fill="var(--subtle)" font-size="11">WoW</text>
 
         <!-- Zone labels inside plot -->
-        ${g.p90Y != null ? `<text x="${g.padL + 4}" y="${Math.max(g.padT + 10, g.p90Y - 3).toFixed(1)}" fill="rgba(34,197,94,0.85)" font-size="11" font-weight="500">90th (${fmtCotContracts(inst.p90)})</text>` : ''}
-        ${g.p10Y != null ? `<text x="${g.padL + 4}" y="${Math.min(g.padT + g.priceH - 3, g.p10Y + 11).toFixed(1)}" fill="rgba(239,68,68,0.85)" font-size="11" font-weight="500">10th (${fmtCotContracts(inst.p10)})</text>` : ''}
+        ${g.p90Y != null ? `<text x="${g.padL + 4}" y="${Math.max(g.padT + 10, g.p90Y - 3).toFixed(1)}" fill="var(--up)" font-size="11" font-weight="500">90th (${fmtCotContracts(inst.p90)})</text>` : ''}
+        ${g.p10Y != null ? `<text x="${g.padL + 4}" y="${Math.min(g.padT + g.priceH - 3, g.p10Y + 11).toFixed(1)}" fill="var(--down)" font-size="11" font-weight="500">10th (${fmtCotContracts(inst.p10)})</text>` : ''}
 
         <!-- X-axis date ticks -->
         ${uniqueTicks.map((idx) => {
           const p = g.pts[idx];
           const anchor = idx === 0 ? 'start' : idx === g.pts.length - 1 ? 'end' : 'middle';
-          return `<text x="${p.x}" y="${g.height - 6}" text-anchor="${anchor}" fill="#8B949E" font-size="11" font-family="ui-monospace, monospace">${p.date.slice(0, 7)}</text>`;
+          return `<text x="${p.x}" y="${g.height - 6}" text-anchor="${anchor}" fill="var(--muted)" font-size="11" font-family="var(--mono)">${p.date.slice(0, 7)}</text>`;
         }).join('')}
 
         <!-- Hover crosshair -->
-        <line id="cotd-xhair" x1="0" x2="0" y1="${g.padT}" y2="${g.histTop + g.histH}" stroke="rgba(59,130,246,0.75)" stroke-width="1" stroke-dasharray="2 2" visibility="hidden" />
-        <circle id="cotd-xdot" cx="0" cy="0" r="4" fill="#E6EDF3" stroke="${stroke}" stroke-width="1.6" visibility="hidden" />
+        <line id="cotd-xhair" x1="0" x2="0" y1="${g.padT}" y2="${g.histTop + g.histH}" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2 2" visibility="hidden" />
+        <circle id="cotd-xdot" cx="0" cy="0" r="4" fill="var(--text)" stroke="${stroke}" stroke-width="1.6" visibility="hidden" />
       </svg>
     </div>
   `;
