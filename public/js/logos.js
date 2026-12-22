@@ -17,5 +17,5 @@ export function logoChip(symbol, cls = 'sc-monogram') {
   const url = logoUrl(symbol);
   const mono = monogramOf(symbol);
   if (!url) return `<span class="${cls}" aria-hidden="true">${mono}</span>`;
-  return `<span class="${cls} sym-logo" aria-hidden="true">${mono}<img src="${url}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
+  return `<span class="${cls} sym-logo" aria-hidden="true">${mono}<img src="${url}" alt="" width="20" height="20" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
 }

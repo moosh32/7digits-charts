@@ -294,13 +294,8 @@ export class Layout7D {
     this.getPlans = opts.getPlans || (() => []);
     this.getSnapshotMeta = opts.getSnapshotMeta || (() => null);
     this.onLockChange = opts.onLockChange || (() => {});
-    this.onFocusChange = opts.onFocusChange || (() => {});
+    this.onToggleFullscreen = opts.onToggleFullscreen || null;
     this.panes = []; this.tab = null; this.generation = 0;
-    try {
-      const savedClean = localStorage.getItem('7d.ws.cleanChart.v1');
-      this.focusMode = savedClean === null ? true : savedClean === '1';
-    } catch { this.focusMode = true; }
-    document.body.classList.toggle('focus-mode', this.focusMode);
     this.onDrawingsChange = null; this.onSelect = null;
 
     const style = document.createElement('style');
@@ -314,7 +309,7 @@ export class Layout7D {
       .chart-cell.selected {border-color:var(--accent-dim)}
       #chart[data-layout]:not([data-layout="1"]) .chart-cell:not(.selected) .vela-dtb {display:none !important}
       body.layout-locked .vela-dtb {pointer-events:none;opacity:.35}
-      .cell-head {display:flex;align-items:center;gap:5px;padding:0 6px;background:var(--panel);border-bottom:1px solid var(--border);direction:ltr;height:32px;min-height:32px;flex-wrap:nowrap;overflow:hidden}
+      .cell-head {display:flex;align-items:center;gap:4px;padding:0 8px;background:var(--panel);border-bottom:1px solid var(--border);direction:ltr;height:32px;min-height:32px;flex-wrap:nowrap;overflow:hidden}
       .cell-head button,.cell-head input,.cell-head select,#chart-layout,.pane-link,.ws-preset-btn {font:inherit;font-size:12px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:var(--radius,4px);padding:2px 6px;height:24px;flex-shrink:0;transition:background 100ms ease,color 100ms ease}
       .cell-head input {width:68px;min-width:52px;font-weight:600;letter-spacing:0.2px}
       .cell-head button {cursor:pointer;white-space:nowrap;color:var(--muted)}
@@ -326,7 +321,7 @@ export class Layout7D {
       .cell-count {font-size:11px;font-family:var(--mono);color:var(--subtle);margin-left:auto;white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums}
       @media(max-width:1360px){.cell-session-tag{display:none}.cell-head button{padding:2px 5px;font-size:11px}}
       #chart[data-layout="2h"] .cell-ohlc,#chart[data-layout="4"] .cell-ohlc {display:none}
-      #chart[data-layout="2h"] .swing-hud-tr,#chart[data-layout="4"] .swing-hud-tr {top:6px;right:64px;padding:0;gap:2px}
+      #chart[data-layout="2h"] .swing-hud-tr,#chart[data-layout="4"] .swing-hud-tr {top:8px;right:64px;padding:0;gap:2px}
       #chart[data-layout="2h"] .hud-row,#chart[data-layout="4"] .hud-row {font-size:11px;gap:8px}
       .cell-canvas {flex:1;min-height:0;position:relative;overflow:hidden;background:var(--bg)}
       .chart-watermark {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;user-select:none;z-index:4;font-family:inherit;font-weight:600;letter-spacing:0.06em;color:var(--watermark);line-height:1;text-align:center}
@@ -335,14 +330,14 @@ export class Layout7D {
       #chart[data-layout="2h"] .chart-watermark span,#chart[data-layout="2v"] .chart-watermark span {font-size:clamp(30px,4.2vw,58px)}
       #chart[data-layout="4"] .chart-watermark span {font-size:clamp(24px,3vw,44px)}
       #chart[data-layout="4"] .chart-watermark small {font-size:11px}
-      .cell-empty-overlay {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;background:var(--overlay-bg);z-index:8;pointer-events:none}
+      .cell-empty-overlay {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;background:var(--overlay-bg);z-index:8;pointer-events:none}
       .cell-empty-overlay b {color:var(--text);font-size:13px;font-weight:600}
       .cell-empty-overlay span {color:var(--muted);font-size:12px;max-width:440px;line-height:1.45}
       .swing-hud-layer {position:absolute;inset:0;pointer-events:none;z-index:6}
       .swing-hud-tr,.swing-hud-br {position:absolute;right:68px;display:flex;flex-direction:column;gap:2px;padding:0;background:transparent;border:none;font-family:var(--mono);font-variant-numeric:tabular-nums;text-shadow:var(--hud-shadow);pointer-events:none}
       .swing-hud-tr {top:8px}
-      .swing-hud-br {bottom:32px;background:var(--hud-scrim,rgba(0,0,0,0.72));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:6px 10px;border-radius:var(--radius,4px);border:1px solid var(--border)}
-      .hud-row {display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:11px;line-height:1.3;font-weight:400;pointer-events:auto}
+      .swing-hud-br {bottom:32px;background:var(--hud-scrim,rgba(0,0,0,0.72));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:8px 12px;border-radius:var(--radius,4px);border:1px solid var(--border)}
+      .hud-row {display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:11px;line-height:1.35;font-weight:400;pointer-events:auto}
       .hud-k {color:var(--muted)}
       .hud-v {color:var(--text);font-weight:500;text-align:right}
       .hud-v.up {color:var(--up)}
@@ -357,6 +352,7 @@ export class Layout7D {
       .pane-link:hover,.ws-preset-btn:hover {color:var(--text);background:var(--panel-hover)}
       .pane-link.on,.ws-preset-btn.on {color:var(--accent);border-color:var(--accent);background:var(--panel-sel)}
       @media(max-width:900px){.cell-ohlc,.cell-session-tag{display:none}.swing-hud-tr,.swing-hud-br{right:54px;padding:0}}
+      @media(prefers-reduced-motion:reduce){.cell-head button,.cell-head input,.cell-head select,#chart-layout,.pane-link,.ws-preset-btn{transition:none !important}}
     `;
     document.head.appendChild(style);
 
@@ -379,12 +375,12 @@ export class Layout7D {
     link.title = 'Same symbol across all panes with independent timeframes';
 
     const expandBtn = document.createElement('button'); expandBtn.type = 'button';
-    expandBtn.className = 'ws-preset-btn' + (this.focusMode ? ' on' : '');
-    expandBtn.id = 'btn-focus-mode';
-    expandBtn.innerHTML = iconSvg(this.focusMode ? 'minimize' : 'maximize', { size: 13 });
-    expandBtn.title = this.focusMode ? 'Restore side dock' : 'Fullscreen chart';
+    expandBtn.className = 'ws-preset-btn';
+    expandBtn.id = 'btn-fullscreen-chart';
+    expandBtn.innerHTML = iconSvg('maximize', { size: 14 });
+    expandBtn.title = 'Fullscreen chart (F)';
     expandBtn.setAttribute('aria-label', 'Toggle fullscreen chart');
-    expandBtn.setAttribute('aria-pressed', String(this.focusMode));
+    expandBtn.setAttribute('aria-pressed', 'false');
 
     const lockBtn = document.createElement('button'); lockBtn.type = 'button';
     lockBtn.className = 'ws-preset-btn';
@@ -416,7 +412,7 @@ export class Layout7D {
       await this.loadTab(this.tab);
       this.store.save();
     };
-    expandBtn.onclick = () => this.toggleFocusMode();
+    expandBtn.onclick = () => this.onToggleFullscreen?.();
     lockBtn.onclick = () => this.toggleLockLayout();
 
     return new Proxy(this, {
@@ -459,19 +455,15 @@ export class Layout7D {
     this.store.save();
   }
 
-  toggleFocusMode(force = null) {
-    this.focusMode = force != null ? Boolean(force) : !this.focusMode;
-    try { localStorage.setItem('7d.ws.cleanChart.v1', this.focusMode ? '1' : '0'); } catch { /* ignore */ }
-    document.body.classList.toggle('focus-mode', this.focusMode);
-    const btn = document.getElementById('btn-focus-mode');
+  syncFullscreenBtn(active) {
+    const isFull = Boolean(active);
+    const btn = document.getElementById('btn-fullscreen-chart');
     if (btn) {
-      btn.classList.toggle('on', this.focusMode);
-      btn.innerHTML = iconSvg(this.focusMode ? 'minimize' : 'maximize', { size: 13 });
-      btn.title = this.focusMode ? 'Restore side dock' : 'Fullscreen chart';
-      btn.setAttribute('aria-pressed', String(this.focusMode));
+      btn.classList.toggle('on', isFull);
+      btn.innerHTML = iconSvg(isFull ? 'minimize' : 'maximize', { size: 14 });
+      btn.title = isFull ? 'Exit fullscreen chart (Esc)' : 'Fullscreen chart (F)';
+      btn.setAttribute('aria-pressed', String(isFull));
     }
-    this.onFocusChange(this.focusMode);
-    setTimeout(() => this.resize(), 30);
   }
 
   toggleLockLayout(force = null) {

@@ -24,6 +24,11 @@ export class SearchUI {
   }
 
   open() {
+    if (this.isOpen) {
+      this.input.focus();
+      this.input.select();
+      return;
+    }
     this._prevFocus = document.activeElement;
     this.modal.hidden = false;
     this.input.value = '';
@@ -158,10 +163,24 @@ export class SearchUI {
       this._t = setTimeout(() => this._runSearch(q, seq), 30);
     });
     this.input.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown') { e.preventDefault(); this.sel = Math.min(this.sel + 1, Math.max(0, this.items.length - 1)); this.draw(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); this.sel = Math.max(this.sel - 1, 0); this.draw(); }
-      else if (e.key === 'Enter') { e.preventDefault(); this.pick(); }
-      else if (e.key === 'Escape') this.close();
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.sel = Math.min(this.sel + 1, Math.max(0, this.items.length - 1));
+        this.draw();
+        this.list.querySelector('li.sel')?.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.sel = Math.max(this.sel - 1, 0);
+        this.draw();
+        this.list.querySelector('li.sel')?.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        this.pick();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.close();
+      }
     });
     this.modal.addEventListener('click', (e) => { if (e.target === this.modal) this.close(); });
     document.getElementById('btn-search').onclick = () => this.open();

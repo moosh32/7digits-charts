@@ -47,6 +47,8 @@ export class WatchlistUI {
     this.getActiveSymbol = opts.getActiveSymbol || (() => null);
     this.quotes = {};
     this.stats = {};
+    this.loadingQuotes = false;
+    this.quoteError = null;
     this.cols = loadCols();
     this.showNames = loadShowNames();
     this.textFilter = '';
@@ -162,12 +164,34 @@ export class WatchlistUI {
   renderItems() {
     const ul = document.getElementById('wl-items');
     ul.innerHTML = '';
+    const activeList = this.active();
+    const totalCount = activeList?.items?.length || 0;
     const rows = this.rows();
+
+    if (this.quoteError) {
+      const errLi = document.createElement('li');
+      errLi.className = 'wl-err-strip';
+      errLi.innerHTML = `<span>Quotes unavailable</span><button type="button" class="rp-empty-act" id="wl-retry-quotes">Retry</button>`;
+      errLi.querySelector('#wl-retry-quotes').onclick = () => this.refreshQuotes();
+      ul.appendChild(errLi);
+    }
+
     if (!rows.length) {
       const li = document.createElement('li');
       li.className = 'wl-empty';
-      li.innerHTML = `<span>No symbols in this watchlist</span><button type="button" class="rp-empty-act" id="wl-empty-add">Add symbol</button>`;
-      li.querySelector('#wl-empty-add').onclick = () => document.getElementById('wl-add-input')?.focus();
+      if (totalCount > 0 && (this.textFilter || this.tagFilter)) {
+        li.innerHTML = `<span>0 of ${totalCount} symbols match filter</span><button type="button" class="rp-empty-act" id="wl-clear-filter">Clear filter</button>`;
+        li.querySelector('#wl-clear-filter').onclick = () => {
+          this.textFilter = '';
+          this.tagFilter = '';
+          const fi = document.getElementById('wl-filter');
+          if (fi) fi.value = '';
+          this.render();
+        };
+      } else {
+        li.innerHTML = `<span>No symbols in this watchlist</span><button type="button" class="rp-empty-act" id="wl-empty-add">Add symbol</button>`;
+        li.querySelector('#wl-empty-add').onclick = () => document.getElementById('wl-add-input')?.focus();
+      }
       ul.appendChild(li);
       return;
     }
@@ -195,6 +219,7 @@ export class WatchlistUI {
         const li = document.createElement('li');
         li.className = 'wl-row' + (this.showNames ? ' wl-2line' : '') + (activeSym && activeSym === item.symbol ? ' active-row' : '');
         li.dataset.symbol = item.symbol;
+        li.tabIndex = 0;
         const q = this.quotes[item.symbol];
         const st = this.stats[item.symbol];
         const compName = st?.name && st.name !== item.symbol ? st.name : '';
@@ -230,25 +255,49 @@ export class WatchlistUI {
           if (this.onPick) this.onPick(item.symbol);
           if (isNarrowWatchlist()) closeWatchlistDrawer();
         };
+        li.onkeydown = (e) => {
+          if (e.target !== li) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (this.onPick) this.onPick(item.symbol);
+            if (isNarrowWatchlist()) closeWatchlistDrawer();
+          }
+        };
         li.querySelector('.rm').onclick = (e) => { e.stopPropagation(); this.remove(item.symbol); };
         li.oncontextmenu = (e) => { e.preventDefault(); this.cycleColor(item.symbol); };
         ul.appendChild(li);
       }
+    }
+
+    const sampleAsOf = snapshotStore.getMeta()?.asOf || Object.values(this.quotes)[0]?.asOf || null;
+    if (sampleAsOf || this.loadingQuotes) {
+      const foot = document.createElement('li');
+      foot.className = 'wl-asof-foot num';
+      foot.textContent = this.loadingQuotes && !sampleAsOf
+        ? 'Loading EOD snapshot...'
+        : `EOD Snapshot · ${String(sampleAsOf).slice(0, 10)}`;
+      ul.appendChild(foot);
     }
   }
 
   async refreshQuotes() {
     const l = this.active();
     if (!l || !l.items.length) return;
+    this.loadingQuotes = true;
+    this.quoteError = null;
     try {
       const syms = [...new Set(wlStore.lists.flatMap((x) => (x.items || []).map((i) => i.symbol)))].slice(0, 100);
-      const st = await api.wlStats(syms).catch(() => ({}));
+      const st = await api.wlStats(syms);
       const canon = snapshotStore.ingestStats(st || {});
       this.quotes = canon;
       this.stats = st || {};
+    } catch (e) {
+      this.quoteError = e?.message || 'Quotes unavailable';
+    } finally {
+      this.loadingQuotes = false;
       this.renderItems();
       this.onChange();
-    } catch { /* keep last */ }
+    }
   }
 
   editItem(item) {
@@ -431,12 +480,6 @@ export function wireWatchlistButtons(ui, opts = {}) {
   document.getElementById('btn-wl').onclick = () => (opts.onToggle ? opts.onToggle() : toggleWatchlist());
   document.getElementById('wl-close').onclick = () => (opts.onClose ? opts.onClose() : closeWatchlistDrawer());
   document.getElementById('wl-backdrop').onclick = () => closeWatchlistDrawer();
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isNarrowWatchlist() &&
-        document.getElementById('watchlist-panel').classList.contains('open')) {
-      closeWatchlistDrawer();
-    }
-  });
   narrowWatchlistMQ().addEventListener('change', (e) => { if (!e.matches) closeWatchlistDrawer(); });
 }
 

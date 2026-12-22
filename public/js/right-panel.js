@@ -105,7 +105,7 @@ export class IndustryPeersUI {
       this.data = res;
     } catch (e) {
       if (reqId !== this._reqId) return;
-      this.data = { symbol: sym, available: false, reason: e?.message || 'Failed to load industry peers', peers: [] };
+      this.data = { symbol: sym, available: false, error: true, reason: e?.message || 'Failed to load industry peers', peers: [] };
     } finally {
       if (reqId === this._reqId) {
         this.loading = false;
@@ -119,6 +119,25 @@ export class IndustryPeersUI {
     this.sort = sort;
     saveRightPanelPref(LS_PEERS_SORT, sort);
     if (this.symbol) this.updateSymbol(this.symbol);
+  }
+
+  _skeletonRowsHtml(count = 8) {
+    return Array.from({ length: count }, () => `
+      <div class="peer-row peer-row-skel" aria-hidden="true">
+        <span class="peer-id">
+          <span class="wl-logo skel-box"></span>
+          <span class="peer-txt">
+            <span class="skel-bar" style="width:44px;height:12px"></span>
+            <span class="skel-bar" style="width:84px;height:10px"></span>
+          </span>
+        </span>
+        <span class="peer-vals num">
+          <span class="skel-bar" style="width:48px;height:12px"></span>
+          <span class="skel-bar" style="width:36px;height:10px"></span>
+        </span>
+        <span class="skel-bar" style="width:28px;height:18px;margin-left:auto"></span>
+      </div>
+    `).join('');
   }
 
   render() {
@@ -139,7 +158,7 @@ export class IndustryPeersUI {
       </div>
 
       <div class="peers-sub-row">
-        <span class="rp-pane-sub" title="${esc(d?.industry || '')}">${esc(d?.available ? d.industry : (this.loading ? 'Loading...' : 'Industry pending'))}</span>
+        <span class="rp-pane-sub" title="${esc(d?.industry || '')}">${esc(d?.available ? d.industry : (this.loading ? 'Loading peers...' : (d?.error ? 'Peers unavailable' : 'Industry pending')))}</span>
         <span class="peers-cnt num">${d?.available ? `${d.peerCount}` : ''}</span>
       </div>
 
@@ -149,7 +168,7 @@ export class IndustryPeersUI {
           <button type="button" data-peer-sort="chg" class="${this.sort === 'chg' ? 'active' : ''}">1D</button>
           <button type="button" data-peer-sort="perf5" class="${this.sort === 'perf5' ? 'active' : ''}">1W</button>
         </div>
-        <span class="peers-src num">${d?.source ? esc(d.source) : 'EOD'}${dateStr ? ` · ${esc(dateStr)}` : ''}</span>
+        <span class="peers-src num" title="${esc(`${d?.source || 'EOD Snapshot'}${dateStr ? ' · ' + dateStr : ''}`)}">EOD${dateStr ? ` · ${esc(dateStr)}` : ''}</span>
       </div>
 
       <div class="peers-col-head num">
@@ -159,7 +178,8 @@ export class IndustryPeersUI {
       </div>
 
       <div class="peers-list">
-        ${this.loading && !d ? `<div class="rp-empty"><span>Loading peers for ${esc(sym)}...</span></div>`
+        ${this.loading && !d ? this._skeletonRowsHtml(8)
+          : d?.error ? `<div class="rp-empty rp-err"><span>${esc(d.reason || 'Failed to load peers')}</span><button type="button" class="rp-empty-act" data-peer-action="retry">Retry</button></div>`
           : !d?.available ? `<div class="rp-empty"><span>No industry peers for ${esc(sym)}</span><button type="button" class="rp-empty-act" data-peer-action="screener">Open Screener</button></div>`
           : !d.peers?.length ? `<div class="rp-empty"><span>Only listed stock in ${esc(d.industry)}</span><button type="button" class="rp-empty-act" data-peer-action="screener">Open Screener</button></div>`
           : d.peers.map((p) => {
@@ -193,6 +213,9 @@ export class IndustryPeersUI {
     });
     box.querySelectorAll('[data-peer-action="screener"]').forEach((b) => {
       b.onclick = () => document.getElementById('btn-scan')?.click();
+    });
+    box.querySelectorAll('[data-peer-action="retry"]').forEach((b) => {
+      b.onclick = () => { if (this.symbol) this.updateSymbol(this.symbol); };
     });
   }
 }
@@ -228,15 +251,33 @@ export class RightPanelUI {
     this._wireMenu();
     this._wireSplitter();
     this._wireWidthResizer();
+    const panel = document.getElementById('watchlist-panel');
+    if (panel) {
+      panel.addEventListener('transitionend', (e) => {
+        if (e.target === panel && (e.propertyName === 'width' || e.propertyName === 'flex-basis')) {
+          clearTimeout(this._resizeT);
+          this.onResize();
+        }
+      });
+    }
     this.applyPanelWidth(this.panelW);
     this.applyState();
     this.applyDetailsHeight(this.detailsH);
   }
 
+  _reducedMotion() {
+    return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
   _emitResize() {
-    this.onResize();
     clearTimeout(this._resizeT);
-    this._resizeT = setTimeout(() => this.onResize(), 160);
+    if (this._reducedMotion()) {
+      this.onResize();
+      return;
+    }
+    // Wait for the 160ms CSS transition to finish (transitionend fires early & clears timer)
+    // so Vela canvas reflow never stalls the panel animation mid-flight.
+    this._resizeT = setTimeout(() => this.onResize(), 185);
   }
 
   _isNarrow() {
@@ -383,6 +424,20 @@ export class RightPanelUI {
     });
   }
 
+  closeMenu(restoreFocus = false) {
+    const btn = document.getElementById('wl-menu-btn');
+    const pop = document.getElementById('wl-menu-popover');
+    if (!pop || pop.hidden) return false;
+    this.menuOpen = false;
+    pop.hidden = true;
+    if (btn) {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) { try { btn.focus(); } catch { /* ignore */ } }
+    }
+    return true;
+  }
+
   _wireMenu() {
     const btn = document.getElementById('wl-menu-btn');
     const pop = document.getElementById('wl-menu-popover');
@@ -401,9 +456,6 @@ export class RightPanelUI {
     };
     pop.addEventListener('click', (e) => e.stopPropagation());
     document.addEventListener('click', () => { if (!pop.hidden) setOpen(false); });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !pop.hidden) setOpen(false);
-    });
   }
 
   _wireSplitter() {

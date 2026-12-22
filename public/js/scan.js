@@ -826,22 +826,143 @@ export class ScanUI {
     return rows;
   }
 
+  _renderSkeletonResultsHtml() {
+    const rowH = this.density === 'compact' ? ROW_H_COMPACT : ROW_H_COMFORTABLE;
+    const rowsHtml = Array.from({ length: 12 }, () => `
+      <div class="sc-skel-row" style="height:${rowH}px" aria-hidden="true">
+        <span class="skel-bar" style="width:14px;height:14px"></span>
+        <span class="sc-skel-sym">
+          <span class="sc-monogram skel-box"></span>
+          <span class="skel-bar" style="width:52px;height:12px"></span>
+          <span class="skel-bar" style="width:92px;height:11px"></span>
+        </span>
+        <span class="skel-bar" style="width:56px;height:12px;margin-left:auto"></span>
+        <span class="skel-bar" style="width:52px;height:12px"></span>
+        <span class="skel-bar" style="width:64px;height:12px"></span>
+        <span class="skel-bar" style="width:44px;height:12px"></span>
+        <span class="skel-bar" style="width:36px;height:12px"></span>
+      </div>
+    `).join('');
+    return `
+      <div class="sc-results-shell sc-results-skel" aria-busy="true" aria-label="Scanning full universe">
+        <div class="sc-query-summary"><span class="skel-bar" style="width:280px;height:12px"></span><span class="skel-bar" style="width:160px;height:12px"></span></div>
+        <div class="sc-colbar"><span class="skel-bar" style="width:240px;height:16px"></span><span class="tb-spacer"></span><span class="skel-bar" style="width:220px;height:12px"></span></div>
+        <div class="sc-summary-strip"><span class="skel-bar" style="width:320px;height:16px"></span></div>
+        <div class="sc-data-stage">
+          <div class="sc-vt-wrap">
+            <div class="sc-skel-head"><span class="skel-bar" style="width:180px;height:12px"></span><span class="skel-bar" style="width:140px;height:12px;margin-left:auto"></span></div>
+            ${rowsHtml}
+          </div>
+        </div>
+        <div class="sc-footer num"><span>Scanning full ${this.assetType === 'etfs' ? 'ETF' : 'stock'} universe...</span></div>
+      </div>
+    `;
+  }
+
+  _resetAllFilters() {
+    this.activePrebuilt = null;
+    this.activePresetId = this.assetType === 'stocks' ? 'full-universe' : null;
+    this.activeScreenName = this.assetType === 'etfs' ? 'All ETFs' : 'Full Universe';
+    this.criteria = [];
+    this.orGroups = [];
+    this.quickDistFilter = null;
+    this.textQuery = '';
+    if (this.colSet === 'prebuilt') this.colSet = 'overview';
+    this.runCurrentScan();
+  }
+
+  _renderZeroResultsState(stage, r, scannedStr, assetWord, dateStr) {
+    const chips = [];
+    if (this.activePrebuilt) {
+      chips.push({ kind: 'prebuilt', label: `Prebuilt: ${this.activePrebuilt.name}` });
+    }
+    this.criteria.forEach((c, idx) => {
+      chips.push({ kind: 'and', idx, label: formatRuleChip(c) });
+    });
+    this.orGroups.forEach((g, gi) => {
+      chips.push({ kind: 'or-group', gi, label: `OR (${g.map(formatRuleChip).join(' or ')})` });
+    });
+    if (this.quickDistFilter) {
+      const qLabel = typeof this.quickDistFilter === 'object' && this.quickDistFilter.industry
+        ? `Industry: ${this.quickDistFilter.industry}`
+        : `Breakdown: ${this.quickDistFilter}`;
+      chips.push({ kind: 'dist', label: qLabel });
+    }
+    if (this.textQuery.trim()) {
+      chips.push({ kind: 'text', label: `Search: "${this.textQuery.trim()}"` });
+    }
+
+    stage.innerHTML = `
+      <div class="sc-empty-state sc-empty-box">
+        <div class="sc-empty-title">0 matches across <b class="num">${esc(scannedStr)}</b> scanned ${esc(assetWord)}</div>
+        <div class="sc-empty-meta num">${esc(r.source || 'EOD Snapshot')} · ${esc(dateStr)}</div>
+        ${chips.length ? `
+          <div class="sc-empty-chips" aria-label="Active filters">
+            ${chips.map((ch, i) => `
+              <button type="button" class="sc-chip active sc-empty-chip" data-empty-rm="${i}" title="Click to remove this filter">
+                <span class="sc-chip-txt">${esc(ch.label)}</span>
+                ${iconSvg('close', { size: 11 })}
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+        <div class="sc-empty-actions">
+          <button type="button" class="btn-primary" id="sc-empty-reset">Reset All Filters</button>
+        </div>
+      </div>
+    `;
+
+    stage.querySelectorAll('[data-empty-rm]').forEach((btn) => {
+      btn.onclick = () => {
+        const ch = chips[Number(btn.dataset.emptyRm)];
+        if (!ch) return;
+        if (ch.kind === 'prebuilt') { this.activePrebuilt = null; if (this.colSet === 'prebuilt') this.colSet = 'overview'; this.runCurrentScan(); }
+        else if (ch.kind === 'and') { this.criteria.splice(ch.idx, 1); this.activePresetId = null; this.runCurrentScan(); }
+        else if (ch.kind === 'or-group') { this.orGroups.splice(ch.gi, 1); this.activePresetId = null; this.runCurrentScan(); }
+        else if (ch.kind === 'dist') { this.quickDistFilter = null; this._renderResultsArea(); }
+        else if (ch.kind === 'text') {
+          this.textQuery = '';
+          const inp = document.getElementById('sc-text-filter');
+          if (inp) inp.value = '';
+          this._renderResultsArea();
+        }
+      };
+    });
+    const resetBtn = stage.querySelector('#sc-empty-reset');
+    if (resetBtn) resetBtn.onclick = () => this._resetAllFilters();
+  }
+
   // ── Results Area: Column Sets + Summary Strip + Virtualized Table / Heatmap ──
   _renderResultsArea() {
     const box = document.getElementById('scan-results');
     if (!box) return;
 
     if (this.loading) {
-      box.innerHTML = `<div class="sc-results-shell"><div class="skel">Scanning full ${this.assetType === 'etfs' ? 'ETF' : 'stock'} universe...</div></div>`;
+      box.innerHTML = this._renderSkeletonResultsHtml();
       return;
     }
     const r = this.lastResult;
     if (!r) {
-      box.innerHTML = `<div class="sc-results-shell"><div class="skel">Ready to scan the full US universe.</div></div>`;
+      box.innerHTML = this._renderSkeletonResultsHtml();
       return;
     }
     if (r.error) {
-      box.innerHTML = `<div class="sc-results-shell"><div class="err">${esc(r.error)}</div></div>`;
+      box.innerHTML = `
+        <div class="sc-results-shell">
+          <div class="sc-empty-state sc-err-box">
+            <div class="sc-empty-title">Scan unavailable</div>
+            <div class="sc-empty-meta">${esc(r.error)}</div>
+            <div class="sc-empty-actions">
+              <button type="button" class="btn-primary" id="sc-retry-btn">Retry Scan</button>
+              <button type="button" class="btn-ghost" id="sc-err-reset">Reset Filters</button>
+            </div>
+          </div>
+        </div>`;
+      box.querySelector('#sc-retry-btn')?.addEventListener('click', () => {
+        if (this.activePrebuilt) this.runPrebuilt(this.activePrebuilt);
+        else this.runCurrentScan();
+      });
+      box.querySelector('#sc-err-reset')?.addEventListener('click', () => this._resetAllFilters());
       return;
     }
 
@@ -891,7 +1012,7 @@ export class ScanUI {
           <button type="button" class="sc-btn sc-col-picker-btn sc-table-only" id="sc-col-picker" title="Choose visible table columns">
             <span>Columns</span>${iconSvg('chevronDown', { size: 12 })}
           </button>
-          <button type="button" class="sc-btn sc-table-only" id="sc-density-btn" title="Toggle table row density (${this.density === 'compact' ? 'Compact 26px' : 'Comfortable 34px'})">
+          <button type="button" class="sc-btn sc-table-only" id="sc-density-btn" title="Toggle table row density (${this.density === 'compact' ? 'Compact 28px' : 'Comfortable 34px'})">
             ${this.density === 'compact' ? 'Compact' : 'Comfortable'}
           </button>
           <span class="tb-spacer"></span>
@@ -971,7 +1092,7 @@ export class ScanUI {
 
     const stage = box.querySelector('#sc-data-stage');
     if (!displayRows.length) {
-      stage.innerHTML = '<div class="sc-empty-state">No matching symbols for the active filters. Remove a filter chip or click Reset to browse the full universe.</div>';
+      this._renderZeroResultsState(stage, r, scannedStr, assetWord, dateStr);
       return;
     }
 
@@ -1092,7 +1213,7 @@ export class ScanUI {
     const next = density === 'compact' ? 'compact' : 'comfortable';
     this.density = next;
     try { localStorage.setItem(LS_DENSITY, next); } catch { /* */ }
-    if (this.lastRes) this._renderResultsArea();
+    if (this.lastResult) this._renderResultsArea();
   }
 
   stepActiveRow(delta = 1) {

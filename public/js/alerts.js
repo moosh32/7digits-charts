@@ -187,11 +187,17 @@ export class AlertsUI {
   }
 
   async reload() {
+    this.loading = true;
+    this.error = null;
     try {
       const [a, h] = await Promise.all([api.alertsList(), api.alertsHistory()]);
       this.alerts = a.alerts || []; this.state = a.state || null; this.snapshotAsOf = a.snapshotAsOf || null;
       this.events = h.events || [];
-    } catch { /* keep previous */ }
+    } catch (e) {
+      this.error = e?.message || 'Failed to load alerts';
+    } finally {
+      this.loading = false;
+    }
   }
 
   async create() {

@@ -169,9 +169,11 @@ async function boot() {
   await Promise.all([tabsStore.load(), wlStore.load(), scanStore.load(), plansStore.load()]);
 
   // ── chart (Workspace Pro host: D+W preset, Lock Layout, Swing HUD, Plan Overlays) ──
+  let toggleCleanChart = () => {};
   c7 = new Layout7D($('chart'), api, tabsStore, {
     getPlans: () => plansStore.plans || [],
     getSnapshotMeta: () => snapshotStore.getMeta(),
+    onToggleFullscreen: () => toggleCleanChart(),
   });
   const t0 = tabsStore.active();
 
@@ -204,7 +206,7 @@ async function boot() {
     onPickSymbol: pickSymbol,
   });
   rightPanel = new RightPanelUI({
-    onResize: () => setTimeout(() => c7.resize(), 30),
+    onResize: () => setTimeout(() => c7.resize(), 20),
     onTabOpen: (tabId) => {
       if (tabId === 'peers') peersUI.updateSymbol(tabsStore.active()?.symbol);
       if (tabId === 'alerts') sidePanels?.renderAlerts();
@@ -217,7 +219,7 @@ async function boot() {
     getQuotes: () => wl.quotes,
     getStats: () => wl.stats,
     getActiveSymbol: () => tabsStore.active()?.symbol || null,
-    onResize: () => setTimeout(() => c7.resize(), 30),
+    onResize: () => setTimeout(() => c7.resize(), 200),
   });
   wl.render();
   wl.refreshQuotes();
@@ -229,7 +231,7 @@ async function boot() {
 
   const focusDockBtn = $('btn-focus-dock');
   if (focusDockBtn) focusDockBtn.onclick = () => {
-    if (c7.focusMode) c7.toggleFocusMode(false);
+    if (document.body.classList.contains('clean-chart')) toggleCleanChart(false);
     focusDock.toggle();
   };
 
@@ -381,17 +383,74 @@ async function boot() {
     if (shell.activeView === 'settings') shell.renderSettingsView();
   });
 
-  const toggleCleanChart = (force) => {
+  let cleanPrevFocus = null;
+  toggleCleanChart = (force) => {
     const next = typeof force === 'boolean' ? force : !document.body.classList.contains('clean-chart');
-    document.body.classList.toggle('clean-chart', next);
     if (next) {
+      cleanPrevFocus = document.activeElement;
       const bd = $('wl-backdrop');
       if (bd) bd.hidden = true;
     }
+    document.body.classList.toggle('clean-chart', next);
+    c7?.syncFullscreenBtn?.(next);
     rightPanel?.applyState();
     setTimeout(() => c7?.resize(), 30);
-    toast(next ? 'Clean chart — press F or Esc to exit' : 'Panels restored');
+    if (!next && cleanPrevFocus && typeof cleanPrevFocus.focus === 'function' && document.contains(cleanPrevFocus)) {
+      try { cleanPrevFocus.focus(); } catch { /* ignore */ }
+      cleanPrevFocus = null;
+    }
+    toast(next ? 'Fullscreen chart — press F or Esc to exit' : 'Panels restored');
   };
+
+  // ── responsive rail drawer (<=768px) & topbar overflow menu (<=1024px) ──
+  const railToggle = $('btn-rail-toggle');
+  const railBackdrop = $('rail-backdrop');
+  const setRailOpen = (open, restoreFocus = false) => {
+    document.body.classList.toggle('rail-open', open);
+    if (railBackdrop) railBackdrop.hidden = !open;
+    railToggle?.setAttribute('aria-expanded', String(open));
+    if (!open && restoreFocus) railToggle?.focus?.();
+  };
+  railToggle?.addEventListener('click', () => setRailOpen(!document.body.classList.contains('rail-open')));
+  railBackdrop?.addEventListener('click', () => setRailOpen(false));
+  $('nav-rail')?.addEventListener('click', (e) => {
+    if (e.target.closest?.('[data-view], #rail-alerts, #rail-freshness')) setRailOpen(false);
+  });
+
+  const ovBtn = $('tb-overflow-btn');
+  const ovMenu = $('tb-overflow-menu');
+  const setOvOpen = (open, restoreFocus = false) => {
+    if (!ovMenu) return;
+    ovMenu.hidden = !open;
+    ovBtn?.setAttribute('aria-expanded', String(open));
+    if (open) {
+      ovMenu.querySelectorAll('[data-ov-ind]').forEach((b) => {
+        const src = document.querySelector(`#ind-toggles [data-ind="${b.dataset.ovInd}"]`);
+        b.classList.toggle('active', !!src?.classList.contains('active'));
+      });
+    } else if (restoreFocus) {
+      ovBtn?.focus?.();
+    }
+  };
+  ovBtn?.addEventListener('click', (e) => { e.stopPropagation(); setOvOpen(!!ovMenu?.hidden); });
+  ovMenu?.addEventListener('click', (e) => {
+    const ind = e.target.closest?.('[data-ov-ind]');
+    if (ind) {
+      document.querySelector(`#ind-toggles [data-ind="${ind.dataset.ovInd}"]`)?.click();
+      ind.classList.toggle('active');
+      return;
+    }
+    const trig = e.target.closest?.('[data-ov-trigger]');
+    if (trig) {
+      setOvOpen(false);
+      document.getElementById(trig.dataset.ovTrigger)?.click();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (ovMenu && !ovMenu.hidden && !ovMenu.contains(e.target) && e.target !== ovBtn && !ovBtn?.contains(e.target)) {
+      setOvOpen(false);
+    }
+  });
 
   // ── shortcuts (Up/Down steps through active Scan list if side dock is on Scan Results, else watchlist) ──
   const stepNav = (delta) => {
@@ -414,62 +473,21 @@ async function boot() {
     shell, search, pine, alerts, chart: c7, tabs,
     wl: { stepSymbol: stepNav },
     themeSwitcher,
+    rightPanel,
+    cotDrawer,
+    rotationDrawer: themes.rotationDrawer,
+    closeOverflowMenu: () => {
+      if (ovMenu && !ovMenu.hidden) { setOvOpen(false, true); return true; }
+      return false;
+    },
+    closeRail: () => {
+      if (document.body.classList.contains('rail-open')) { setRailOpen(false, true); return true; }
+      return false;
+    },
     toggleCleanChart,
     scanNav,
     activeTabId: () => tabsStore.activeId,
   });
-
-  // ── responsive rail drawer (<=768px) & topbar overflow menu (<=1024px) ──
-  const railToggle = $('btn-rail-toggle');
-  const railBackdrop = $('rail-backdrop');
-  const setRailOpen = (open) => {
-    document.body.classList.toggle('rail-open', open);
-    if (railBackdrop) railBackdrop.hidden = !open;
-    railToggle?.setAttribute('aria-expanded', String(open));
-  };
-  railToggle?.addEventListener('click', () => setRailOpen(!document.body.classList.contains('rail-open')));
-  railBackdrop?.addEventListener('click', () => setRailOpen(false));
-  $('nav-rail')?.addEventListener('click', (e) => {
-    if (e.target.closest?.('[data-view], #rail-alerts, #rail-freshness')) setRailOpen(false);
-  });
-
-  const ovBtn = $('tb-overflow-btn');
-  const ovMenu = $('tb-overflow-menu');
-  const setOvOpen = (open) => {
-    if (!ovMenu) return;
-    ovMenu.hidden = !open;
-    ovBtn?.setAttribute('aria-expanded', String(open));
-    if (open) {
-      ovMenu.querySelectorAll('[data-ov-ind]').forEach((b) => {
-        const src = document.querySelector(`#ind-toggles [data-ind="${b.dataset.ovInd}"]`);
-        b.classList.toggle('active', !!src?.classList.contains('active'));
-      });
-    }
-  };
-  ovBtn?.addEventListener('click', (e) => { e.stopPropagation(); setOvOpen(!!ovMenu?.hidden); });
-  ovMenu?.addEventListener('click', (e) => {
-    const ind = e.target.closest?.('[data-ov-ind]');
-    if (ind) {
-      document.querySelector(`#ind-toggles [data-ind="${ind.dataset.ovInd}"]`)?.click();
-      ind.classList.toggle('active');
-      return;
-    }
-    const trig = e.target.closest?.('[data-ov-trigger]');
-    if (trig) {
-      setOvOpen(false);
-      document.getElementById(trig.dataset.ovTrigger)?.click();
-    }
-  });
-  document.addEventListener('click', (e) => {
-    if (ovMenu && !ovMenu.hidden && !ovMenu.contains(e.target) && e.target !== ovBtn && !ovBtn?.contains(e.target)) {
-      setOvOpen(false);
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (ovMenu && !ovMenu.hidden) { setOvOpen(false); e.stopPropagation(); }
-    else if (document.body.classList.contains('rail-open')) { setRailOpen(false); e.stopPropagation(); }
-  }, true);
 
   // ── resize / unload ──
   window.addEventListener('resize', () => {

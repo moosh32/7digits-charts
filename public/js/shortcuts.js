@@ -9,6 +9,15 @@ const VIEW_KEYS = {
   '7': 'settings',
 };
 
+export function isEditableTarget(el) {
+  if (!el) return false;
+  const tag = String(el.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (el.isContentEditable) return true;
+  if (typeof el.closest === 'function' && el.closest('[contenteditable="true"], [contenteditable=""]')) return true;
+  return false;
+}
+
 export function wireShortcuts(ctx) {
   const help = document.getElementById('help-modal');
   const closeHelp = () => {
@@ -31,14 +40,18 @@ export function wireShortcuts(ctx) {
     help.addEventListener('click', (e) => { if (e.target === help) closeHelp(); });
   }
   document.addEventListener('keydown', (e) => {
-    const inInput = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+    const inInput = isEditableTarget(document.activeElement) || isEditableTarget(e.target);
     const modK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
     if (modK) { e.preventDefault(); ctx.search.open(); return; }
     if (e.key === 'Escape') {
-      if (ctx.themeSwitcher?.isOpen) { ctx.themeSwitcher.close(); return; }
-      if (ctx.search.isOpen) { ctx.search.close(); return; }
+      // Strict top-to-bottom single-layer Escape stack (restores focus on every layer).
+      if (ctx.search.isOpen) { e.preventDefault(); ctx.search.close(); return; }
+      if (ctx.themeSwitcher?.isOpen) { e.preventDefault(); ctx.themeSwitcher.close(); return; }
+      if (ctx.closeOverflowMenu?.()) { e.preventDefault(); return; }
+      if (ctx.rightPanel?.closeMenu?.(true)) { e.preventDefault(); return; }
       const wlMenu = document.getElementById('wl-menu-popover');
       if (wlMenu && !wlMenu.hidden) {
+        e.preventDefault();
         wlMenu.hidden = true;
         const mb = document.getElementById('wl-menu-btn');
         if (mb) { mb.classList.remove('active'); mb.setAttribute('aria-expanded', 'false'); mb.focus(); }
@@ -46,15 +59,33 @@ export function wireShortcuts(ctx) {
       }
       const tokenModal = document.getElementById('token-modal');
       if (tokenModal && !tokenModal.hidden) {
+        e.preventDefault();
         if (typeof tokenModal._closeModal === 'function') tokenModal._closeModal();
         else tokenModal.hidden = true;
         return;
       }
-      if (!document.getElementById('pine-modal').hidden) { ctx.pine.close(); return; }
-      if (ctx.alerts.isOpen) { ctx.alerts.close(); return; }
-      if (help && !help.hidden) { closeHelp(); return; }
+      const pineModal = document.getElementById('pine-modal');
+      if (pineModal && !pineModal.hidden) { e.preventDefault(); ctx.pine.close(); return; }
+      if (ctx.alerts.isOpen) { e.preventDefault(); ctx.alerts.close(); return; }
+      if (help && !help.hidden) { e.preventDefault(); closeHelp(); return; }
+      if (ctx.cotDrawer?.isOpen) { e.preventDefault(); ctx.cotDrawer.close(); return; }
+      if (ctx.rotationDrawer?.isOpen) { e.preventDefault(); ctx.rotationDrawer.close(); return; }
+      if (ctx.closeRail?.()) { e.preventDefault(); return; }
+      const wlPanel = document.getElementById('watchlist-panel');
+      if (wlPanel && wlPanel.classList.contains('open') && window.matchMedia?.('(max-width: 1279px)')?.matches) {
+        e.preventDefault();
+        ctx.rightPanel?.toggleCollapse?.();
+        document.getElementById('btn-wl')?.focus?.();
+        return;
+      }
       if (document.body.classList.contains('clean-chart')) {
+        e.preventDefault();
         ctx.toggleCleanChart?.(false);
+        return;
+      }
+      if (inInput && typeof document.activeElement?.blur === 'function') {
+        e.preventDefault();
+        document.activeElement.blur();
         return;
       }
       if (ctx.shell?.activeView === 'workspace') {
@@ -63,7 +94,7 @@ export function wireShortcuts(ctx) {
       }
       return;
     }
-    if (inInput || document.activeElement?.isContentEditable) return;
+    if (inInput) return;
     if (document.querySelector('.modal:not([hidden])')) return;
 
     // Type-ahead search anywhere with `/`
@@ -86,7 +117,13 @@ export function wireShortcuts(ctx) {
     if (activeView === 'screener' && ctx.scanNav) {
       if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowDown') { e.preventDefault(); ctx.scanNav.step(1); return; }
       if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowUp') { e.preventDefault(); ctx.scanNav.step(-1); return; }
-      if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'Enter') { e.preventDefault(); ctx.scanNav.openActive(); return; }
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'Enter') {
+        const tag = String(document.activeElement?.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') return;
+        e.preventDefault();
+        ctx.scanNav.openActive();
+        return;
+      }
       return;
     }
 

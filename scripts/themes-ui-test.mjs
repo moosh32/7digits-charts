@@ -55,19 +55,20 @@ for (const t of THEME_LIST) {
 }
 ok('WCAG contrast >= 7:1 primary & >= 4.5:1 secondary in every theme', contrastOk, contrastReport.join(' '));
 
-// 3. Accent overrides apply cleanly for both dark and light modes (incl. opt-in gold)
-const goldDark = resolveThemeTokens({ themeId: 'deep-navy', accentId: 'gold', density: 'compact' });
-const goldLight = resolveThemeTokens({ themeId: 'light', accentId: 'gold', density: 'comfortable' });
-ok('accent picker overrides tokens cleanly in dark & light themes',
-  ACCENT_PRESETS.length >= 6
-  && goldDark.accentHex === '#C9A227'
-  && goldDark.tokens['--accent-dim'].startsWith('rgba(201, 162, 39,')
-  && goldLight.accentHex === '#9A7410'
-  && goldLight.mode === 'light');
+// 3. Single canonical #3B82F6 accent across all dark & light themes (zero gold)
+const darkRes = resolveThemeTokens({ themeId: 'deep-navy', accentId: 'gold', density: 'compact' });
+const lightRes = resolveThemeTokens({ themeId: 'light', accentId: 'cyan', density: 'comfortable' });
+ok('single accent #3B82F6 enforced across all dark & light themes (zero gold)',
+  ACCENT_PRESETS.length === 1
+  && ACCENT_PRESETS[0].id === 'blue'
+  && darkRes.accentHex === '#3B82F6'
+  && darkRes.tokens['--accent-dim'].startsWith('rgba(59, 130, 246,')
+  && lightRes.accentHex === '#3B82F6'
+  && lightRes.mode === 'light');
 
 // 4. Vela chart theme follows active theme
-const vtLight = buildVelaTheme({ themeId: 'light', accentId: 'cyan' });
-const vtObs = buildVelaTheme({ themeId: 'tv-obsidian', accentId: 'theme' });
+const vtLight = buildVelaTheme({ themeId: 'light', accentId: 'blue' });
+const vtObs = buildVelaTheme({ themeId: 'tv-obsidian', accentId: 'blue' });
 ok('buildVelaTheme tracks active theme background/text/grid/candles',
   vtLight.background === '#F3F5F8'
   && vtLight.textColor === '#111827'
@@ -85,18 +86,18 @@ const loadedLegacy = loadThemePrefs(mockStorage);
 ok('loadThemePrefs honors legacy 7d.scan.density.v1 key',
   loadedLegacy.themeId === 'midnight' && loadedLegacy.density === 'compact');
 
-saveThemePrefs({ themeId: 'tv-obsidian', accentId: 'gold', density: 'comfortable' }, mockStorage);
+saveThemePrefs({ themeId: 'tv-obsidian', accentId: 'blue', density: 'comfortable' }, mockStorage);
 const reloaded = loadThemePrefs(mockStorage);
 ok('saveThemePrefs & loadThemePrefs persist theme, accent, and density',
   reloaded.themeId === 'tv-obsidian'
-  && reloaded.accentId === 'gold'
+  && reloaded.accentId === 'blue'
   && reloaded.density === 'comfortable'
   && mockStorage.getItem(LS_DENSITY_KEY) === 'comfortable'
   && JSON.parse(mockStorage.getItem(LS_THEME_KEY)).themeId === 'tv-obsidian');
 
 const san = normalizeThemePrefs({ themeId: 'bogus', accentId: 'nope', density: 'huge' });
 ok('normalizeThemePrefs sanitizes invalid inputs to safe defaults',
-  san.themeId === 'midnight' && san.accentId === 'theme' && san.density === 'comfortable');
+  san.themeId === 'midnight' && san.accentId === 'blue' && san.density === 'comfortable');
 
 // 6. Static wiring & User Comfort Spec checks
 const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
@@ -115,9 +116,9 @@ ok('shortcuts.js binds / search, F clean-chart, Alt+F fib, and Screener arrow/En
   && shortcutsJs.includes("key === 'f' && ctx.toggleCleanChart")
   && shortcutsJs.includes("ctx.scanNav.openActive()"));
 
-ok('styles.css includes 6px scrollbars, 40px rail hits, tooltips, 8px splitters, 13px/1.45 tables, and clean-chart mode',
+ok('styles.css includes 6px scrollbars, 44px rail hits, tooltips, 8px splitters, 13px/1.45 tables, and clean-chart mode',
   css.includes('::-webkit-scrollbar { width: 6px; height: 6px; }')
-  && css.includes('width: 40px;')
+  && css.includes('width: 44px;')
   && css.includes('[data-tooltip]::after')
   && css.includes('height: 8px;')
   && css.includes('body.clean-chart')

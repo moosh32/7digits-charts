@@ -1,5 +1,5 @@
 // watchlist-categories.js — Pure watchlist categorization, backwards-compatible
-// migration, Focus/Stalk dock helpers, and keyboard navigation stepping.
+// migration, Stalk dock helpers, and keyboard navigation stepping.
 // Zero DOM or Node dependencies so it runs in browser and Node tests.
 
 export const WATCHLIST_CATEGORIES = Object.freeze([

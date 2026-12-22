@@ -121,10 +121,10 @@ export const THEME_LIST = Object.freeze([
       '--danger': '#EF5350',
       '--info-soft': '#67E8F9',
       '--dot-yellow': '#EAB308',
-      '--accent': '#22D3EE',
-      '--accent-dim': 'rgba(34, 211, 238, 0.45)',
-      '--accent-soft': 'rgba(34, 211, 238, 0.12)',
-      '--accent-ink': '#091116',
+      '--accent': '#3B82F6',
+      '--accent-dim': 'rgba(59, 130, 246, 0.45)',
+      '--accent-soft': 'rgba(59, 130, 246, 0.12)',
+      '--accent-ink': '#FFFFFF',
       '--scrollbar-thumb': '#2E3444',
       '--scrollbar-hover': '#40485C',
       '--watermark': 'rgba(209, 212, 220, 0.04)',
@@ -164,10 +164,10 @@ export const THEME_LIST = Object.freeze([
       '--danger': '#F87171',
       '--info-soft': '#7DD3FC',
       '--dot-yellow': '#EAB308',
-      '--accent': '#38BDF8',
-      '--accent-dim': 'rgba(56, 189, 248, 0.45)',
-      '--accent-soft': 'rgba(56, 189, 248, 0.13)',
-      '--accent-ink': '#061321',
+      '--accent': '#3B82F6',
+      '--accent-dim': 'rgba(59, 130, 246, 0.45)',
+      '--accent-soft': 'rgba(59, 130, 246, 0.13)',
+      '--accent-ink': '#FFFFFF',
       '--scrollbar-thumb': '#264063',
       '--scrollbar-hover': '#355682',
       '--watermark': 'rgba(227, 236, 247, 0.04)',
@@ -207,9 +207,9 @@ export const THEME_LIST = Object.freeze([
       '--danger': '#DC2626',
       '--info-soft': '#1D4ED8',
       '--dot-yellow': '#CA8A04',
-      '--accent': '#2563EB',
-      '--accent-dim': 'rgba(37, 99, 235, 0.42)',
-      '--accent-soft': 'rgba(37, 99, 235, 0.10)',
+      '--accent': '#3B82F6',
+      '--accent-dim': 'rgba(59, 130, 246, 0.45)',
+      '--accent-soft': 'rgba(59, 130, 246, 0.12)',
       '--accent-ink': '#FFFFFF',
       '--scrollbar-thumb': '#BDC8D6',
       '--scrollbar-hover': '#9AA8BC',
@@ -225,17 +225,13 @@ export const THEME_LIST = Object.freeze([
   },
 ]);
 
+// Single canonical accent across the entire platform (#3B82F6, zero gold).
 export const ACCENT_PRESETS = Object.freeze([
-  { id: 'theme', name: 'Theme Default', dark: null, light: null },
-  { id: 'blue', name: 'Blue', dark: '#3B82F6', light: '#2563EB', inkDark: '#FFFFFF', inkLight: '#FFFFFF' },
-  { id: 'cyan', name: 'Cyan', dark: '#22D3EE', light: '#0891B2', inkDark: '#091116', inkLight: '#FFFFFF' },
-  { id: 'emerald', name: 'Emerald', dark: '#10B981', light: '#059669', inkDark: '#041911', inkLight: '#FFFFFF' },
-  { id: 'violet', name: 'Violet', dark: '#8B5CF6', light: '#7C3AED', inkDark: '#FFFFFF', inkLight: '#FFFFFF' },
-  { id: 'gold', name: 'Brand Gold', dark: '#C9A227', light: '#9A7410', inkDark: '#11100B', inkLight: '#FFFFFF' },
+  { id: 'blue', name: 'Blue', dark: '#3B82F6', light: '#3B82F6', inkDark: '#FFFFFF', inkLight: '#FFFFFF' },
 ]);
 
 export const DEFAULT_THEME_ID = 'midnight';
-export const DEFAULT_ACCENT_ID = 'theme';
+export const DEFAULT_ACCENT_ID = 'blue';
 export const DEFAULT_DENSITY = 'comfortable';
 
 export function getThemeDef(themeId) {
@@ -260,7 +256,7 @@ export function hexToRgba(hex, alpha) {
 
 export function normalizeThemePrefs(raw = {}) {
   const themeId = THEME_LIST.some((t) => t.id === raw?.themeId) ? raw.themeId : DEFAULT_THEME_ID;
-  const accentId = ACCENT_PRESETS.some((a) => a.id === raw?.accentId) ? raw.accentId : DEFAULT_ACCENT_ID;
+  const accentId = DEFAULT_ACCENT_ID;
   const density = raw?.density === 'compact' || raw?.density === 'comfortable' ? raw.density : DEFAULT_DENSITY;
   return { themeId, accentId, density };
 }
@@ -270,14 +266,12 @@ export function resolveThemeTokens(prefs = {}) {
   const theme = getThemeDef(themeId);
   const accentPreset = getAccentDef(accentId);
   const tokens = { ...theme.tokens };
-  if (accentPreset.id !== 'theme') {
-    const hex = theme.mode === 'light' ? accentPreset.light : accentPreset.dark;
-    const ink = theme.mode === 'light' ? accentPreset.inkLight : accentPreset.inkDark;
-    tokens['--accent'] = hex;
-    tokens['--accent-dim'] = hexToRgba(hex, 0.45);
-    tokens['--accent-soft'] = hexToRgba(hex, theme.mode === 'light' ? 0.11 : 0.14);
-    tokens['--accent-ink'] = ink;
-  }
+  const hex = theme.mode === 'light' ? accentPreset.light : accentPreset.dark;
+  const ink = theme.mode === 'light' ? accentPreset.inkLight : accentPreset.inkDark;
+  tokens['--accent'] = hex;
+  tokens['--accent-dim'] = hexToRgba(hex, 0.45);
+  tokens['--accent-soft'] = hexToRgba(hex, theme.mode === 'light' ? 0.12 : 0.12);
+  tokens['--accent-ink'] = ink;
   return {
     themeId,
     accentId,

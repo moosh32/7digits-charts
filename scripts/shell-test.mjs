@@ -57,12 +57,10 @@ const css = fs.readFileSync(new URL('../public/styles.css', import.meta.url), 'u
 const requiredTokens = ['#0B0E11', '#11151A', '#171C23', '#1C222B', '#222A35', '#1E242D', '#E6EDF3', '#8B949E', '#58616D', '#22C55E', '#EF4444', '#F59E0B', '#3B82F6', 'tabular-nums'];
 const missingTokens = requiredTokens.filter((t) => !css.includes(t));
 ok('design tokens & tabular-nums present in styles.css', missingTokens.length === 0, missingTokens.join(', '));
-ok('zero brand gold #C9A227 or --gold in styles.css and public/ UI (opt-in swatch only in theme-store.js)', (() => {
-  const re = /#c9a227|--gold|var\(--gold|201,\s*162,\s*39/i;
+ok('zero brand gold #C9A227 / #9A7410 / --gold in styles.css and all public/ UI files', (() => {
+  const re = /#c9a227|#9a7410|--gold|var\(--gold|201,\s*162,\s*39|Brand Gold/i;
   if (re.test(css)) return false;
-  return uiFiles
-    .filter((rel) => !rel.endsWith('/theme-store.js'))
-    .every((rel) => !re.test(fs.readFileSync(new URL(rel, import.meta.url), 'utf8')));
+  return uiFiles.every((rel) => !re.test(fs.readFileSync(new URL(rel, import.meta.url), 'utf8')));
 })());
 
 // 5. Right watchlist layout verified in styles.css (border-left on desktop, right: 0 drawer on <=1280px)

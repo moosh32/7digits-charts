@@ -212,12 +212,6 @@ export class CotDrawer {
     this.meta = null;
     this._lastFocus = null;
     this._overlay = null;
-    this._onKeyDown = (e) => {
-      if (e.key === 'Escape' && this.isOpen) {
-        e.preventDefault();
-        this.close();
-      }
-    };
   }
 
   open(inst, meta = {}) {
@@ -228,7 +222,6 @@ export class CotDrawer {
     if (typeof document === 'undefined') return true;
     this._lastFocus = document.activeElement;
     this._mount();
-    document.addEventListener('keydown', this._onKeyDown);
     return true;
   }
 
@@ -237,7 +230,6 @@ export class CotDrawer {
     this.isOpen = false;
     this.activeInst = null;
     if (typeof document === 'undefined') return true;
-    document.removeEventListener('keydown', this._onKeyDown);
     if (this._overlay) {
       this._overlay.remove();
       this._overlay = null;

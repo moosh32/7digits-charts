@@ -2043,7 +2043,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   cursor: pointer;
 }
 
-/* ── Ticket 3: Workspace Pro (Focus Dock, Watchlist Categories, Active Alerts & Symbol Details) ── */
+/* ── Ticket 3: Workspace Pro (Side List Dock, Watchlist Categories, Active Alerts & Symbol Details) ── */
 #focus-dock {
   flex: 0 0 184px;
   width: 184px;
@@ -2053,8 +2053,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border-right: 1px solid var(--border);
   min-height: 0;
   overflow: hidden;
+  transition: width 160ms ease-out, flex-basis 160ms ease-out;
 }
-#focus-dock.collapsed,
+#focus-dock.collapsed {
+  flex: 0 0 0;
+  width: 0;
+  border-right-width: 0;
+  pointer-events: none;
+}
 #focus-dock.view-hidden,
 body.focus-mode #focus-dock {
   display: none !important;
@@ -5660,22 +5666,22 @@ body.rp-resizing {
 }
 #topbar .freshness-pill:hover { background: var(--t12-hover); }
 
-/* Right Icon Rail — 44px, 36px hit target, 18px stroke 1.5 */
+/* Right Icon Rail — 44px, 44x44 hit target, 18px stroke 1.5 */
 #right-rail {
   flex: 0 0 44px;
   width: 44px;
-  gap: 4px;
-  padding: 8px 0;
+  gap: 0;
+  padding: 4px 0;
   background: var(--t12-surface);
   border-left: 1px solid var(--t12-hairline);
   border-radius: 0;
   box-shadow: none;
 }
 .rr-btn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border: none;
-  border-radius: 4px;
+  border-radius: 0;
   color: var(--t12-muted);
   background: transparent;
   transition: background 100ms ease, color 100ms ease;
@@ -5690,14 +5696,14 @@ body.rp-resizing {
   border: none;
 }
 .rr-dot {
-  top: 6px;
-  right: 6px;
+  top: 8px;
+  right: 8px;
   width: 6px;
   height: 6px;
   background: var(--t12-accent);
 }
 
-/* Right Panel — 280px default (240–440), 140ms width transition, pushes chart */
+/* Right Panel — 280px default (240–440), 160ms ease-out width transition, pushes chart */
 #watchlist-panel {
   position: relative;
   flex: 0 0 var(--wl-w);
@@ -5706,7 +5712,7 @@ body.rp-resizing {
   border-left: 1px solid var(--t12-hairline);
   border-radius: 0;
   box-shadow: none;
-  transition: width 140ms ease, flex-basis 140ms ease;
+  transition: width 160ms ease-out, flex-basis 160ms ease-out;
   overflow: hidden;
 }
 #watchlist-panel.wl-wide {
@@ -5740,7 +5746,7 @@ body.rp-resizing-w #watchlist-panel {
     max-width: 86vw;
     flex: none;
     transform: translateX(100%);
-    transition: transform 140ms ease;
+    transition: transform 160ms ease-out;
     border-left: 1px solid var(--t12-hairline);
     pointer-events: none;
   }
@@ -6343,11 +6349,11 @@ body.rp-resizing-w #watchlist-panel {
 
 /* ═══════════════════════════════════════════════════════════════
  * TICKET 13 — FULL UI UNIFICATION (All Screens, Spreadsheet w/ Rail)
- * Zero brand gold, zero gradients/blur/shadow, radius 0 panels,
+ * Single #3B82F6 accent, zero gradients/blur/shadow, radius 0 panels,
  * radius 2–4px controls, zero KPI cards, zero pill badges, 4px grid.
  * ═══════════════════════════════════════════════════════════════ */
 
-/* Left Global Navigation Rail — 44px, 36×36 hit, 18px stroke 1.5, zero gold */
+/* Left Global Navigation Rail — 44px, 44x44 hit, 18px stroke 1.5 */
 #nav-rail {
   flex: 0 0 44px;
   width: 44px;
@@ -8038,4 +8044,284 @@ html, body, #app, #workspace-shell, #main, #center {
   white-space: nowrap;
   border: 0;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+ * TICKET 19 — COMFORT POLISH (Transitions, CLS 0, States, A11y)
+ * ═══════════════════════════════════════════════════════════════ */
+
+/* Single canonical accent #3B82F6 across all themes */
+:root[data-theme="tv-obsidian"],
+:root[data-theme="deep-navy"],
+:root[data-theme="light"] {
+  --accent: #3B82F6;
+  --accent-dim: rgba(59, 130, 246, 0.45);
+  --accent-soft: rgba(59, 130, 246, 0.12);
+  --accent-ink: #FFFFFF;
+}
+
+/* Rail hit targets 44x44 with 18px icons (both left & right rails) */
+#nav-rail {
+  padding: 4px 0;
+  gap: 4px;
+}
+#nav-rail .rail-group {
+  gap: 0;
+  width: 100%;
+  align-items: center;
+}
+#nav-rail .rail-btn,
+#nav-rail .rail-brand {
+  width: 44px;
+  height: 44px;
+  border-radius: 0;
+  margin-bottom: 0;
+}
+#nav-rail .rail-btn.active::before {
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+}
+
+/* Panel switch <=120ms (100ms ease-out fade, width locked at --wl-w 280px) */
+@keyframes rp-pane-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.rp-pane:not([hidden]) {
+  animation: rp-pane-in 100ms ease-out;
+}
+
+/* Topmost command palette z-index so Ctrl+K works cleanly over drawers/modals */
+#search-modal {
+  z-index: 250;
+}
+
+/* Logo cells locked at 20x20 across comfortable & compact views (zero CLS) */
+.sc-monogram,
+.sc-vt-wrap.is-compact .sc-monogram,
+.wl-logo {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  flex: 0 0 20px;
+  font-size: 11px;
+}
+
+/* Stable scrollbar gutter across all scrollable panels & tables (zero layout jump) */
+#wl-items,
+.peers-list,
+.fd-list,
+.ws-al-body,
+.sd-body,
+#sc-vt-viewport,
+.sc-hm-wrap,
+.gp-page,
+.th-page,
+.cal-page,
+.me-page,
+.shell-page,
+.cotd-body,
+#search-results,
+.al-list {
+  scrollbar-gutter: stable;
+}
+
+/* Mono tabular numbers on all numeric columns & readouts */
+.num-col,
+.sc-vt-td.num-col,
+.wl-row .px,
+.wl-row .c,
+.wl-val-stack,
+.peer-vals,
+.peer-rs,
+.sd-price,
+.sd-chg,
+.sd-kv b,
+.fd-vals,
+.quote-chip,
+#sb-clock,
+.gp-table td.num-col,
+.th-table td.num-col,
+.cal-table td.num-col,
+.cotd-table td.num-col {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reserve topbar quote, freshness pill & clock boxes to keep CLS at 0.000 */
+#quote-chip {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#freshness-pill {
+  min-height: 24px;
+  min-width: 148px;
+  justify-content: center;
+}
+#sb-clock {
+  min-width: 112px;
+  text-align: right;
+}
+.peers-sort {
+  flex-shrink: 0;
+}
+.peers-src {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* High-visibility focus ring across all interactive elements */
+a:focus-visible,
+summary:focus-visible,
+[role="button"]:focus-visible,
+.wl-row:focus-visible,
+.fd-row:focus-visible,
+.peer-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Exact-size skeletons & panel states */
+.skel-box {
+  background: var(--panel2);
+  border-color: transparent;
+  animation: skel-pulse 1.4s ease-in-out infinite;
+}
+.peer-row-skel,
+.ws-al-skel {
+  pointer-events: none;
+}
+.sd-name,
+.sd-sector {
+  min-height: 16px;
+}
+.sd-price-block {
+  min-height: 24px;
+}
+.ws-al-asof {
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--subtle);
+  border-bottom: 1px solid var(--border);
+}
+.wl-asof-foot {
+  padding: 8px;
+  font-size: 11px;
+  color: var(--subtle);
+  text-align: center;
+  border-top: 1px solid var(--border);
+}
+.wl-err-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  font-size: 11px;
+  color: var(--down);
+  background: var(--panel2);
+  border-bottom: 1px solid var(--border);
+}
+.rp-err > span {
+  color: var(--down);
+}
+
+/* Screener exact-size skeleton & rich 0-results / error states */
+.sc-skel-head {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.sc-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--row-divider);
+}
+.sc-skel-sym {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sc-empty-box,
+.sc-err-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px 24px;
+  text-align: center;
+}
+.sc-empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sc-err-box .sc-empty-title {
+  color: var(--down);
+}
+.sc-empty-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+.sc-empty-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 640px;
+}
+.sc-empty-chip {
+  cursor: pointer;
+}
+.sc-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Reserve icon slot dimensions pre-hydration to eliminate topbar CLS */
+.ico-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.ico-slot[data-size="18"] {
+  width: 18px;
+  height: 18px;
+}
+.ico-slot[data-size="13"] {
+  width: 13px;
+  height: 13px;
+}
+
+/* Reduced motion: instant transitions & animations across entire app */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 

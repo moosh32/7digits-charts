@@ -116,11 +116,12 @@ export class MarketEnvUI {
 
     const d = this.data;
     if (this.loading && !d) {
-      root.innerHTML = `<div class="me-page"><div class="skel">Loading Market Environment &amp; deep breadth...</div></div>`;
+      root.innerHTML = `<div class="me-page" aria-busy="true"><div class="me-head"><span class="skel-bar" style="width:220px;height:18px"></span><span class="skel-bar" style="width:140px;height:14px"></span></div><div class="skel">Loading Market Environment &amp; deep breadth...</div></div>`;
       return;
     }
     if (!d || d.error) {
-      root.innerHTML = `<div class="me-page"><div class="err">${esc(d?.error || 'Market Environment unavailable.')}</div></div>`;
+      root.innerHTML = `<div class="me-page"><div class="sc-empty-state sc-err-box"><div class="sc-empty-title">Market Environment unavailable</div><div class="sc-empty-meta">${esc(d?.error || 'Snapshot data unavailable.')}</div><div class="sc-empty-actions"><button type="button" class="btn-primary" id="me-err-retry">Retry</button></div></div></div>`;
+      root.querySelector('#me-err-retry')?.addEventListener('click', () => this.refresh(true));
       return;
     }
 

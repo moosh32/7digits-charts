@@ -25,12 +25,6 @@ export class RotationDrawer {
     this.kind = null; // 'sector' | 'etf'
     this._overlay = null;
     this._lastFocus = null;
-    this._onKeyDown = (e) => {
-      if (e.key === 'Escape' && this.isOpen) {
-        e.preventDefault();
-        this.close();
-      }
-    };
   }
 
   openSector(row, rotMeta = {}) {
@@ -40,7 +34,6 @@ export class RotationDrawer {
     if (typeof document === 'undefined') return true;
     this._lastFocus = document.activeElement;
     this._mountSector(row, rotMeta);
-    document.addEventListener('keydown', this._onKeyDown);
     return true;
   }
 
@@ -51,7 +44,6 @@ export class RotationDrawer {
     if (typeof document === 'undefined') return true;
     this._lastFocus = document.activeElement;
     this._mountEtf(row, etfMeta);
-    document.addEventListener('keydown', this._onKeyDown);
     return true;
   }
 
@@ -62,7 +54,6 @@ export class RotationDrawer {
     if (typeof document === 'undefined') return true;
     this._lastFocus = document.activeElement;
     this._mountGroupDetail(row, meta, membersPromise);
-    document.addEventListener('keydown', this._onKeyDown);
     return true;
   }
 
@@ -71,7 +62,6 @@ export class RotationDrawer {
     this.isOpen = false;
     this.kind = null;
     if (typeof document === 'undefined') return true;
-    document.removeEventListener('keydown', this._onKeyDown);
     if (this._overlay) {
       this._overlay.remove();
       this._overlay = null;

@@ -2,9 +2,7 @@
 import { iconSvg } from './icons.js';
 import {
   THEME_LIST,
-  ACCENT_PRESETS,
   themeStore,
-  getThemeDef,
 } from './theme-store.js';
 
 function esc(s) {
@@ -38,38 +36,15 @@ function renderSwatchCard(t, activeId, accentHexOverride) {
   `;
 }
 
-function renderAccentDots(activeAccentId, themeMode) {
-  return ACCENT_PRESETS.map((a) => {
-    const active = a.id === activeAccentId;
-    const swatchBg = a.id === 'theme'
-      ? (themeMode === 'light' ? 'linear-gradient(135deg,#2563EB 50%,#0891B2 50%)' : 'linear-gradient(135deg,#3B82F6 50%,#22D3EE 50%)')
-      : (themeMode === 'light' ? a.light : a.dark);
-    return `
-      <button type="button" class="th-acc-btn${active ? ' active' : ''}" data-pick-accent="${esc(a.id)}"
-        title="${esc(a.name)}" aria-label="Accent: ${esc(a.name)}" aria-pressed="${active ? 'true' : 'false'}">
-        <span class="th-acc-dot" style="background:${swatchBg}"></span>
-        <span class="th-acc-lbl">${esc(a.id === 'theme' ? 'Default' : a.name.replace('Brand ', ''))}</span>
-      </button>
-    `;
-  }).join('');
-}
-
 export function renderThemeControlsHtml({ compact = false } = {}) {
   const prefs = themeStore.getPrefs();
   const resolved = themeStore.getResolved();
-  const activeTheme = getThemeDef(prefs.themeId);
   return `
     <div class="th-ctrl${compact ? ' is-compact' : ''}">
       <div class="th-ctrl-sec">
         <div class="th-ctrl-lbl">Color Theme</div>
         <div class="th-pick-grid${compact ? ' compact' : ''}">
           ${THEME_LIST.map((t) => renderSwatchCard(t, prefs.themeId, resolved.accentHex)).join('')}
-        </div>
-      </div>
-      <div class="th-ctrl-sec">
-        <div class="th-ctrl-lbl">Accent Color <span class="th-ctrl-hint">(${esc(activeTheme.mode === 'light' ? 'Daylight tuned' : 'Dark tuned')})</span></div>
-        <div class="th-acc-row">
-          ${renderAccentDots(prefs.accentId, activeTheme.mode)}
         </div>
       </div>
       <div class="th-ctrl-sec th-ctrl-row">
@@ -95,12 +70,6 @@ export function bindThemeControls(container, { onUpdate = null } = {}) {
   container.querySelectorAll('[data-pick-theme]').forEach((btn) => {
     btn.onclick = () => {
       themeStore.setTheme(btn.dataset.pickTheme);
-      if (onUpdate) onUpdate();
-    };
-  });
-  container.querySelectorAll('[data-pick-accent]').forEach((btn) => {
-    btn.onclick = () => {
-      themeStore.setAccent(btn.dataset.pickAccent);
       if (onUpdate) onUpdate();
     };
   });
@@ -131,13 +100,6 @@ export class ThemeSwitcherPopover {
       if (this.pop?.contains(e.target) || this.btn?.contains(e.target)) return;
       this.close();
     };
-    this._onKeyDown = (e) => {
-      if (e.key === 'Escape' && this.isOpen) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.close();
-      }
-    };
   }
 
   wire() {
@@ -150,7 +112,6 @@ export class ThemeSwitcherPopover {
       else this.open();
     };
     document.addEventListener('click', this._onDocClick);
-    document.addEventListener('keydown', this._onKeyDown);
   }
 
   open() {
