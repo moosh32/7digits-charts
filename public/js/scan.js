@@ -153,7 +153,7 @@ export class ScanUI {
               ${scanStore.scans.length ? `<optgroup label="Saved Screens">${scanStore.scans.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${(s.criteria?.length || 0) + (s.orGroups?.length || 0)})</option>`).join('')}</optgroup>` : ''}
             </select>
             <button type="button" class="sc-btn" id="sc-save-btn" title="Save current filter screen">Save</button>
-            <button type="button" class="sc-btn" id="sc-manage-saved" title="Manage saved screens">${scanStore.scans.length}</button>
+            <button type="button" class="sc-btn" id="sc-manage-saved" title="Manage saved screens">Saved (${scanStore.scans.length})</button>
           </div>
 
           <div class="sc-presets" aria-label="Quick presets">
@@ -984,7 +984,9 @@ export class ScanUI {
   _renderVirtualizedTable(stage, rows, colKeys) {
     const rowH = this.density === 'compact' ? ROW_H_COMPACT : ROW_H_COMFORTABLE;
     const colDefs = colKeys.map((k) => ALL_COLUMNS.find((c) => c.key === k)).filter(Boolean);
-    const gridTemplate = `32px minmax(175px, 1.4fr) ${colDefs.map((c) => `minmax(${c.width}px, ${c.key === 'detail' ? '1.8fr' : '0.8fr'})`).join(' ')}`;
+    const colMinW = colDefs.map((c) => Math.max(c.width, c.label.length * 8 + 20));
+    const minTotalW = 16 + 32 + 175 + colMinW.reduce((s, w) => s + w, 0);
+    const gridTemplate = `32px minmax(175px, 1.4fr) ${colDefs.map((c, i) => `minmax(${colMinW[i]}px, ${c.key === 'detail' ? '1.8fr' : '0.8fr'})`).join(' ')}`;
 
     const sortArrow = (field) => {
       if (this.sort?.field !== field) return '';
@@ -993,17 +995,17 @@ export class ScanUI {
 
     stage.innerHTML = `
       <div class="sc-vt-wrap${this.density === 'compact' ? ' is-compact' : ''}">
-        <div class="sc-vt-head" style="grid-template-columns:${gridTemplate}">
-          <div class="sc-vt-th sc-th-flag" title="Flag / add to active watchlist">${iconSvg('flag', { size: 12 })}</div>
-          <div class="sc-vt-th sortable${this.sort?.field === 'symbol' ? ' sorted' : ''}" data-sort="symbol">Symbol${sortArrow('symbol')}</div>
-          ${colDefs.map((c) => `
-            <div class="sc-vt-th ${c.align === 'right' ? 'num-col' : ''} ${c.key !== 'detail' && c.key !== 'industry' && c.key !== 'sector' ? 'sortable' : ''}${this.sort?.field === c.key ? ' sorted' : ''}"
-              ${c.key !== 'detail' && c.key !== 'industry' && c.key !== 'sector' ? `data-sort="${esc(c.key)}"` : ''}
-              title="${esc(c.title || c.label)}">${esc(c.label)}${sortArrow(c.key)}</div>
-          `).join('')}
-        </div>
         <div class="sc-vt-viewport" id="sc-vt-viewport">
-          <div class="sc-vt-spacer" id="sc-vt-spacer" style="height:${rows.length * rowH}px">
+          <div class="sc-vt-head" style="grid-template-columns:${gridTemplate};min-width:${minTotalW}px;width:100%">
+            <div class="sc-vt-th sc-th-flag" title="Flag / add to active watchlist" aria-label="Watchlist flag">${iconSvg('flag', { size: 12 })}</div>
+            <div class="sc-vt-th sortable${this.sort?.field === 'symbol' ? ' sorted' : ''}" data-sort="symbol">Symbol${sortArrow('symbol')}</div>
+            ${colDefs.map((c) => `
+              <div class="sc-vt-th ${c.align === 'right' ? 'num-col' : ''} ${c.key !== 'detail' && c.key !== 'industry' && c.key !== 'sector' ? 'sortable' : ''}${this.sort?.field === c.key ? ' sorted' : ''}"
+                ${c.key !== 'detail' && c.key !== 'industry' && c.key !== 'sector' ? `data-sort="${esc(c.key)}"` : ''}
+                title="${esc(c.title || c.label)}">${esc(c.label)}${sortArrow(c.key)}</div>
+            `).join('')}
+          </div>
+          <div class="sc-vt-spacer" id="sc-vt-spacer" style="height:${rows.length * rowH}px;min-width:${minTotalW}px;width:100%">
             <div class="sc-vt-slice" id="sc-vt-slice"></div>
           </div>
         </div>
@@ -1040,10 +1042,11 @@ export class ScanUI {
       for (let i = start; i < end; i++) {
         const x = rows[i];
         const wlItem = wlMap.get(x.symbol);
-        const monogram = String(x.symbol || '?').replace(/[^A-Z0-9]/g, '').slice(0, 2);
+        const flagLbl = wlItem ? `Cycle watchlist flag for ${x.symbol}` : `Add ${x.symbol} to watchlist`;
         parts.push(`
           <div class="sc-vt-row" data-sym="${esc(x.symbol)}" style="grid-template-columns:${gridTemplate};height:${rowH}px">
             <button type="button" class="sc-flag-btn${wlItem ? ' in-wl' : ''}" data-flag-sym="${esc(x.symbol)}"
+              aria-label="${esc(flagLbl)}"
               title="${wlItem ? `In watchlist (${wlItem.color || 'no flag'}) — click to cycle color flag` : 'Add to active watchlist with green flag'}">
               ${wlItem?.color ? `<span class="dot ${wlItem.color}"></span>` : iconSvg('flag', { size: 12 })}
             </button>

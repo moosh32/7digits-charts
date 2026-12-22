@@ -455,7 +455,13 @@ export class PlatformShell {
     const etfCount = this.health?.snapshot?.etfCount;
     const universeId = this.health?.snapshot?.universeId || 'us-eod-legacy';
     const refreshStatus = this.health?.snapshot?.refreshStatus || 'full';
-    const exclTotal = this.health?.snapshot?.exclusionsTotal ?? 0;
+    const exclBy = this.health?.snapshot?.exclusionsByType;
+    const exclStock = exclBy?.stock ?? this.health?.snapshot?.exclusionsTotal ?? 0;
+    const exclEtf = exclBy?.etf ?? 0;
+    const exclTotal = this.health?.snapshot?.exclusionsTotal ?? (exclStock + exclEtf);
+    const exclLabel = exclEtf > 0
+      ? `${exclStock} stock${exclStock === 1 ? '' : 's'} + ${exclEtf} ETF${exclEtf === 1 ? '' : 's'} excluded (${exclTotal} total)`
+      : `${exclTotal} excluded`;
     const metaSource = this.health?.snapshot?.metadataSource || 'Pending';
     const earningsCount = this.health?.earningsCount ?? 0;
     const universeCount = this.health?.universeCount;
@@ -465,6 +471,7 @@ export class PlatformShell {
     const scanCount = this.stores?.scanStore?.scans?.length ?? 0;
     const planCount = this.stores?.plansStore?.plans?.length ?? 0;
     const equity = this.stores?.plansStore?.accountEquity;
+    const pl = (n, s, p = `${s}s`) => `${n} ${n === 1 ? s : p}`;
 
     root.innerHTML = `
       <div class="shell-page">
@@ -477,7 +484,7 @@ export class PlatformShell {
           <div class="sp-head-meta">
             <div class="sp-stat">
               <span class="sp-stat-k">Sync Mode</span>
-              <span class="sp-stat-v ${serverOk ? 'up' : 'warn'}">${serverOk ? 'Server Connected' : 'Local Fallback'}</span>
+              <span class="sp-stat-v ${serverOk ? 'up' : 'warn'}">${serverOk ? 'Server Connected' : 'Local Storage'}</span>
             </div>
             <div class="sp-stat">
               <span class="sp-stat-k">Snapshot Age</span>
@@ -494,9 +501,9 @@ export class PlatformShell {
             </div>
             <div class="sp-rows">
               <div class="sp-row"><span class="sp-row-k">Canonical Universe</span><span class="sp-row-v num">${escapeHtml(universeId)} · ${escapeHtml(refreshStatus.toUpperCase())}</span></div>
-              <div class="sp-row"><span class="sp-row-k">As Of (UTC)</span><span class="sp-row-v num">${escapeHtml(f.asOfIso || 'Unavailable')}</span></div>
+              <div class="sp-row"><span class="sp-row-k">As Of (UTC)</span><span class="sp-row-v num">${escapeHtml(f.asOfIso || 'Pending')}</span></div>
               <div class="sp-row"><span class="sp-row-k">Age</span><span class="sp-row-v num">${escapeHtml(f.ageText)}${f.missedSessions != null ? ` (${f.missedSessions} trading session${f.missedSessions === 1 ? '' : 's'} behind)` : ''}</span></div>
-              <div class="sp-row"><span class="sp-row-k">Scanned Snapshot</span><span class="sp-row-v num">${Number.isFinite(count) ? count.toLocaleString('en-US') + ' stocks' : '—'}${Number.isFinite(etfCount) && etfCount ? ' · ' + etfCount.toLocaleString('en-US') + ' ETFs' : ''} (${exclTotal} excluded)</span></div>
+              <div class="sp-row"><span class="sp-row-k">Scanned Snapshot</span><span class="sp-row-v num">${Number.isFinite(count) ? count.toLocaleString('en-US') + ' stocks' : '—'}${Number.isFinite(etfCount) && etfCount ? ' · ' + etfCount.toLocaleString('en-US') + ' ETFs' : ''} (${escapeHtml(exclLabel)})</span></div>
               <div class="sp-row"><span class="sp-row-k">Searchable US Universe</span><span class="sp-row-v num">${Number.isFinite(universeCount) ? universeCount.toLocaleString('en-US') + ' US-listed symbols' : '—'}</span></div>
               <div class="sp-row"><span class="sp-row-k">Sector / Earnings</span><span class="sp-row-v num">${escapeHtml(metaSource)} · ${earningsCount} upcoming ER</span></div>
             </div>
@@ -509,15 +516,15 @@ export class PlatformShell {
           <section class="sp-card">
             <div class="sp-card-head">
               <h2>Server Sync & Storage</h2>
-              <span class="sp-card-meta">${serverOk ? 'Bearer Auth Active' : 'localStorage Mirror'}</span>
+              <span class="sp-card-meta">${serverOk ? 'Bearer Auth Active' : 'Browser Storage'}</span>
             </div>
             <div class="sp-rows">
-              <div class="sp-row"><span class="sp-row-k">Sync Status</span><span class="sp-row-v">${serverOk ? 'Synced to server (tabs, watchlists, saved scans, plans, alerts)' : 'Browser-only localStorage fallback (503 / no token)'}</span></div>
-              <div class="sp-row"><span class="sp-row-k">Chart Tabs</span><span class="sp-row-v num">${tabCount} tabs</span></div>
-              <div class="sp-row"><span class="sp-row-k">Watchlists</span><span class="sp-row-v num">${wlCount} lists · ${wlSymCount} symbols</span></div>
-              <div class="sp-row"><span class="sp-row-k">Saved Scans</span><span class="sp-row-v num">${scanCount} custom scans</span></div>
-              <div class="sp-row"><span class="sp-row-k">Manual Trade Plans</span><span class="sp-row-v num">${planCount} plans${equity ? ` · $${equity.toLocaleString('en-US')} equity` : ''}</span></div>
-              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.4 compatible (docs/api-contract.md)</span></div>
+              <div class="sp-row"><span class="sp-row-k">Sync Status</span><span class="sp-row-v">${serverOk ? 'Synced to server (tabs, watchlists, saved scans, plans, alerts)' : 'Local browser storage (server sync not configured)'}</span></div>
+              <div class="sp-row"><span class="sp-row-k">Chart Tabs</span><span class="sp-row-v num">${pl(tabCount, 'tab')}</span></div>
+              <div class="sp-row"><span class="sp-row-k">Watchlists</span><span class="sp-row-v num">${pl(wlCount, 'list')} · ${pl(wlSymCount, 'symbol')}</span></div>
+              <div class="sp-row"><span class="sp-row-k">Saved Scans</span><span class="sp-row-v num">${pl(scanCount, 'custom scan')}</span></div>
+              <div class="sp-row"><span class="sp-row-k">Manual Trade Plans</span><span class="sp-row-v num">${pl(planCount, 'plan')}${equity ? ` · $${equity.toLocaleString('en-US')} equity` : ''}</span></div>
+              <div class="sp-row"><span class="sp-row-k">API Contract</span><span class="sp-row-v num">v1.10 compatible (docs/api-contract.md)</span></div>
             </div>
             <div class="sp-card-actions">
               <button type="button" class="btn-primary" id="set-token">${iconSvg('lock', { size: 14 })} Configure Sync Token</button>
@@ -525,6 +532,19 @@ export class PlatformShell {
             </div>
           </section>
         </div>
+
+        <section class="sp-card">
+          <div class="sp-card-head">
+            <h2>About · Data Attribution & Risk Disclaimer</h2>
+            <span class="sp-card-meta">Personal Research Tool</span>
+          </div>
+          <div class="sp-rows">
+            <div class="sp-row"><span class="sp-row-k">Platform</span><span class="sp-row-v">7-DIGITS Charts — personal trading analysis terminal. Zero broker connection, zero order routing or execution.</span></div>
+            <div class="sp-row"><span class="sp-row-k">Market Data Sources</span><span class="sp-row-v">Nasdaq Trader symbol files, Nasdaq Screener &amp; Earnings Calendar, Yahoo Finance EOD bars (separate daily schedule from EOD Snapshot when newer), U.S. Treasury yield curve XML, CFTC weekly Commitments of Traders (Tues positions / Fri release), BLS &amp; NY Fed macro series.</span></div>
+            <div class="sp-row"><span class="sp-row-k">Latency &amp; Accuracy</span><span class="sp-row-v">Not real-time. Screener, Watchlist, Topbar, and Symbol Details read the canonical EOD Snapshot for cross-view price parity. Chart bars may reflect a newer trading session and are labeled explicitly when dates differ.</span></div>
+            <div class="sp-row"><span class="sp-row-k">Risk Disclaimer</span><span class="sp-row-v">For informational and personal research purposes only. Not investment, financial, or trading advice. All trade plans, sizing formulas, and risk decisions remain solely the user&rsquo;s responsibility.</span></div>
+          </div>
+        </section>
       </div>
     `;
 

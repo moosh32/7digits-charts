@@ -303,10 +303,34 @@ app.get('/api/search', async (req, res) => {
 
 app.get('/api/health', (req, res) => {
     const snap = getSnapshot();
+    const ex = snap?.exclusions;
+    const exclusionsByType = { stock: 0, etf: 0, other: 0 };
+    let exclusionsTotal = 0;
+    if (ex && typeof ex === 'object') {
+        for (const v of Object.values(ex)) {
+            const t = String(v?.type || v?.assetType || 'stock').toLowerCase();
+            if (t === 'etf') exclusionsByType.etf++;
+            else if (t === 'stock') exclusionsByType.stock++;
+            else exclusionsByType.other++;
+            exclusionsTotal++;
+        }
+    } else if (snap?.exclusionsSummary?.total) {
+        exclusionsTotal = snap.exclusionsSummary.total;
+        exclusionsByType.stock = exclusionsTotal;
+    }
     res.json({
         ok: true,
         twelvedata: !!TD_KEY,
-        snapshot: { asOf: snap?.asOf || null, count: snap ? Object.keys(snap.feats || {}).length : 0 },
+        snapshot: {
+            asOf: snap?.asOf || null,
+            count: snap ? Object.keys(snap.feats || {}).length : 0,
+            etfCount: snap?.etfFeats ? Object.keys(snap.etfFeats).length : 0,
+            universeId: snap?.universeId || 'us-eod-legacy',
+            refreshStatus: snap?.refreshStatus || 'full',
+            metadataSource: snap?.metadataSource || null,
+            exclusionsTotal,
+            exclusionsByType,
+        },
         universeCount: UNIVERSE.length,
         kv: false,
     });

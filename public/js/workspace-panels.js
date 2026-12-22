@@ -169,16 +169,6 @@ export class SymbolSidePanelsUI {
     this.info = infoRes;
     this.quote = qEnv?.ok ? qEnv.data?.[sym] : null;
     this.renderDetails(false);
-
-    // Best-effort live quote upgrade (bounded 2.5s timeout, never blocks UI)
-    this.adapters.quotes.getBatch([sym], { preferSnapshotFirst: false, liveTimeoutMs: 2500 }).then((liveEnv) => {
-      if (this.currentSymbol !== sym) return;
-      const lq = liveEnv?.ok ? liveEnv.data?.[sym] : null;
-      if (lq && lq.source !== this.quote?.source) {
-        this.quote = lq;
-        this.renderDetails(false);
-      }
-    }).catch(() => { /* keep snapshot */ });
   }
 
   renderAlerts() {

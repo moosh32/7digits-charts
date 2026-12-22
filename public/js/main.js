@@ -20,6 +20,7 @@ import { MarketEnvUI } from './market-env.js';
 import { CotDrawer } from './cot-drawer.js';
 import { FocusDockUI, SymbolSidePanelsUI } from './workspace-panels.js';
 import { RightPanelUI, IndustryPeersUI } from './right-panel.js';
+import { snapshotStore } from './snapshot-store.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -68,7 +69,12 @@ async function boot() {
     },
     onOpenTokenModal: () => openTokenModal(),
     onOpenAlerts: () => alerts?.open(),
-    onOpenHelp: () => { const h = $('help-modal'); if (h) h.hidden = !h.hidden; },
+    onOpenHelp: () => {
+      const h = $('help-modal');
+      if (!h) return;
+      if (h.hidden) { h._prevFocus = document.activeElement; h.hidden = false; h.querySelector('.modal-close')?.focus(); }
+      else { h.hidden = true; h._prevFocus?.focus?.(); }
+    },
   });
   shell.init();
 
@@ -80,12 +86,21 @@ async function boot() {
   function wireTokenModal() {
     const modal = $('token-modal'), input = $('token-input');
     const open = () => {
+      modal._prevFocus = document.activeElement;
       try { input.value = localStorage.getItem('7d.api.secret') || ''; } catch { input.value = ''; }
       modal.hidden = false;
       setTimeout(() => { input.focus(); input.select(); }, 30);
     };
     openTokenModal = open;
-    const close = () => { modal.hidden = true; };
+    const close = () => {
+      if (modal.hidden) return;
+      modal.hidden = true;
+      if (modal._prevFocus && typeof modal._prevFocus.focus === 'function') {
+        try { modal._prevFocus.focus(); } catch { /* ignore */ }
+      }
+      modal._prevFocus = null;
+    };
+    modal._closeModal = close;
     $('sb-mode').style.cursor = 'pointer';
     $('sb-mode').title = 'Click to configure server sync bearer token';
     $('sb-mode').onclick = open;
@@ -112,12 +127,14 @@ async function boot() {
   }
   wireTokenModal();
 
-  // ── health & data freshness check ──
+  // ── health & canonical snapshot metadata ──
   async function refreshHealth() {
     try {
       const h = await api.health();
+      snapshotStore.setMeta(h);
       shell.updateHealth(h);
     } catch {
+      snapshotStore.setMeta(null);
       shell.updateHealth(null);
     }
   }
@@ -126,9 +143,10 @@ async function boot() {
 
   await Promise.all([tabsStore.load(), wlStore.load(), scanStore.load(), plansStore.load()]);
 
-  // ── chart (Workspace Pro host: D+W preset, Focus Mode, Lock Layout, Swing HUD, Plan Overlays) ──
+  // ── chart (Workspace Pro host: D+W preset, Lock Layout, Swing HUD, Plan Overlays) ──
   c7 = new Layout7D($('chart'), api, tabsStore, {
     getPlans: () => plansStore.plans || [],
+    getSnapshotMeta: () => snapshotStore.getMeta(),
   });
   const t0 = tabsStore.active();
 
@@ -301,12 +319,12 @@ async function boot() {
   // ── tab add ──
   $('tab-add').onclick = () => tabs.add();
 
-  // ── quote chip + side panel sync ──
+  // ── quote chip + side panel sync (canonical EOD Snapshot parity with Screener) ──
   async function refreshQuote() {
     const t = tabsStore.active();
     try {
-      const env = await adapters.quotes.getBatch([t.symbol]);
-      const q = env.ok ? env.data?.[t.symbol] : null;
+      const batch = await snapshotStore.fetchQuotes(api, [t.symbol]);
+      const q = batch?.[t.symbol] || null;
       if (q && typeof q.price === 'number') {
         const chg = typeof q.changePct === 'number' ? q.changePct : null;
         $('quote-chip').innerHTML = `<b>${t.symbol}</b> <span>${formatPrice(q.price)}</span> ${chg != null ? `<span class="${chg >= 0 ? 'up' : 'dn'}">${formatSignedPct(chg)}</span>` : ''}`;
@@ -325,7 +343,7 @@ async function boot() {
     await refreshQuote();
   }
 
-  // ── shortcuts (Up/Down steps through active Scan list if Focus Dock is on Scan Results, else watchlist) ──
+  // ── shortcuts (Up/Down steps through active Scan list if side dock is on Scan Results, else watchlist) ──
   const stepNav = (delta) => {
     const scanSyms = focusDock.getActiveSymbols();
     if (scanSyms && scanSyms.length) {

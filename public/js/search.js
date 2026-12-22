@@ -24,12 +24,20 @@ export class SearchUI {
   }
 
   open() {
+    this._prevFocus = document.activeElement;
     this.modal.hidden = false;
     this.input.value = '';
     this.renderPalette('');
     setTimeout(() => this.input.focus(), 30);
   }
-  close() { this.modal.hidden = true; }
+  close() {
+    if (this.modal.hidden) return;
+    this.modal.hidden = true;
+    if (this._prevFocus && typeof this._prevFocus.focus === 'function') {
+      try { this._prevFocus.focus(); } catch { /* ignore */ }
+    }
+    this._prevFocus = null;
+  }
   get isOpen() { return !this.modal.hidden; }
 
   _localMatches(rawQ) {

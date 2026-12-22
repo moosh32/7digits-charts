@@ -165,12 +165,12 @@ function renderRrgSvg(rot) {
               <title>${esc(tip)}</title>
               ${pos?.shifted ? `<line x1="${x0}" y1="${y0}" x2="${pos.lx + (pos.anchor === 'start' ? -2 : 2)}" y2="${pos.ly - 3}" stroke="rgba(255,255,255,0.22)" stroke-width="0.9" />` : ''}
               <circle cx="${x0}" cy="${y0}" r="5" fill="${col}" stroke="#09090B" stroke-width="1.4" />
-              ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="#E4E4E7" font-size="9.5" font-weight="600">${esc(shortName)}</text>` : ''}
+              ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="#E4E4E7" font-size="11" font-weight="600">${esc(shortName)}</text>` : ''}
             </g>
           `;
         }).join('')}
-        <text x="${L.cx}" y="${L.height - 9}" text-anchor="middle" fill="#A1A1AA" font-size="10">RS-Ratio vs ${esc(rot.benchmark?.symbol || 'Sector Avg')} (100 = even · median 3M/1M →)</text>
-        <text x="14" y="${L.cy}" text-anchor="middle" fill="#A1A1AA" font-size="10" transform="rotate(-90 14 ${L.cy})">RS-Momentum (short-term thrust ↑)</text>
+        <text x="${L.cx}" y="${L.height - 9}" text-anchor="middle" fill="#A1A1AA" font-size="11">RS-Ratio vs ${esc(rot.benchmark?.symbol || 'Sector Avg')} (100 = even · median 3M/1M →)</text>
+        <text x="14" y="${L.cy}" text-anchor="middle" fill="#A1A1AA" font-size="11" transform="rotate(-90 14 ${L.cy})">RS-Momentum (short-term thrust ↑)</text>
       </svg>
     </div>
   `;
@@ -246,7 +246,7 @@ export function renderSectorRotationBoard(rot, state = {}) {
                       <span>${esc(m.name)}</span>
                       <span class="num muted">${m.rsRating ?? '—'}</span>
                     </button>
-                  `).join('') : `<span class="muted" style="font-size:10.5px">None vs ${esc(rot.benchmark?.symbol || 'SPY')}</span>`}
+                  `).join('') : `<span class="muted" style="font-size:11px">None vs ${esc(rot.benchmark?.symbol || 'SPY')}</span>`}
                 </div>
               </div>
             `;
@@ -279,7 +279,7 @@ export function renderSectorRotationBoard(rot, state = {}) {
             ${rows.map((r) => `
               <tr class="th-row" data-rot-open="${esc(r.name)}">
                 <td class="muted">${r.rank ?? '—'}</td>
-                <td class="l"><b>${esc(r.name)}</b> <span class="muted" style="font-size:10px">${r.count}</span></td>
+                <td class="l"><b>${esc(r.name)}</b> <span class="muted" style="font-size:11px">${r.count}</span></td>
                 <td class="l">
                   ${r.etfRef ? `<button type="button" class="th-ldr-chip" data-sym="${esc(r.etfRef.symbol)}" title="Reference ETF (not primary rank driver)">${esc(r.etfRef.symbol)} <span class="${retTone(r.etfRef.chg, 2)}">${r.etfRef.chg != null ? formatSignedPct(r.etfRef.chg) : '—'}</span></button>` : '<span class="muted">—</span>'}
                 </td>

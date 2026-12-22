@@ -239,7 +239,39 @@ export class RightPanelUI {
     this._resizeT = setTimeout(() => this.onResize(), 160);
   }
 
+  _isNarrow() {
+    return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 1280px)').matches;
+  }
+
+  _syncToggleBtn() {
+    const btn = document.getElementById('btn-wl');
+    const panel = document.getElementById('watchlist-panel');
+    if (!btn || !panel) return;
+    const isOpen = this._isNarrow() ? panel.classList.contains('open') : !this.collapsed;
+    btn.classList.toggle('active', isOpen);
+    btn.setAttribute('aria-pressed', String(isOpen));
+  }
+
   selectTab(tab) {
+    const panel = document.getElementById('watchlist-panel');
+    const backdrop = document.getElementById('wl-backdrop');
+    if (this._isNarrow() && panel) {
+      const wasOpen = panel.classList.contains('open');
+      if (wasOpen && this.activeTab === tab) {
+        panel.classList.remove('open');
+        if (backdrop) backdrop.hidden = true;
+      } else {
+        this.activeTab = tab;
+        this.collapsed = false;
+        panel.classList.remove('collapsed');
+        panel.classList.add('open');
+        if (backdrop) backdrop.hidden = false;
+        this.onTabOpen(this.activeTab);
+      }
+      saveRightPanelPref(LS_RP_TAB, this.activeTab);
+      this.applyState();
+      return;
+    }
     const next = nextRightPanelTab(this.activeTab, this.collapsed, tab);
     this.activeTab = next.tab;
     this.collapsed = next.collapsed;
@@ -254,6 +286,13 @@ export class RightPanelUI {
     if (!RP_TABS.includes(tab)) return;
     this.activeTab = tab;
     this.collapsed = false;
+    const panel = document.getElementById('watchlist-panel');
+    const backdrop = document.getElementById('wl-backdrop');
+    if (this._isNarrow() && panel) {
+      panel.classList.remove('collapsed');
+      panel.classList.add('open');
+      if (backdrop) backdrop.hidden = false;
+    }
     saveRightPanelPref(LS_RP_TAB, this.activeTab);
     saveRightPanelPref(LS_RP_COLLAPSED, '0');
     this.applyState();
@@ -262,6 +301,17 @@ export class RightPanelUI {
   }
 
   toggleCollapse() {
+    const panel = document.getElementById('watchlist-panel');
+    const backdrop = document.getElementById('wl-backdrop');
+    if (this._isNarrow() && panel) {
+      const opening = !panel.classList.contains('open');
+      panel.classList.remove('collapsed');
+      panel.classList.toggle('open', opening);
+      if (backdrop) backdrop.hidden = !opening;
+      this.collapsed = !opening;
+      this.applyState();
+      return;
+    }
     this.collapsed = !this.collapsed;
     saveRightPanelPref(LS_RP_COLLAPSED, this.collapsed ? '1' : '0');
     this.applyState();
@@ -270,7 +320,8 @@ export class RightPanelUI {
 
   applyState() {
     const panel = document.getElementById('watchlist-panel');
-    if (panel) panel.classList.toggle('collapsed', this.collapsed);
+    const isNarrow = this._isNarrow();
+    if (panel && !isNarrow) panel.classList.toggle('collapsed', this.collapsed);
 
     const panes = {
       watchlist: document.getElementById('rp-pane-watchlist'),
@@ -282,11 +333,13 @@ export class RightPanelUI {
       if (el) el.hidden = id !== this.activeTab;
     }
 
+    const panelVisible = isNarrow ? Boolean(panel?.classList.contains('open')) : !this.collapsed;
     document.querySelectorAll('#right-rail [data-rp-tab]').forEach((btn) => {
-      const isAct = !this.collapsed && btn.dataset.rpTab === this.activeTab;
+      const isAct = panelVisible && btn.dataset.rpTab === this.activeTab;
       btn.classList.toggle('active', isAct);
       btn.setAttribute('aria-pressed', String(isAct));
     });
+    this._syncToggleBtn();
   }
 
   applyDetailsHeight(px) {

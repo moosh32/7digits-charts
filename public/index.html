@@ -3,7 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="7-DIGITS personal trading platform: dual charts, full-universe screener, market breadth, sector rotation, COT positioning, earnings calendar, and manual trade plans.">
+<meta name="theme-color" content="#0B0E11">
+<meta property="og:title" content="7-DIGITS — Personal Trading Platform">
+<meta property="og:description" content="Personal trading platform with full-universe US stock & ETF charting, breadth, rotation, and screening.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230B0E11' stroke='%231E242D' stroke-width='2'/%3E%3Ctext x='16' y='21.5' font-family='ui-monospace,SFMono-Regular,monospace' font-size='14' font-weight='700' text-anchor='middle' fill='%23E6EDF3'%3E7D%3C/text%3E%3C/svg%3E">
 <title>7-DIGITS — Personal Trading Platform</title>
+<style>html,body{background:#0B0E11;color:#E6EDF3;margin:0}</style>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body data-view="workspace">
@@ -21,7 +28,7 @@
         <span id="tb-view-title" class="tb-sub">Workspace</span>
       </div>
 
-      <button id="btn-search" class="tb-btn tb-search" title="Symbol search (Ctrl+K)">
+      <button type="button" id="btn-search" class="tb-btn tb-search" title="Symbol search (Ctrl+K)" aria-label="Search symbols">
         <span class="ico-slot" data-icon="search"></span>
         <span id="search-label">NVDA</span>
         <kbd>Ctrl+K</kbd>
@@ -29,35 +36,35 @@
 
       <div id="ws-controls" class="ws-controls">
         <nav id="tf-bar" class="tb-group" aria-label="Timeframe">
-          <button data-tf="1" title="1 minute">1m</button>
-          <button data-tf="5">5m</button>
-          <button data-tf="15">15m</button>
-          <button data-tf="30">30m</button>
-          <button data-tf="60">1h</button>
-          <button data-tf="D" class="active">D</button>
-          <button data-tf="W">W</button>
-          <button data-tf="M">M</button>
+          <button type="button" data-tf="1" title="1 minute">1m</button>
+          <button type="button" data-tf="5">5m</button>
+          <button type="button" data-tf="15">15m</button>
+          <button type="button" data-tf="30">30m</button>
+          <button type="button" data-tf="60">1h</button>
+          <button type="button" data-tf="D" class="active">D</button>
+          <button type="button" data-tf="W">W</button>
+          <button type="button" data-tf="M">M</button>
         </nav>
 
         <div class="tb-group" id="ind-toggles" aria-label="Indicators">
-          <button data-ind="ma20" title="20-period Simple Moving Average">MA20</button>
-          <button data-ind="ma50" title="50-period Simple Moving Average">MA50</button>
-          <button data-ind="ema20" title="20-period Exponential Moving Average">EMA20</button>
-          <button data-ind="volume" title="Volume">VOL</button>
+          <button type="button" data-ind="ma20" title="20-period Simple Moving Average">MA20</button>
+          <button type="button" data-ind="ma50" title="50-period Simple Moving Average">MA50</button>
+          <button type="button" data-ind="ema20" title="20-period Exponential Moving Average">EMA20</button>
+          <button type="button" data-ind="volume" title="Volume">VOL</button>
         </div>
 
-        <button id="btn-pine" class="tb-btn tb-icon-label" title="Pine Script Editor — overlay or scan">
+        <button type="button" id="btn-pine" class="tb-btn tb-icon-label" title="Pine Script Editor — overlay or scan">
           <span class="ico-slot" data-icon="code"></span>
           <span>Pine</span>
         </button>
       </div>
 
-      <button id="btn-scan" class="tb-btn tb-icon-label" title="Screener (Alt+3)">
+      <button type="button" id="btn-scan" class="tb-btn tb-icon-label" title="Screener (Alt+3)">
         <span class="ico-slot" data-icon="screener"></span>
         <span>Screener</span>
       </button>
 
-      <button id="btn-alerts" class="tb-btn tb-icon-label" title="EOD Alerts (Alt+A at cursor price)">
+      <button type="button" id="btn-alerts" class="tb-btn tb-icon-label" title="EOD Alerts (Alt+A at cursor price)">
         <span class="ico-slot" data-icon="bell"></span>
         <span>Alerts</span>
         <span id="alerts-badge" class="al-badge num" hidden>0</span>
@@ -68,13 +75,13 @@
       <span id="quote-chip" class="quote-chip num"></span>
       <button id="freshness-pill" class="freshness-pill state-missing" type="button" title="Data freshness status"></button>
 
-      <button id="btn-help" class="tb-btn tb-icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+      <button type="button" id="btn-help" class="tb-btn tb-icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
         <span class="ico-slot" data-icon="help"></span>
       </button>
-      <button id="btn-focus-dock" class="tb-btn tb-icon-only" title="Side list dock" aria-label="Toggle side list dock">
+      <button type="button" id="btn-focus-dock" class="tb-btn tb-icon-only" title="Side list dock" aria-label="Toggle side list dock">
         <span class="ico-slot" data-icon="layout2h"></span>
       </button>
-      <button id="btn-wl" class="tb-btn tb-icon-only" title="Toggle right panel" aria-label="Toggle right panel">
+      <button type="button" id="btn-wl" class="tb-btn tb-icon-only" title="Toggle right panel" aria-label="Toggle right panel">
         <span class="ico-slot" data-icon="panelRight"></span>
       </button>
     </header>
@@ -85,13 +92,13 @@
     <!-- ═══ Tab Strip (Workspace only) ═══ -->
     <div id="tabstrip">
       <div id="tabs" role="tablist"></div>
-      <button id="tab-link" class="ts-btn" title="Link symbol across tabs (linked tabs follow active symbol)" aria-pressed="false" aria-label="Link tab symbol">
+      <button type="button" id="tab-link" class="ts-btn" title="Link symbol across tabs (linked tabs follow active symbol)" aria-pressed="false" aria-label="Link tab symbol">
         <span class="ico-slot" data-icon="link"></span>
       </button>
-      <button id="tab-duplicate" class="ts-btn" title="Duplicate active tab" aria-label="Duplicate active tab">
+      <button type="button" id="tab-duplicate" class="ts-btn" title="Duplicate active tab" aria-label="Duplicate active tab">
         <span class="ico-slot" data-icon="copy"></span>
       </button>
-      <button id="tab-add" class="ts-btn" title="New tab (Alt+T)" aria-label="New tab">
+      <button type="button" id="tab-add" class="ts-btn" title="New tab (Alt+T)" aria-label="New tab">
         <span class="ico-slot" data-icon="plus"></span>
       </button>
       <span class="tb-spacer"></span>
@@ -102,9 +109,19 @@
       <!-- ═══ Left Side List Dock (Workspace Pro) ═══ -->
       <aside id="focus-dock" aria-label="Stalk list"></aside>
 
-      <section id="center">
+      <main id="center">
         <div id="chart-view">
-          <div id="chart"></div>
+          <div id="chart">
+            <div class="chart-skel" aria-hidden="true">
+              <div class="chart-skel-head"><span class="skel-bar w-sm"></span><span class="skel-bar w-xs"></span></div>
+              <div class="chart-skel-body">
+                <span class="skel-candle" style="height:28%"></span><span class="skel-candle" style="height:42%"></span>
+                <span class="skel-candle" style="height:35%"></span><span class="skel-candle" style="height:54%"></span>
+                <span class="skel-candle" style="height:48%"></span><span class="skel-candle" style="height:64%"></span>
+                <span class="skel-candle" style="height:58%"></span><span class="skel-candle" style="height:72%"></span>
+              </div>
+            </div>
+          </div>
           <div id="chart-status" class="status-line num"></div>
         </div>
         <div id="scan-view" hidden>
@@ -116,7 +133,7 @@
         <div id="calendar-view" hidden></div>
         <div id="market-env-view" hidden></div>
         <div id="shell-view" hidden></div>
-      </section>
+      </main>
 
       <!-- ═══ Right Deep Panel (TradingView-clean: Watchlist | Peers | Details | Alerts) ═══ -->
       <aside id="watchlist-panel" aria-label="Workspace right panel">
@@ -124,10 +141,10 @@
         <div id="rp-pane-watchlist" class="rp-pane">
           <div class="wl-head rp-wl-head">
             <select id="wl-select" aria-label="Active watchlist"></select>
-            <button id="wl-menu-btn" class="icon-btn" title="Watchlist options & management" aria-label="Watchlist options" aria-expanded="false" aria-controls="wl-menu-popover">
+            <button type="button" id="wl-menu-btn" class="icon-btn" title="Watchlist options & management" aria-label="Watchlist options" aria-expanded="false" aria-controls="wl-menu-popover">
               <span class="ico-slot" data-icon="more"></span>
             </button>
-            <button id="wl-close" class="icon-btn" title="Collapse panel" aria-label="Collapse panel">
+            <button type="button" id="wl-close" class="icon-btn" title="Collapse panel" aria-label="Collapse panel">
               <span class="ico-slot" data-icon="close"></span>
             </button>
 
@@ -153,7 +170,7 @@
               <div class="wl-menu-sec">
                 <span class="wl-menu-lbl">Filter &amp; Sort</span>
                 <div class="wl-tools wl-tools-pop">
-                  <input id="wl-filter" type="text" placeholder="Filter symbols..." autocomplete="off">
+                  <input id="wl-filter" type="text" placeholder="Filter symbols..." autocomplete="off" aria-label="Filter watchlist symbols">
                   <select id="wl-sort" aria-label="Sort watchlist">
                     <option value="manual">Manual</option>
                     <option value="symbol">Symbol</option>
@@ -168,12 +185,12 @@
               <div class="wl-menu-sec">
                 <span class="wl-menu-lbl">Flag Color</span>
                 <div class="wl-tags" id="wl-tags" aria-label="Filter by color flag">
-                  <button data-tag="" class="tag-filter active" title="All symbols">All</button>
-                  <button data-tag="red" class="tag-filter" title="Red flag"><span class="dot red"></span></button>
-                  <button data-tag="orange" class="tag-filter" title="Orange flag"><span class="dot orange"></span></button>
-                  <button data-tag="yellow" class="tag-filter" title="Yellow flag"><span class="dot yellow"></span></button>
-                  <button data-tag="green" class="tag-filter" title="Green flag"><span class="dot green"></span></button>
-                  <button data-tag="blue" class="tag-filter" title="Blue flag"><span class="dot blue"></span></button>
+                  <button type="button" data-tag="" class="tag-filter active" title="All symbols" aria-label="All flag colors">All</button>
+                  <button type="button" data-tag="red" class="tag-filter" title="Red flag" aria-label="Filter by red flag"><span class="dot red"></span></button>
+                  <button type="button" data-tag="orange" class="tag-filter" title="Orange flag" aria-label="Filter by orange flag"><span class="dot orange"></span></button>
+                  <button type="button" data-tag="yellow" class="tag-filter" title="Yellow flag" aria-label="Filter by yellow flag"><span class="dot yellow"></span></button>
+                  <button type="button" data-tag="green" class="tag-filter" title="Green flag" aria-label="Filter by green flag"><span class="dot green"></span></button>
+                  <button type="button" data-tag="blue" class="tag-filter" title="Blue flag" aria-label="Filter by blue flag"><span class="dot blue"></span></button>
                 </div>
               </div>
               <div class="wl-menu-sec">
@@ -184,7 +201,7 @@
           </div>
 
           <div id="wl-add" class="rp-wl-add">
-            <input id="wl-add-input" type="text" placeholder="+ Add symbol (Enter)" autocomplete="off">
+            <input id="wl-add-input" type="text" placeholder="+ Add symbol (Enter)" autocomplete="off" aria-label="Add symbol to watchlist">
           </div>
 
           <ul id="wl-items"></ul>
@@ -245,24 +262,24 @@
 </div>
 
 <!-- ═══ Symbol Search Modal ═══ -->
-<div id="search-modal" class="modal" hidden>
+<div id="search-modal" class="modal" role="dialog" aria-modal="true" aria-label="Symbol search and command palette" hidden>
   <div class="modal-box">
-    <input id="search-input" type="text" placeholder="Search any US symbol or company name (13,274+ listed)..." autocomplete="off">
+    <input id="search-input" type="text" placeholder="Search any US symbol or company name (13,274+ listed)..." autocomplete="off" aria-label="Search symbols, screens, saved scans, or plans">
     <ul id="search-results"></ul>
   </div>
 </div>
 
 <!-- ═══ Pine Editor Modal ═══ -->
-<div id="pine-modal" class="modal" hidden>
+<div id="pine-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="pine-modal-title" hidden>
   <div class="modal-box wide">
     <div class="modal-head">
-      <h3>Pine Script Editor</h3>
+      <h3 id="pine-modal-title">Pine Script Editor</h3>
       <span class="hint">Chart overlay or run as a scan over a candidate list</span>
-      <button class="icon-btn modal-close" data-close="pine-modal" aria-label="Close">
+      <button type="button" class="icon-btn modal-close" data-close="pine-modal" aria-label="Close">
         <span class="ico-slot" data-icon="close"></span>
       </button>
     </div>
-    <textarea id="pine-code" spellcheck="false"></textarea>
+    <textarea id="pine-code" spellcheck="false" aria-label="Pine Script source code"></textarea>
     <div id="pine-error" class="err" hidden></div>
     <div class="pine-scan">
       <h4>Run as Scan</h4>
@@ -274,24 +291,24 @@
           <option value="last">Last screener results</option>
           <option value="liquid">Most liquid (dollar volume)</option>
         </select>
-        <label>Symbols: <input id="pine-scan-n" type="number" value="100" min="10" max="200"></label>
-        <button id="pine-scan-run" class="btn-primary">Run as Scan</button>
+        <label>Symbols: <input id="pine-scan-n" type="number" value="100" min="10" max="200" aria-label="Maximum symbols to scan"></label>
+        <button type="button" id="pine-scan-run" class="btn-primary">Run as Scan</button>
       </div>
       <div id="pine-scan-progress" class="scan-meta num" hidden></div>
     </div>
     <div class="modal-foot">
-      <button id="pine-run" class="btn-primary">Add to Chart</button>
-      <button id="pine-clear" class="btn-ghost">Clear Pine Overlays</button>
+      <button type="button" id="pine-run" class="btn-primary">Add to Chart</button>
+      <button type="button" id="pine-clear" class="btn-ghost">Clear Pine Overlays</button>
     </div>
   </div>
 </div>
 
 <!-- ═══ Keyboard Shortcuts Modal ═══ -->
-<div id="help-modal" class="modal" hidden>
+<div id="help-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-title" hidden>
   <div class="modal-box">
     <div class="modal-head">
-      <h3>Keyboard Shortcuts</h3>
-      <button class="icon-btn modal-close" data-close="help-modal" aria-label="Close">
+      <h3 id="help-modal-title">Keyboard Shortcuts</h3>
+      <button type="button" class="icon-btn modal-close" data-close="help-modal" aria-label="Close">
         <span class="ico-slot" data-icon="close"></span>
       </button>
     </div>
@@ -313,11 +330,11 @@
 </div>
 
 <!-- ═══ Server Sync Token Modal ═══ -->
-<div id="token-modal" class="modal" hidden>
+<div id="token-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="token-modal-title" hidden>
   <div class="modal-box">
     <div class="modal-head">
-      <h3>Server Sync Token</h3>
-      <button class="icon-btn modal-close" data-close="token-modal" aria-label="Close">
+      <h3 id="token-modal-title">Server Sync Token</h3>
+      <button type="button" class="icon-btn modal-close" data-close="token-modal" aria-label="Close">
         <span class="ico-slot" data-icon="close"></span>
       </button>
     </div>
@@ -328,25 +345,25 @@
       <p class="hint">Stored in this browser only. Authenticates syncing for watchlists, chart tabs, saved scans, and EOD alerts. Without a token, the platform runs in localStorage fallback mode.</p>
     </div>
     <div class="modal-foot">
-      <button id="token-save" class="btn-primary">Save & Connect</button>
-      <button id="token-clear" class="btn-ghost">Disconnect Server</button>
+      <button type="button" id="token-save" class="btn-primary">Save & Connect</button>
+      <button type="button" id="token-clear" class="btn-ghost">Disconnect Server</button>
     </div>
   </div>
 </div>
 
 <!-- ═══ EOD Alerts Modal ═══ -->
-<div id="alerts-modal" class="modal" hidden>
+<div id="alerts-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="alerts-modal-title" hidden>
   <div class="modal-box wide al-box">
     <div class="modal-head">
-      <h3>EOD Alerts</h3>
+      <h3 id="alerts-modal-title">EOD Alerts</h3>
       <span class="hint">Evaluated once daily after snapshot refresh (not real-time)</span>
-      <button class="icon-btn modal-close" data-close="alerts-modal" aria-label="Close">
+      <button type="button" class="icon-btn modal-close" data-close="alerts-modal" aria-label="Close">
         <span class="ico-slot" data-icon="close"></span>
       </button>
     </div>
     <div class="al-form">
-      <input id="al-symbol" placeholder="Symbol" maxlength="12" spellcheck="false" autocomplete="off">
-      <select id="al-type">
+      <input id="al-symbol" placeholder="Symbol" maxlength="12" spellcheck="false" autocomplete="off" aria-label="Alert symbol">
+      <select id="al-type" aria-label="Alert condition type">
         <option value="price_up">Price crosses above</option>
         <option value="price_down">Price crosses below</option>
         <option value="chg_up">Daily gain % (e.g. 5)</option>
@@ -354,19 +371,19 @@
         <option value="rel_vol">Relative volume &ge;</option>
         <option value="ema_touch">EMA touch (20 / 50)</option>
       </select>
-      <input id="al-value" inputmode="decimal" placeholder="Price level" autocomplete="off">
-      <input id="al-note" placeholder="Note (optional)" maxlength="200" autocomplete="off">
+      <input id="al-value" inputmode="decimal" placeholder="Price level" autocomplete="off" aria-label="Alert threshold value">
+      <input id="al-note" placeholder="Note (optional)" maxlength="200" autocomplete="off" aria-label="Alert note">
       <label class="al-rep"><input type="checkbox" id="al-repeat"> Repeat daily</label>
-      <button id="al-add" class="btn-primary">Add Alert</button>
+      <button type="button" id="al-add" class="btn-primary">Add Alert</button>
     </div>
     <div class="al-tabs">
-      <button data-tab="active" class="active">Alerts</button>
-      <button data-tab="history">History</button>
+      <button type="button" data-tab="active" class="active">Alerts</button>
+      <button type="button" data-tab="history">History</button>
       <span class="tb-spacer"></span>
-      <button id="al-from-lines" class="btn-ghost" title="Create alerts from horizontal lines drawn on the active chart">From Chart Lines</button>
-      <button id="al-notify-btn" class="btn-ghost" title="Opt in to browser desktop notifications for newly fired alerts">Desktop Alerts: Off</button>
-      <button id="al-clear-hist" class="btn-ghost" hidden>Clear History</button>
-      <button id="al-run" class="btn-ghost" title="Evaluate alerts against current EOD snapshot now">Check Now</button>
+      <button type="button" id="al-from-lines" class="btn-ghost" title="Create alerts from horizontal lines drawn on the active chart">From Chart Lines</button>
+      <button type="button" id="al-notify-btn" class="btn-ghost" title="Opt in to browser desktop notifications for newly fired alerts">Desktop Alerts: Off</button>
+      <button type="button" id="al-clear-hist" class="btn-ghost" hidden>Clear History</button>
+      <button type="button" id="al-run" class="btn-ghost" title="Evaluate alerts against current EOD snapshot now">Check Now</button>
     </div>
     <div id="al-status" class="al-status num"></div>
     <div class="al-delivery-note">Cadence: Once daily after EOD snapshot refresh (or manual check) — <b>not real-time</b>. Trendline-slope alerts pending (horizontal lines supported). Discord hook ready (server env only, disabled by default).</div>

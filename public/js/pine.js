@@ -36,12 +36,32 @@ export class PineUI {
     this.code.addEventListener('input', () => localStorage.setItem('7d.pine.draft', this.code.value));
   }
 
-  open() { this.modal.hidden = false; this.err.hidden = true; setTimeout(() => this.code.focus(), 30); }
-  close() { this.modal.hidden = true; }
+  open() {
+    this._prevFocus = document.activeElement;
+    this.modal._closeModal = () => this.close();
+    this.modal.hidden = false;
+    this.err.hidden = true;
+    setTimeout(() => this.code.focus(), 30);
+  }
+  close() {
+    if (this.modal.hidden) return;
+    this.modal.hidden = true;
+    if (this._prevFocus && typeof this._prevFocus.focus === 'function') {
+      try { this._prevFocus.focus(); } catch { /* ignore */ }
+    }
+    this._prevFocus = null;
+  }
 
   wire() {
     document.getElementById('btn-pine').onclick = () => this.open();
-    document.querySelectorAll('.modal-close').forEach((b) => { b.onclick = () => { document.getElementById(b.dataset.close).hidden = true; }; });
+    document.querySelectorAll('.modal-close').forEach((b) => {
+      b.onclick = () => {
+        const target = document.getElementById(b.dataset.close);
+        if (!target) return;
+        if (typeof target._closeModal === 'function') target._closeModal();
+        else { target.hidden = true; target._prevFocus?.focus?.(); target._prevFocus = null; }
+      };
+    });
     document.getElementById('pine-run').onclick = () => this.run();
     document.getElementById('pine-scan-run').onclick = () => this.runAsScan();
     document.getElementById('pine-clear').onclick = () => {

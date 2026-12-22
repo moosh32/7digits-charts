@@ -79,17 +79,6 @@ export class GamePlanUI {
       this.render();
     }
 
-    // Best-effort bounded live quote & index bar upgrades in background (never blocks UI)
-    const syms = this._collectNeededSymbols();
-    if (syms.length) {
-      this.adapters.quotes.getBatch(syms, { preferSnapshotFirst: false, liveTimeoutMs: 2000 }).then((liveEnv) => {
-        if (liveEnv?.ok && liveEnv.status === 'live') {
-          this.quotesEnv = liveEnv;
-          this.lastRefreshedAt = new Date();
-          this.render();
-        }
-      }).catch(() => { /* keep snapshot */ });
-    }
     if (enrichIndexBars && this.breadthEnv?.ok) {
       this.adapters.breadth.getSummary({ enrichIndexBars: true }).then((enriched) => {
         if (enriched?.ok && enriched.source !== this.breadthEnv?.source) {
@@ -164,7 +153,7 @@ export class GamePlanUI {
             </span>
           </div>
           <div class="gp-header-right num">
-            <span class="gp-meta-item">Snapshot: <b class="state-${snapFresh.status}">${esc(snapFresh.asOfDate ? snapFresh.asOfLabel : 'Unavailable')}</b> (${esc(snapFresh.ageText)})</span>
+            <span class="gp-meta-item">Snapshot: <b class="state-${snapFresh.status}">${esc(snapFresh.asOfDate ? snapFresh.asOfLabel : 'Pending')}</b>${snapFresh.asOfDate && snapFresh.ageText && snapFresh.ageText !== 'Unavailable' ? ` (${esc(snapFresh.ageText)})` : ''}</span>
             <span class="gp-meta-sep"></span>
             <span class="gp-meta-item">Updated ${esc(updatedStr)}</span>
             <button type="button" class="btn-ghost gp-refresh" id="gp-refresh" ${this.loading ? 'disabled' : ''}>
@@ -191,7 +180,7 @@ export class GamePlanUI {
             ${this._renderAlertsFired()}
           </div>
           <div class="gp-col-side">
-            ${this._renderCalendarPanel('Reports Today', 'Watchlists, RS 80+ leaders', this.reportsEnv)}
+            ${this._renderCalendarPanel('Earnings Today', 'Nasdaq Earnings Calendar · Watchlists & RS 80+', this.reportsEnv)}
             ${this._renderCalendarPanel('Macro Calendar Today', 'US high & medium impact · ET', this.macroEnv)}
           </div>
         </div>

@@ -213,7 +213,7 @@ function renderGroupRrgSvg(rows, meta, opts = {}) {
                 ${pos?.shifted ? `<line x1="${x0}" y1="${y0}" x2="${pos.lx + (pos.anchor === 'start' ? -2 : 2)}" y2="${pos.ly - 3}" stroke="rgba(230,237,243,0.18)" stroke-width="0.8" />` : ''}
                 ${isMatch ? `<circle cx="${x0}" cy="${y0}" r="${rad + 4}" fill="none" stroke="#3B82F6" stroke-width="1.5" stroke-opacity="0.9" />` : ''}
                 <circle cx="${x0}" cy="${y0}" r="${rad.toFixed(1)}" fill="${col}" stroke="#0B0E11" stroke-width="1.2" fill-opacity="${rows.length > 60 && !pos && !isMatch ? '0.68' : '0.94'}" />
-                ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="${isMatch ? '#3B82F6' : '#E6EDF3'}" font-size="9.5" font-weight="${isMatch ? '600' : '500'}">${esc(pos.lbl)}</text>` : ''}
+                ${pos ? `<text x="${pos.lx}" y="${pos.ly}" text-anchor="${pos.anchor}" fill="${isMatch ? '#3B82F6' : '#E6EDF3'}" font-size="11" font-weight="${isMatch ? '600' : '500'}">${esc(pos.lbl)}</text>` : ''}
               </g>
             `;
           }).join('')}
@@ -323,7 +323,7 @@ export function renderIndustryRotationBoard(data, state = {}) {
             ${rows.map((r) => `
               <tr class="th-row" data-grp-open-kind="industry" data-grp-open-id="${esc(r.name)}">
                 <td class="muted">${r.rank ?? '—'}</td>
-                <td class="l"><b>${esc(r.name)}</b> <span class="muted" style="font-size:10px">${r.count}${r.count < 12 ? ` · damped` : ''}</span></td>
+                <td class="l"><b>${esc(r.name)}</b> <span class="muted" style="font-size:11px">${r.count}${r.count < 12 ? ` · damped` : ''}</span></td>
                 <td class="l"><span class="rot-q-pill tone-${quadTone(r.quadrant)}">${esc(r.quadrant)}</span></td>
                 <td><span class="rs-pill rs-${rsTone(r.rsRating)}">${r.rsRating ?? '—'}</span></td>
                 <td><span class="heat-pill tone-${heatTone(r.heatScore)}">${r.heatScore ?? '—'}</span></td>
@@ -420,7 +420,7 @@ export function renderThemeRotationBoard(data, state = {}) {
             ${rows.map((r) => `
               <tr class="th-row" data-grp-open-kind="theme" data-grp-open-id="${esc(r.symbol)}">
                 <td class="muted">${r.rank ?? '—'}</td>
-                <td class="l"><b>${esc(r.name)}</b> <span class="muted" style="font-size:10px">${esc(r.category)}</span></td>
+                <td class="l"><b>${esc(r.name)}</b> <span class="muted" style="font-size:11px">${esc(r.category)}</span></td>
                 <td class="l">
                   <button type="button" class="th-ldr-chip" data-sym="${esc(r.symbol)}" title="Open ${esc(r.symbol)} chart in Workspace"><b>${esc(r.symbol)}</b></button>
                 </td>

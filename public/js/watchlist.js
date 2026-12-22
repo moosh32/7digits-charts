@@ -7,6 +7,7 @@ import { toast } from './tabs.js';
 import { dialog, parseTickers } from './ux.js';
 import { iconSvg } from './icons.js';
 import { logoChip } from './logos.js';
+import { snapshotStore } from './snapshot-store.js';
 import {
   WATCHLIST_CATEGORIES,
   groupWatchlistRows,
@@ -240,13 +241,11 @@ export class WatchlistUI {
     const l = this.active();
     if (!l || !l.items.length) return;
     try {
-      // Collect symbols from all watchlists so side list dock also has fresh quotes
       const syms = [...new Set(wlStore.lists.flatMap((x) => (x.items || []).map((i) => i.symbol)))].slice(0, 100);
-      const [qs, st] = await Promise.all([
-        api.quotes(syms, { timeoutMs: 2500 }).catch(() => ({})),
-        api.wlStats(syms).catch(() => ({})),
-      ]);
-      this.quotes = qs || {}; this.stats = st || {};
+      const st = await api.wlStats(syms).catch(() => ({}));
+      const canon = snapshotStore.ingestStats(st || {});
+      this.quotes = canon;
+      this.stats = st || {};
       this.renderItems();
       this.onChange();
     } catch { /* keep last */ }

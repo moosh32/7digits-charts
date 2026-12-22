@@ -11,6 +11,25 @@ const VIEW_KEYS = {
 
 export function wireShortcuts(ctx) {
   const help = document.getElementById('help-modal');
+  const closeHelp = () => {
+    if (!help || help.hidden) return;
+    help.hidden = true;
+    if (help._prevFocus && typeof help._prevFocus.focus === 'function') {
+      try { help._prevFocus.focus(); } catch { /* ignore */ }
+    }
+    help._prevFocus = null;
+  };
+  const openHelp = () => {
+    if (!help) return;
+    if (!help.hidden) { closeHelp(); return; }
+    help._prevFocus = document.activeElement;
+    help.hidden = false;
+    help.querySelector('.modal-close')?.focus();
+  };
+  if (help) {
+    help._closeModal = closeHelp;
+    help.addEventListener('click', (e) => { if (e.target === help) closeHelp(); });
+  }
   document.addEventListener('keydown', (e) => {
     const inInput = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
     const modK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
@@ -21,12 +40,18 @@ export function wireShortcuts(ctx) {
       if (wlMenu && !wlMenu.hidden) {
         wlMenu.hidden = true;
         const mb = document.getElementById('wl-menu-btn');
-        if (mb) { mb.classList.remove('active'); mb.setAttribute('aria-expanded', 'false'); }
+        if (mb) { mb.classList.remove('active'); mb.setAttribute('aria-expanded', 'false'); mb.focus(); }
+        return;
+      }
+      const tokenModal = document.getElementById('token-modal');
+      if (tokenModal && !tokenModal.hidden) {
+        if (typeof tokenModal._closeModal === 'function') tokenModal._closeModal();
+        else tokenModal.hidden = true;
         return;
       }
       if (!document.getElementById('pine-modal').hidden) { ctx.pine.close(); return; }
       if (ctx.alerts.isOpen) { ctx.alerts.close(); return; }
-      if (!help.hidden) { help.hidden = true; return; }
+      if (help && !help.hidden) { closeHelp(); return; }
       if (ctx.shell?.activeView === 'workspace') {
         ctx.chart.deselect();
         ctx.chart.armTool('select');
@@ -42,7 +67,7 @@ export function wireShortcuts(ctx) {
       ctx.shell.setView(VIEW_KEYS[e.key]);
       return;
     }
-    if (e.key === '?') { help.hidden = !help.hidden; return; }
+    if (e.key === '?') { openHelp(); return; }
 
     // Chart/tab/watchlist shortcuts apply only while Workspace is active
     const inWorkspace = ctx.shell ? ctx.shell.activeView === 'workspace' : document.getElementById('scan-view').hidden;
@@ -70,7 +95,7 @@ export function wireShortcuts(ctx) {
       } catch { /* */ }
     }
   });
-  document.getElementById('btn-help').onclick = () => { help.hidden = !help.hidden; };
+  document.getElementById('btn-help').onclick = () => openHelp();
 }
 
 // best-effort: find the currently selected drawing id via the drawings store

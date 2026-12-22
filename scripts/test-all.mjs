@@ -25,6 +25,7 @@ const SUITES = [
   { name: 'rotation-etf', file: 'rotation-etf-test.mjs' },
   { name: 'heating', file: 'heating-test.mjs' },
   { name: 'right-panel', file: 'right-panel-test.mjs' },
+  { name: 'data-integrity', file: 'data-integrity-test.mjs' },
 ];
 
 let passed = 0;

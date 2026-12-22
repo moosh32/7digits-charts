@@ -291,6 +291,7 @@ export class Layout7D {
   constructor(el, api, store, opts = {}) {
     this.el = el; this.api = api; this.store = store;
     this.getPlans = opts.getPlans || (() => []);
+    this.getSnapshotMeta = opts.getSnapshotMeta || (() => null);
     this.onLockChange = opts.onLockChange || (() => {});
     this.onFocusChange = opts.onFocusChange || (() => {});
     this.panes = []; this.tab = null; this.generation = 0;
@@ -658,10 +659,19 @@ export class Layout7D {
       const count = document.createElement('span');
       count.className = 'cell-count';
       const srcLabel = j.source || (j.error ? 'Unavailable' : 'Bars');
-      const asOfStr = j.asOf ? ` · ${formatSnapshotDate(j.asOf)}` : '';
+      const barDate = j.asOf ? formatSnapshotDate(j.asOf) : '';
+      const snapAsOf = this.getSnapshotMeta?.()?.asOf || null;
+      const barDay = j.asOf ? String(j.asOf).slice(0, 10) : '';
+      const snapDay = snapAsOf ? String(snapAsOf).slice(0, 10) : '';
+      const parityNote = (barDay && snapDay && barDay !== snapDay)
+        ? ` · Snap ${formatSnapshotDate(snapAsOf)}`
+        : '';
       count.textContent = j.error
         ? 'No bars'
-        : `${bars.length.toLocaleString('en-US')} bars · ${srcLabel}${asOfStr}`;
+        : `${bars.length.toLocaleString('en-US')} bars · ${srcLabel}${barDate ? ' ' + barDate : ''}${parityNote}`;
+      if (parityNote) {
+        count.title = `Chart bars (${srcLabel}: ${barDay}) are on a different session date than the EOD Snapshot (${snapDay}) used by Screener & Watchlist.`;
+      }
 
       head.append(button, input, tf, styleSel, ohlc, sessTag, count);
 

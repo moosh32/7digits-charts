@@ -43,7 +43,24 @@ export function hHealth(deps) {
                 universeId: full?.universeId || 'us-eod-legacy',
                 refreshStatus: full?.refreshStatus || 'full',
                 metadataSource: full?.metadataSource || null,
-                exclusionsTotal: full?.exclusionsSummary?.total || 0,
+                exclusionsTotal: (() => {
+                    const ex = full?.exclusions;
+                    if (ex && typeof ex === 'object') return Object.keys(ex).length;
+                    return full?.exclusionsSummary?.total || 0;
+                })(),
+                exclusionsByType: (() => {
+                    const out = { stock: 0, etf: 0, other: 0 };
+                    const ex = full?.exclusions;
+                    if (ex && typeof ex === 'object') {
+                        for (const v of Object.values(ex)) {
+                            const t = String(v?.type || v?.assetType || 'stock').toLowerCase();
+                            if (t === 'etf') out.etf++;
+                            else if (t === 'stock') out.stock++;
+                            else out.other++;
+                        }
+                    }
+                    return out;
+                })(),
             },
             universeCount: Array.isArray(deps.universe) ? deps.universe.length : 0,
             earningsCount: deps.earnings?.uniqueSymbols || 0,

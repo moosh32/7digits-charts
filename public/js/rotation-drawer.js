@@ -309,7 +309,7 @@ export class RotationDrawer {
                 <tbody>
                   ${sibs.map((s) => `
                     <tr class="th-row" data-rd-sym="${esc(s.symbol)}">
-                      <td class="l"><b>${esc(s.symbol)}</b> <span class="muted" style="font-size:10px">${esc(s.name)}</span></td>
+                      <td class="l"><b>${esc(s.symbol)}</b> <span class="muted" style="font-size:11px">${esc(s.name)}</span></td>
                       <td>${s.leverageMultiple ? `${s.leverageMultiple}x` : '—'}</td>
                       <td class="${retCls(s.chg, 2)}">${s.chg != null ? formatSignedPct(s.chg) : '—'}</td>
                       <td class="${retCls(s.perf5, 4)}">${s.perf5 != null ? formatSignedPct(s.perf5) : '—'}</td>
@@ -461,7 +461,7 @@ export class RotationDrawer {
                 <tbody>
                   ${list.map((m) => `
                     <tr class="th-row" data-rd-sym="${esc(m.symbol)}" title="Open ${esc(m.symbol)} chart in Workspace">
-                      <td class="l"><b>${esc(m.symbol)}</b> <span class="muted" style="font-size:10px">${esc(m.name)}</span></td>
+                      <td class="l"><b>${esc(m.symbol)}</b> <span class="muted" style="font-size:11px">${esc(m.name)}</span></td>
                       <td><span class="rs-pill rs-${m.rsRating >= 80 ? 'high' : m.rsRating <= 25 ? 'low' : 'mid'}">${m.rsRating ?? '—'}</span></td>
                       <td>${m.price != null ? formatPrice(m.price) : '—'}</td>
                       <td class="${retCls(m.chg, 2)}">${m.chg != null ? formatSignedPct(m.chg) : '—'}</td>

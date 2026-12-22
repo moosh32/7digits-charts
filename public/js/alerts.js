@@ -135,7 +135,10 @@ export class AlertsUI {
   async open(prefill = null, tab = 'active') {
     if (!api.state.serverOk) { toast('EOD alerts require server sync (click "Local Mode" to set bearer token)'); return; }
     this.tab = tab;
-    $('alerts-modal').hidden = false;
+    const modal = $('alerts-modal');
+    this._prevFocus = document.activeElement;
+    modal._closeModal = () => this.close();
+    modal.hidden = false;
     $('al-symbol').value = (prefill?.symbol || this.getSymbol() || '').toUpperCase();
     if (prefill?.type) $('al-type').value = prefill.type;
     $('al-value').value = prefill?.value != null ? String(prefill.value) : '';
@@ -147,7 +150,15 @@ export class AlertsUI {
     this.markSeen();
     setTimeout(() => { const v = $('al-value'); v.focus(); v.select(); }, 30);
   }
-  close() { $('alerts-modal').hidden = true; }
+  close() {
+    const modal = $('alerts-modal');
+    if (modal.hidden) return;
+    modal.hidden = true;
+    if (this._prevFocus && typeof this._prevFocus.focus === 'function') {
+      try { this._prevFocus.focus(); } catch { /* ignore */ }
+    }
+    this._prevFocus = null;
+  }
 
   // Alt+A: alert at the crosshair price of the active chart
   async openAtCursor() {
