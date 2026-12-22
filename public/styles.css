@@ -1173,7 +1173,7 @@ table.results .dn { color: var(--down); font-weight: 600; }
   cursor: pointer;
 }
 #search-results li.sel, #search-results li:hover { background: var(--panel2); }
-#search-results .s { font-weight: 600; color: var(--accent); min-width: 64px; }
+#search-results .s { font-weight: 600; color: var(--accent); min-width: 76px; flex: 0 0 76px; display: inline-block; }
 #search-results .n {
   color: var(--muted);
   font-size: 12px;
@@ -1366,7 +1366,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .tb-group button { padding: 3px 6px; }
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1279px) {
   :root { --wl-w: 284px; }
   #watchlist-panel {
     position: fixed;
@@ -5729,7 +5729,7 @@ body.rp-resizing-w {
 body.rp-resizing-w #watchlist-panel {
   transition: none !important;
 }
-@media (max-width: 1280px) {
+@media (max-width: 1279px) {
   #watchlist-panel {
     position: fixed;
     right: 0;
@@ -7952,6 +7952,80 @@ html, body, #app, #workspace-shell, #main, #center {
   }
 }
 
+/* ══════════════════════════════════════════════════════════════════
+ * Ticket 18: Light Heatmap Contrast (>=4.5:1) & Heatmap Colbar Toggle
+ * ══════════════════════════════════════════════════════════════════ */
+
+/* Fixed single-row colbar height on desktop so toggling Table <-> Heatmap causes zero vertical jump */
+.sc-colbar {
+  height: 36px;
+  min-height: 36px;
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow: hidden;
+}
+.sc-colbar .sc-col-tabs {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+.sc-colbar .sc-col-tab {
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+.sc-colbar .sc-universe-stat {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+.sc-colbar[data-vmode="heatmap"] .sc-table-only {
+  display: none !important;
+}
+@media (max-width: 1024px) {
+  .sc-colbar {
+    height: auto;
+    flex-wrap: wrap;
+  }
+}
+
+/* Dark theme tile fills (theme-reactive via data-dir & --hm-alpha) */
+.sc-hm-tile[data-dir="up"] {
+  background: rgba(34, 197, 94, var(--hm-alpha, 0.25));
+  color: #F8FAFC;
+}
+.sc-hm-tile[data-dir="dn"] {
+  background: rgba(239, 68, 68, var(--hm-alpha, 0.25));
+  color: #F8FAFC;
+}
+.sc-hm-tile[data-dir="flat"] {
+  background: rgba(30, 32, 37, 0.72);
+  color: #E6EDF3;
+}
+
+/* Light theme: soft tinted fills + deep ink (#0F172A / #1E293B / #14532D / #7F1D1D)
+ * guarantees WCAG AA >=4.5:1 (actual ~7:1 - 15:1 across all gain/loss magnitudes) */
+:root[data-theme="light"] .sc-hm-tile[data-dir="up"] {
+  background: rgba(34, 197, 94, var(--hm-alpha, 0.25));
+  border-color: rgba(21, 128, 61, 0.35);
+  color: #0F172A;
+}
+:root[data-theme="light"] .sc-hm-tile[data-dir="dn"] {
+  background: rgba(239, 68, 68, calc(var(--hm-alpha, 0.22) * 0.78));
+  border-color: rgba(185, 28, 28, 0.32);
+  color: #0F172A;
+}
+:root[data-theme="light"] .sc-hm-tile[data-dir="flat"] {
+  background: #E2E8F0;
+  border-color: #CBD5E1;
+  color: #0F172A;
+}
+:root[data-theme="light"] .sc-hm-tile .hm-sym { color: #0F172A; }
+:root[data-theme="light"] .sc-hm-tile .hm-chg.up { color: #14532D; }
+:root[data-theme="light"] .sc-hm-tile .hm-chg.dn { color: #7F1D1D; }
+:root[data-theme="light"] .sc-hm-tile .hm-sub { color: #1E293B; }
+:root[data-theme="light"] .sc-hm-tile:hover { filter: brightness(0.95); }
+
 /* Screen-reader-only utility */
 .sr-only {
   position: absolute;
@@ -7964,3 +8038,4 @@ html, body, #app, #workspace-shell, #main, #center {
   white-space: nowrap;
   border: 0;
 }
+

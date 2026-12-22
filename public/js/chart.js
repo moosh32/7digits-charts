@@ -314,16 +314,17 @@ export class Layout7D {
       .chart-cell.selected {border-color:var(--accent-dim)}
       #chart[data-layout]:not([data-layout="1"]) .chart-cell:not(.selected) .vela-dtb {display:none !important}
       body.layout-locked .vela-dtb {pointer-events:none;opacity:.35}
-      .cell-head {display:flex;align-items:center;gap:6px;padding:0 8px;background:var(--panel);border-bottom:1px solid var(--border);direction:ltr;height:32px;min-height:32px;flex-wrap:nowrap;overflow:hidden}
-      .cell-head button,.cell-head input,.cell-head select,#chart-layout,.pane-link,.ws-preset-btn {font:inherit;font-size:12px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:var(--radius,4px);padding:2px 6px;height:24px;transition:background 100ms ease,color 100ms ease}
-      .cell-head input {width:72px;min-width:52px;font-weight:600;letter-spacing:0.2px}
+      .cell-head {display:flex;align-items:center;gap:5px;padding:0 6px;background:var(--panel);border-bottom:1px solid var(--border);direction:ltr;height:32px;min-height:32px;flex-wrap:nowrap;overflow:hidden}
+      .cell-head button,.cell-head input,.cell-head select,#chart-layout,.pane-link,.ws-preset-btn {font:inherit;font-size:12px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:var(--radius,4px);padding:2px 6px;height:24px;flex-shrink:0;transition:background 100ms ease,color 100ms ease}
+      .cell-head input {width:68px;min-width:52px;font-weight:600;letter-spacing:0.2px}
       .cell-head button {cursor:pointer;white-space:nowrap;color:var(--muted)}
       .cell-head button[aria-pressed="true"] {color:var(--accent);border-color:var(--accent)}
-      .cell-ohlc {font-size:11px;font-family:var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}
+      .cell-ohlc {font-size:11px;font-family:var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto;font-variant-numeric:tabular-nums}
       .cell-ohlc .up {color:var(--up);font-weight:500}
       .cell-ohlc .dn {color:var(--down);font-weight:500}
-      .cell-session-tag {font-size:11px;color:var(--subtle);border:none;padding:0 4px;white-space:nowrap}
-      .cell-count {font-size:11px;font-family:var(--mono);color:var(--subtle);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}
+      .cell-session-tag {font-size:11px;color:var(--subtle);border:none;padding:0 4px;white-space:nowrap;flex-shrink:0}
+      .cell-count {font-size:11px;font-family:var(--mono);color:var(--subtle);margin-left:auto;white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums}
+      @media(max-width:1360px){.cell-session-tag{display:none}.cell-head button{padding:2px 5px;font-size:11px}}
       #chart[data-layout="2h"] .cell-ohlc,#chart[data-layout="4"] .cell-ohlc {display:none}
       #chart[data-layout="2h"] .swing-hud-tr,#chart[data-layout="4"] .swing-hud-tr {top:6px;right:64px;padding:0;gap:2px}
       #chart[data-layout="2h"] .hud-row,#chart[data-layout="4"] .hud-row {font-size:11px;gap:8px}
@@ -660,19 +661,22 @@ export class Layout7D {
       const count = document.createElement('span');
       count.className = 'cell-count';
       const srcLabel = j.source || (j.error ? 'Unavailable' : 'Bars');
+      const shortSrc = srcLabel.replace('Yahoo Finance EOD', 'Yahoo').replace('Nasdaq Daily Bars', 'Nasdaq');
       const barDate = j.asOf ? formatSnapshotDate(j.asOf) : '';
+      const shortDate = barDate ? barDate.replace(/,\s*\d{4}$/, '') : '';
       const snapAsOf = this.getSnapshotMeta?.()?.asOf || null;
       const barDay = j.asOf ? String(j.asOf).slice(0, 10) : '';
       const snapDay = snapAsOf ? String(snapAsOf).slice(0, 10) : '';
+      const snapShort = snapAsOf ? formatSnapshotDate(snapAsOf).replace(/,\s*\d{4}$/, '') : '';
       const parityNote = (barDay && snapDay && barDay !== snapDay)
-        ? ` · Snap ${formatSnapshotDate(snapAsOf)}`
+        ? ` · Snap ${snapShort}`
         : '';
       count.textContent = j.error
         ? 'No bars'
-        : `${bars.length.toLocaleString('en-US')} bars · ${srcLabel}${barDate ? ' ' + barDate : ''}${parityNote}`;
-      if (parityNote) {
-        count.title = `Chart bars (${srcLabel}: ${barDay}) are on a different session date than the EOD Snapshot (${snapDay}) used by Screener & Watchlist.`;
-      }
+        : `${bars.length.toLocaleString('en-US')}b · ${shortSrc}${shortDate ? ' ' + shortDate : ''}${parityNote}`;
+      count.title = j.error
+        ? 'No historical bars available for this symbol'
+        : `${bars.length.toLocaleString('en-US')} bars · ${srcLabel}${barDate ? ' ' + barDate : ''}${barDay && snapDay && barDay !== snapDay ? ` (Snapshot: ${snapDay})` : ''}`;
 
       head.append(button, input, tf, styleSel, ohlc, sessTag, count);
 

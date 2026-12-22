@@ -314,20 +314,41 @@ export class WatchlistUI {
   }
 
   async add(symbol) {
-    symbol = symbol.trim().toUpperCase();
-    if (!symbol) return;
+    const clean = String(symbol || '').trim().toUpperCase();
+    if (!clean) return { ok: false, reason: 'empty' };
     const l = this.active();
-    if (!l) { toast('No active watchlist'); return; }
-    if (l.items.some((i) => i.symbol === symbol)) { toast(symbol + ' is already in list'); return; }
-    if (l.items.length >= 500) { toast('Watchlist limit (500) reached'); return; }
-    l.items.push({ symbol, color: null });
+    if (!l) { toast('No active watchlist'); return { ok: false, reason: 'no-list' }; }
+    const pre = validateWatchlistSymbol(clean, l.items, null);
+    if (!pre.ok) {
+      if (pre.reason === 'format') toast(`Invalid symbol format: ${clean}`);
+      else if (pre.reason === 'duplicate') toast(`${clean} is already in ${l.name}`);
+      else if (pre.reason === 'limit') toast('Watchlist limit (500) reached');
+      return pre;
+    }
+    let matches = null;
+    try {
+      matches = await api.search(clean, 15);
+    } catch {
+      toast(`Could not validate ${clean} — symbol lookup unavailable`);
+      return { ok: false, reason: 'lookup-error' };
+    }
+    const check = validateWatchlistSymbol(clean, l.items, matches);
+    if (!check.ok) {
+      if (check.reason === 'not-found') toast(`Symbol not found in US universe: ${clean}`);
+      else if (check.reason === 'duplicate') toast(`${check.symbol} is already in ${l.name}`);
+      return check;
+    }
+    const resolved = check.symbol;
+    l.items.push({ symbol: resolved, color: null });
     await wlStore.save();
     try {
-      const [qs, st] = await Promise.all([api.quotes([symbol], { timeoutMs: 2500 }).catch(() => ({})), api.wlStats([symbol]).catch(() => ({}))]);
+      const [qs, st] = await Promise.all([api.quotes([resolved], { timeoutMs: 2500 }).catch(() => ({})), api.wlStats([resolved]).catch(() => ({}))]);
       this.quotes = { ...this.quotes, ...(qs || {}) }; this.stats = { ...this.stats, ...(st || {}) };
     } catch { /* */ }
     this.renderItems();
     this.onChange();
+    toast(`Added ${resolved} to ${l.name}`);
+    return { ok: true, symbol: resolved };
   }
 
   async remove(symbol) {
@@ -365,13 +386,48 @@ export class WatchlistUI {
   }
 }
 
+export function validateWatchlistSymbol(raw, existingItems = [], universeMatches = null, maxItems = 500) {
+  const symbol = String(raw || '').trim().toUpperCase();
+  if (!symbol) return { ok: false, reason: 'empty', symbol: '' };
+  if (!/^[A-Z0-9.\-^=]{1,12}$/.test(symbol)) return { ok: false, reason: 'format', symbol };
+  const norm = (s) => String(s || '').toUpperCase().replace(/\./g, '-');
+  const targetNorm = norm(symbol);
+  if ((existingItems || []).some((i) => norm(i.symbol) === targetNorm)) {
+    return { ok: false, reason: 'duplicate', symbol };
+  }
+  if ((existingItems || []).length >= maxItems) return { ok: false, reason: 'limit', symbol };
+  if (Array.isArray(universeMatches)) {
+    const match = universeMatches.find((m) => {
+      const ms = String(m?.symbol || m?.s || '').toUpperCase();
+      return ms === symbol || norm(ms) === targetNorm;
+    });
+    if (!match) return { ok: false, reason: 'not-found', symbol };
+    const canonical = String(match.symbol || match.s).toUpperCase();
+    if ((existingItems || []).some((i) => norm(i.symbol) === norm(canonical))) {
+      return { ok: false, reason: 'duplicate', symbol: canonical };
+    }
+    return { ok: true, symbol: canonical };
+  }
+  return { ok: true, symbol };
+}
+
 export function wireWatchlistButtons(ui, opts = {}) {
   document.getElementById('wl-import').onclick = () => ui.pasteImport();
   document.getElementById('wl-add-list').onclick = () => ui.createList();
   document.getElementById('wl-rename').onclick = () => ui.renameList();
   document.getElementById('wl-del-list').onclick = () => ui.removeList();
   const inp = document.getElementById('wl-add-input');
-  inp.onkeydown = (e) => { if (e.key === 'Enter') { ui.add(inp.value); inp.value = ''; } };
+  inp.onkeydown = async (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const res = await ui.add(inp.value);
+    if (res?.ok) {
+      inp.value = '';
+    } else {
+      inp.focus();
+      try { inp.select(); } catch { /* ignore */ }
+    }
+  };
   document.getElementById('btn-wl').onclick = () => (opts.onToggle ? opts.onToggle() : toggleWatchlist());
   document.getElementById('wl-close').onclick = () => (opts.onClose ? opts.onClose() : closeWatchlistDrawer());
   document.getElementById('wl-backdrop').onclick = () => closeWatchlistDrawer();
@@ -384,7 +440,7 @@ export function wireWatchlistButtons(ui, opts = {}) {
   narrowWatchlistMQ().addEventListener('change', (e) => { if (!e.matches) closeWatchlistDrawer(); });
 }
 
-export const narrowWatchlistMQ = () => window.matchMedia('(max-width: 1280px)');
+export const narrowWatchlistMQ = () => window.matchMedia('(max-width: 1279px)');
 export const isNarrowWatchlist = () => narrowWatchlistMQ().matches;
 
 export function openWatchlistDrawer() {

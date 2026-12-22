@@ -104,7 +104,7 @@ export function hSearch(params, deps) {
     try {
         const snap = deps.getSnapshot();
         const etfSet = snap?.etfFeats ? new Set(Object.keys(snap.etfFeats)) : null;
-        const out = searchUniverse(deps.universe, q, params.limit, etfSet);
+        const out = searchUniverse(deps.universe, q, params.limit, etfSet, snap?.feats || null, deps.sectorMeta || null);
         cacheSet(ck, out, SEARCH_TTL);
         return { status: 200, body: out };
     } catch {

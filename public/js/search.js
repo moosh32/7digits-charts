@@ -99,7 +99,8 @@ export class SearchUI {
       if (i === this.sel) li.classList.add('sel');
       const kindCls = r.kind === 'view' ? ' cmd-view' : r.kind === 'screen' ? ' cmd-screen' : '';
       const typeTag = r.type && r.type !== 'stock' ? `<span class="sr-type">${esc(r.type.toUpperCase())}</span>` : '';
-      li.innerHTML = `<span class="s${kindCls}">${esc(r.symbol)}</span><span class="n">${esc(r.name || '')}</span>${typeTag}<span class="e">${esc(r.exchange || '')}</span>`;
+      const label = r.sector && r.name ? `${r.name} · ${r.sector}` : (r.name || r.sector || '');
+      li.innerHTML = `<span class="s${kindCls}">${esc(r.symbol)}</span><span class="n">${esc(label)}</span>${typeTag}<span class="e">${esc(r.exchange || '')}</span>`;
       li.onclick = () => this.pick(i);
       li.onmousemove = () => { this.sel = i; this.draw(); };
       this.list.appendChild(li);
@@ -127,18 +128,34 @@ export class SearchUI {
     this.onPick && this.onPick(sym);
   }
 
+  async _runSearch(q, seq) {
+    try {
+      const remote = await api.search(q, 10);
+      if (seq !== this._seq || this.input.value.trim() !== q) return;
+      this.renderPalette(q, Array.isArray(remote) ? remote : []);
+      // Cold hydration safety: if first exact ticker hit lacks sector, enrich once via symbolInfo
+      const upper = q.toUpperCase();
+      const first = this.items.find((x) => x.kind === 'symbol' && x.symbol === upper);
+      if (first && (!first.name || !first.sector) && /^[A-Z0-9.\-]{1,10}$/.test(upper)) {
+        const info = await api.symbolInfo(upper).catch(() => null);
+        if (seq !== this._seq || this.input.value.trim() !== q || !info) return;
+        let changed = false;
+        if (!first.name && info.name) { first.name = info.name; changed = true; }
+        if (!first.sector && info.sector) { first.sector = info.sector; changed = true; }
+        if (changed) this.draw();
+      }
+    } catch { /* keep local matches */ }
+  }
+
   wire() {
+    this._seq = 0;
     this.input.addEventListener('input', () => {
       clearTimeout(this._t);
       const q = this.input.value.trim();
+      const seq = ++this._seq;
       if (!q) { this.renderPalette(''); return; }
       this.renderPalette(q, []);
-      this._t = setTimeout(async () => {
-        try {
-          const remote = await api.search(q, 10);
-          if (this.input.value.trim() === q) this.renderPalette(q, remote);
-        } catch { /* keep local matches */ }
-      }, 150);
+      this._t = setTimeout(() => this._runSearch(q, seq), 30);
     });
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') { e.preventDefault(); this.sel = Math.min(this.sel + 1, Math.max(0, this.items.length - 1)); this.draw(); }

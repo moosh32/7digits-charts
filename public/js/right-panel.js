@@ -240,7 +240,7 @@ export class RightPanelUI {
   }
 
   _isNarrow() {
-    return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 1280px)').matches;
+    return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 1279px)').matches;
   }
 
   _syncToggleBtn() {

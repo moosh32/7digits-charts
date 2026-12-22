@@ -29,6 +29,7 @@ const SUITES = [
   { name: 'themes-ui', file: 'themes-ui-test.mjs' },
   { name: 'audit-round2', file: 'audit-round2-test.mjs' },
   { name: 'audit-round3', file: 'audit-round3-test.mjs' },
+  { name: 'audit-round4', file: 'audit-round4-test.mjs' },
 ];
 
 let passed = 0;

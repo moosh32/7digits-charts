@@ -182,7 +182,7 @@ export function sanitizeSymbol(s) {
 
 // ---------- search over the full US symbol universe ----------
 // universe: [{s,n,e,t?}] ; etfSet: Set of symbols known to be ETFs (from snapshot).
-export function searchUniverse(universe, q, limit = 12, etfSet = null) {
+export function searchUniverse(universe, q, limit = 12, etfSet = null, feats = null, sectorMeta = null) {
     const uq = String(q || '').toUpperCase().trim();
     if (!uq) return [];
     const lim = Math.max(1, Math.min(50, Number(limit) || 12));
@@ -195,12 +195,17 @@ export function searchUniverse(universe, q, limit = 12, etfSet = null) {
         if (score >= 0) hits.push([score, it]);
     }
     hits.sort((a, b) => a[0] - b[0] || (a[1].s < b[1].s ? -1 : 1));
-    return hits.slice(0, lim).map(([, it]) => ({
-        symbol: it.s,
-        name: it.n,
-        exchange: it.e,
-        type: it.t || (etfSet && etfSet.has(it.s) ? 'etf' : 'stock'),
-    }));
+    return hits.slice(0, lim).map(([, it]) => {
+        const f = feats ? feats[it.s] : null;
+        const sector = f?.sector || sectorMeta?.bySymbol?.[it.s]?.sector || null;
+        return {
+            symbol: it.s,
+            name: it.n || f?.name || '',
+            exchange: it.e,
+            type: it.t || (etfSet && etfSet.has(it.s) ? 'etf' : 'stock'),
+            ...(sector ? { sector } : {}),
+        };
+    });
 }
 
 // ---------- quotes (Nasdaq daily bars -> Yahoo EOD fallback; nulls when unavailable) ----------

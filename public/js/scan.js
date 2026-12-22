@@ -881,17 +881,17 @@ export class ScanUI {
         </div>
 
         <!-- Row 3b: Column Preset Tabs + Custom Column Picker -->
-        <div class="sc-colbar">
-          <div class="sc-col-tabs" role="tablist">
+        <div class="sc-colbar" data-vmode="${this.viewMode}">
+          <div class="sc-col-tabs sc-table-only" role="tablist">
             ${Object.entries(COLUMN_SETS).map(([id, def]) => `
               <button type="button" class="sc-col-tab${this.colSet === id ? ' active' : ''}" data-colset="${id}">${esc(def.label)}</button>
             `).join('')}
             <button type="button" class="sc-col-tab${this.colSet === 'custom' ? ' active' : ''}" data-colset="custom">Custom</button>
           </div>
-          <button type="button" class="sc-btn sc-col-picker-btn" id="sc-col-picker" title="Choose visible table columns">
+          <button type="button" class="sc-btn sc-col-picker-btn sc-table-only" id="sc-col-picker" title="Choose visible table columns">
             <span>Columns</span>${iconSvg('chevronDown', { size: 12 })}
           </button>
-          <button type="button" class="sc-btn" id="sc-density-btn" title="Toggle table row density (${this.density === 'compact' ? 'Compact 26px' : 'Comfortable 34px'})">
+          <button type="button" class="sc-btn sc-table-only" id="sc-density-btn" title="Toggle table row density (${this.density === 'compact' ? 'Compact 26px' : 'Comfortable 34px'})">
             ${this.density === 'compact' ? 'Compact' : 'Comfortable'}
           </button>
           <span class="tb-spacer"></span>
@@ -1226,11 +1226,11 @@ export class ScanUI {
       ? `Grouped by Industry${truncNote}`
       : `Grouped by RS Rating tier — Sector / Industry classification source pending${truncNote}`;
 
-    const tileBg = (chg) => {
-      if (chg == null) return 'rgba(30, 32, 37, 0.7)';
+    const tileStyle = (chg) => {
+      if (chg == null) return { dir: 'flat', alpha: '0.70' };
       const mag = Math.min(1, Math.abs(chg) / 10);
-      const alpha = (0.14 + mag * 0.44).toFixed(2);
-      return chg >= 0 ? `rgba(34, 197, 94, ${alpha})` : `rgba(239, 68, 68, ${alpha})`;
+      const alpha = (0.16 + mag * 0.34).toFixed(2);
+      return { dir: chg >= 0 ? 'up' : 'dn', alpha };
     };
 
     stage.innerHTML = `
@@ -1253,10 +1253,11 @@ export class ScanUI {
               <div class="sc-hm-tiles">
                 ${g.items.map((x) => {
                   const chg = x.changePct;
+                  const ts = tileStyle(chg);
                   const weight = x.dollarVolume ? Math.max(82, Math.min(156, Math.round(62 + Math.log10(Math.max(1e5, x.dollarVolume)) * 10))) : 92;
                   return `
-                    <button type="button" class="sc-hm-tile" data-sym="${esc(x.symbol)}"
-                      style="flex: 1 0 ${weight}px; max-width: ${weight + 56}px; background:${tileBg(chg)}"
+                    <button type="button" class="sc-hm-tile" data-sym="${esc(x.symbol)}" data-dir="${ts.dir}"
+                      style="flex: 1 0 ${weight}px; max-width: ${weight + 56}px; --hm-alpha:${ts.alpha}"
                       title="${esc(`${x.symbol} (${x.name || ''}) · $${formatPrice(x.price)} · ${chg != null ? (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%' : '—'} · RS ${x.rsRating ?? 'Pending'} · APTR ${x.atrPct != null ? x.atrPct.toFixed(2) + '%' : '—'}`)}">
                       <span class="hm-sym">${esc(x.symbol)}</span>
                       <span class="hm-chg num ${chg == null ? '' : chg >= 0 ? 'up' : 'dn'}">${chg != null ? (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%' : '—'}</span>

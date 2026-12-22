@@ -235,11 +235,18 @@ function searchUniverse(q, limit = 12) {
     }
     hits.sort((a, b) => a[0] - b[0] || (a[1].s < b[1].s ? -1 : 1));
     const snap = getSnapshot();
+    const feats = snap?.feats || null;
     const etfSet = snap?.etfFeats ? new Set(Object.keys(snap.etfFeats)) : null;
-    return hits.slice(0, lim).map(([, it]) => ({
-        symbol: it.s, name: it.n, exchange: it.e,
-        type: it.t || (etfSet && etfSet.has(it.s) ? 'etf' : 'stock'),
-    }));
+    return hits.slice(0, lim).map(([, it]) => {
+        const f = feats ? feats[it.s] : null;
+        return {
+            symbol: it.s,
+            name: it.n || f?.name || '',
+            exchange: it.e,
+            type: it.t || (etfSet && etfSet.has(it.s) ? 'etf' : 'stock'),
+            ...(f?.sector ? { sector: f.sector } : {}),
+        };
+    });
 }
 const cache = new Map();
 const INTRADAY_TTL = 5 * 60 * 1000;
