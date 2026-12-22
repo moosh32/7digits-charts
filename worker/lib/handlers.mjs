@@ -220,6 +220,7 @@ export function hSymbolPeers(params, deps) {
     if (!sym) return { status: 400, body: { error: 'bad symbol' } };
     const out = getIndustryPeers(snap, sym, {
         sort: params?.sort || 'rs',
+        dir: params?.dir === 'asc' ? 'asc' : 'desc',
         limit: params?.limit != null ? Number(params.limit) : 120,
     });
     if (!out) return { status: 404, body: { error: 'peers unavailable' } };

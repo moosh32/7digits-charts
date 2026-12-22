@@ -8052,7 +8052,6 @@ html, body, #app, #workspace-shell, #main, #center {
 .indp-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ind-cnt{color:var(--muted,#8B949E)}
 .ind-members{padding-left:14px;border-bottom:1px solid var(--border,#1E242D)}
-.peers-sort{flex-wrap:wrap}
 
 /* ── Indicators picker ── */
 #ind-search, #ind-import-name { width: 100%; margin: 8px 0; }
@@ -8066,3 +8065,26 @@ html, body, #app, #workspace-shell, #main, #center {
 .indp-toggle.on { color: var(--up, #22c55e); border-color: var(--up, #22c55e); }
 .indp-empty { font-size: 12px; opacity: .65; padding: 6px 2px; }
 .indp-section { margin: 14px 0 4px; font-size: 13px; }
+
+/* ── Peers panel clean (fix/peers-panel-clean) ──
+   One tidy sort bar: 6 equal cells, never wraps. Source sits on its own
+   line so it can never push the sort buttons around. */
+.peers-src-line{
+  padding:0 8px 4px;font-size:11px;color:var(--t12-subtle,var(--subtle));
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.peers-toolbar{display:block;padding:0 8px 6px}
+.peers-sort{
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:2px;width:100%;flex-wrap:nowrap;
+  background:var(--t12-elevated,var(--panel2));border:1px solid var(--t12-hairline,var(--border));
+  border-radius:4px;padding:2px;box-sizing:border-box;
+}
+.peers-sort button{
+  min-width:0;white-space:nowrap;text-align:center;
+  padding:5px 1px;font-size:11px;font-weight:600;border-radius:3px;
+}
+.peers-sort button.active{background:var(--t12-selected,var(--panel));color:var(--t12-accent,var(--accent))}
+.peer-sort-arrow{margin-left:2px;font-size:10px}
+.peer-row .wl-logo{width:24px;height:24px;flex:0 0 24px;border-radius:4px}
+.sym-logo img.logo-on-dark{background:#11151a}

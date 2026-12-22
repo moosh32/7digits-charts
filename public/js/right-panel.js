@@ -10,6 +10,7 @@ export const LS_RP_COLLAPSED = '7d.rightPanel.collapsed.v1';
 export const LS_RP_DETAILS_H = '7d.rightPanel.detailsH.v1';
 export const LS_RP_WIDTH = '7d.rightPanel.width.v1';
 export const LS_PEERS_SORT = '7d.peers.sort.v1';
+export const LS_PEERS_DIR = '7d.peers.dir.v1';
 
 export const DEFAULT_DETAILS_HEIGHT = 188;
 export const MIN_DETAILS_HEIGHT = 96;
@@ -52,6 +53,7 @@ export function loadRightPanelPrefs(storage = null) {
   let collapsed = false;
   let detailsH = DEFAULT_DETAILS_HEIGHT;
   let peersSort = 'rs';
+  let peersDir = 'desc';
   if (st) {
     try {
       const t = st.getItem(LS_RP_TAB);
@@ -62,9 +64,10 @@ export function loadRightPanelPrefs(storage = null) {
       if (Number.isFinite(h) && h > 0) detailsH = h;
       const ps = st.getItem(LS_PEERS_SORT);
       if (PEER_SORT_IDS.includes(ps)) peersSort = ps;
+      if (st.getItem(LS_PEERS_DIR) === 'asc') peersDir = 'asc';
     } catch { /* ignore */ }
   }
-  return { tab, collapsed, detailsH: clampDetailsHeight(detailsH), peersSort };
+  return { tab, collapsed, detailsH: clampDetailsHeight(detailsH), peersSort, peersDir };
 }
 
 export function saveRightPanelPref(key, value, storage = null) {
@@ -81,12 +84,33 @@ function rsPillClass(rs) {
   return 'rs-mid';
 }
 
+// Click a sort = high->low; click the active sort again = flip direction.
+export function nextPeerSort(curSort, curDir, clicked) {
+  if (!PEER_SORT_IDS.includes(clicked)) return { sort: curSort, dir: curDir === 'asc' ? 'asc' : 'desc' };
+  if (clicked === curSort) return { sort: clicked, dir: curDir === 'asc' ? 'desc' : 'asc' };
+  return { sort: clicked, dir: 'desc' };
+}
+
+export const PEER_SORT_LABELS = Object.freeze([
+  ['rs', 'RS'], ['chg', '1D'], ['perf5', '1W'],
+  ['relVol', 'RVol'], ['dollarVol', '$Vol'], ['dist52w', '52wH'],
+]);
+
+// Short source label for the panel; full text stays in the title tooltip.
+export function shortPeerSource(source) {
+  const src = String(source || '');
+  if (src.startsWith('Curated override')) return 'Curated override';
+  if (src.startsWith('EOD Snapshot')) return 'EOD';
+  return src || 'EOD';
+}
+
 export class IndustryPeersUI {
   constructor(opts = {}) {
     this.api = opts.api;
     this.onPickSymbol = opts.onPickSymbol || (() => {});
     const prefs = loadRightPanelPrefs();
     this.sort = prefs.peersSort;
+    this.dir = prefs.peersDir;
     this.symbol = null;
     this.data = null;
     this.loading = false;
@@ -101,7 +125,7 @@ export class IndustryPeersUI {
     this.loading = true;
     this.render();
     try {
-      const res = await this.api.symbolPeers(sym, this.sort, 150);
+      const res = await this.api.symbolPeers(sym, this.sort, 150, this.dir);
       if (reqId !== this._reqId) return;
       this.data = res;
     } catch (e) {
@@ -116,9 +140,11 @@ export class IndustryPeersUI {
   }
 
   setSort(sort) {
-    if (!PEER_SORT_IDS.includes(sort)) return;
-    this.sort = sort;
-    saveRightPanelPref(LS_PEERS_SORT, sort);
+    const next = nextPeerSort(this.sort, this.dir, sort);
+    this.sort = next.sort;
+    this.dir = next.dir;
+    saveRightPanelPref(LS_PEERS_SORT, this.sort);
+    saveRightPanelPref(LS_PEERS_DIR, this.dir);
     if (this.symbol) this.updateSymbol(this.symbol);
   }
 
@@ -144,16 +170,15 @@ export class IndustryPeersUI {
         <span class="peers-cnt num">${d?.available ? `${d.peerCount}` : ''}</span>
       </div>
 
+      <div class="peers-src-line num" title="${esc(d?.source || 'EOD')}">${esc(shortPeerSource(d?.source))}${dateStr ? ` · ${esc(dateStr)}` : ''}</div>
+
       <div class="peers-toolbar">
         <div class="peers-sort" role="group" aria-label="Sort peers">
-          <button type="button" data-peer-sort="rs" class="${this.sort === 'rs' ? 'active' : ''}">RS</button>
-          <button type="button" data-peer-sort="chg" class="${this.sort === 'chg' ? 'active' : ''}">1D</button>
-          <button type="button" data-peer-sort="perf5" class="${this.sort === 'perf5' ? 'active' : ''}">1W</button>
-          <button type="button" data-peer-sort="relVol" class="${this.sort === 'relVol' ? 'active' : ''}">RVol</button>
-          <button type="button" data-peer-sort="dollarVol" class="${this.sort === 'dollarVol' ? 'active' : ''}">$Vol</button>
-          <button type="button" data-peer-sort="dist52w" class="${this.sort === 'dist52w' ? 'active' : ''}">52wH</button>
+          ${PEER_SORT_LABELS.map(([id, label]) => `
+          <button type="button" data-peer-sort="${id}" class="${this.sort === id ? 'active' : ''}"
+            aria-pressed="${this.sort === id}"
+            title="Sort by ${label}${this.sort === id ? (this.dir === 'desc' ? ' (high to low — click to flip)' : ' (low to high — click to flip)') : ' (high to low)'}">${label}${this.sort === id ? `<span class="peer-sort-arrow" aria-hidden="true">${this.dir === 'desc' ? '↓' : '↑'}</span>` : ''}</button>`).join('')}
         </div>
-        <span class="peers-src num">${d?.source ? esc(d.source) : 'EOD'}${dateStr ? ` · ${esc(dateStr)}` : ''}</span>
       </div>
 
       <div class="peers-col-head num">

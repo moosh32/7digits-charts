@@ -20,6 +20,9 @@ import {
   nextRightPanelTab,
   loadRightPanelPrefs,
   saveRightPanelPref,
+  nextPeerSort,
+  shortPeerSource,
+  PEER_SORT_LABELS,
 } from '../public/js/right-panel.js';
 import { sortPeersList, getIndustryPeers } from '../worker/lib/heating-engine.mjs';
 
@@ -69,6 +72,7 @@ check('loadRightPanelPrefs / saveRightPanelPref round-trip cleanly with storage 
     collapsed: false,
     detailsH: DEFAULT_DETAILS_HEIGHT,
     peersSort: 'rs',
+    peersDir: 'desc',
   });
   saveRightPanelPref(LS_RP_TAB, 'peers', mockStorage);
   saveRightPanelPref(LS_RP_COLLAPSED, '1', mockStorage);
@@ -79,6 +83,7 @@ check('loadRightPanelPrefs / saveRightPanelPref round-trip cleanly with storage 
     collapsed: true,
     detailsH: 280,
     peersSort: 'chg',
+    peersDir: 'desc',
   });
 });
 
@@ -92,6 +97,21 @@ check('sortPeersList sorts by RS, 1D %, and 1W % with nulls last', () => {
   assert.deepEqual(sortPeersList(rows, 'rs').map((r) => r.symbol), ['BBB', 'DDD', 'AAA', 'CCC']);
   assert.deepEqual(sortPeersList(rows, 'chg').map((r) => r.symbol), ['DDD', 'AAA', 'CCC', 'BBB']);
   assert.deepEqual(sortPeersList(rows, 'perf5').map((r) => r.symbol), ['BBB', 'DDD', 'AAA', 'CCC']);
+});
+
+check('peer sort: click = high->low, click active again flips, new sort resets desc', () => {
+  assert.deepEqual(nextPeerSort('rs', 'desc', 'rs'), { sort: 'rs', dir: 'asc' });
+  assert.deepEqual(nextPeerSort('rs', 'asc', 'rs'), { sort: 'rs', dir: 'desc' });
+  assert.deepEqual(nextPeerSort('rs', 'asc', 'chg'), { sort: 'chg', dir: 'desc' });
+  assert.deepEqual(PEER_SORT_LABELS.map((x) => x[1]), ['RS', '1D', '1W', 'RVol', '$Vol', '52wH']);
+  const rows = [
+    { symbol: 'AAA', rsRating: 60 }, { symbol: 'BBB', rsRating: 95 },
+    { symbol: 'CCC', rsRating: null }, { symbol: 'DDD', rsRating: 82 },
+  ];
+  assert.deepEqual(sortPeersList(rows, 'rs', 'desc').map((r) => r.symbol), ['BBB', 'DDD', 'AAA', 'CCC']);
+  assert.deepEqual(sortPeersList(rows, 'rs', 'asc').map((r) => r.symbol), ['AAA', 'DDD', 'BBB', 'CCC']); // nulls last both ways
+  assert.equal(shortPeerSource('Curated override (Nasdaq taxonomy too broad)'), 'Curated override');
+  assert.equal(shortPeerSource('EOD Snapshot + Nasdaq Screener API'), 'EOD');
 });
 
 check('getIndustryPeers handles unknown/ETF symbols honestly without fabricating', () => {

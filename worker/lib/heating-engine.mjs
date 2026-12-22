@@ -856,15 +856,16 @@ export function getRotationMembers(snap, kind, name, limit = 120) {
 
 // ── 5) Industry Peers for Right Panel (Ticket 12) ────────────────────────────
 export const PEER_SORTS = Object.freeze(['rs', 'chg', 'perf5', 'relVol', 'dollarVol', 'dist52w']);
-export function sortPeersList(rows, sort = 'rs') {
+export function sortPeersList(rows, sort = 'rs', dir = 'desc') {
   const key = { chg: 'chg', perf5: 'perf5', relVol: 'relVol', dollarVol: 'dollarVolume', dist52w: 'offHigh52Pct' }[sort] || 'rsRating';
+  const sign = dir === 'asc' ? 1 : -1; // desc = high->low (default), asc = low->high
   return [...(rows || [])].sort((a, b) => {
     const av = a[key], bv = b[key];
     const aOk = isNum(av), bOk = isNum(bv);
     if (!aOk && !bOk) return (b.rsRating ?? -1) - (a.rsRating ?? -1);
-    if (!aOk) return 1;
+    if (!aOk) return 1; // nulls last in both directions
     if (!bOk) return -1;
-    if (av !== bv) return bv - av;
+    if (av !== bv) return sign * (av - bv);
     return (b.rsRating ?? -1) - (a.rsRating ?? -1) || (b.chg ?? -999) - (a.chg ?? -999);
   });
 }
@@ -876,6 +877,7 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
   const sort = PEER_SORTS.includes(String(opts.sort || 'rs'))
     ? String(opts.sort || 'rs')
     : 'rs';
+  const dir = opts.dir === 'asc' ? 'asc' : 'desc';
   const limit = Math.max(10, Math.min(300, Number(opts.limit) || 120));
   const f = feats[sym] || null;
   const industry = resolveIndustry(sym, f?.industry, f?.name);
@@ -933,7 +935,7 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
   const symbolRank = rankIdx >= 0 ? rankIdx + 1 : null;
   const symbolRs = rankIdx >= 0 ? rankedByRs[rankIdx].rsRating : null;
 
-  const others = sortPeersList(all.filter((r) => r.symbol !== sym), sort);
+  const others = sortPeersList(all.filter((r) => r.symbol !== sym), sort, dir);
   return {
     symbol: sym,
     available: true,
@@ -947,6 +949,7 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
     totalCount: all.length,
     peerCount: others.length,
     sort,
+    dir,
     asOf: snap.asOf || null,
     source: industryOverrideSource(sym, f?.name) || (snap.metadataSource ? `EOD Snapshot + ${snap.metadataSource}` : 'EOD Snapshot'),
     peers: others.slice(0, limit),

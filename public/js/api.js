@@ -70,8 +70,8 @@ export const api = {
   quote: (symbol, opts) => req(`/api/quote?symbol=${encodeURIComponent(symbol)}`, opts),
   wlStats: (symbols) => req(`/api/wl-stats?symbols=${symbols.map(encodeURIComponent).join(',')}`),
   symbolInfo: (symbol) => req(`/api/symbol-info?symbol=${encodeURIComponent(symbol)}`),
-  symbolPeers: (symbol, sort = 'rs', limit = 120) =>
-    req(`/api/symbol-peers?symbol=${encodeURIComponent(symbol)}&sort=${encodeURIComponent(sort)}&limit=${limit}`),
+  symbolPeers: (symbol, sort = 'rs', limit = 120, dir = 'desc') =>
+    req(`/api/symbol-peers?symbol=${encodeURIComponent(symbol)}&sort=${encodeURIComponent(sort)}&dir=${dir === 'asc' ? 'asc' : 'desc'}&limit=${limit}`),
   quotes: (symbols, opts) => req(`/api/quotes?symbols=${symbols.map(encodeURIComponent).join(',')}`, opts),
   health: () => req('/api/health'),
 
