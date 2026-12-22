@@ -1,0 +1,13 @@
+{
+  "source": "EOD Snapshot Breadth Append (liquid US universe $5+, 100K+ avg vol)",
+  "updatedAt": "2026-12-22T19:00:18.152Z",
+  "records": [
+    {
+      "d": "2026-12-22",
+      "exchange": "nasdaq",
+      "adv": 1380,
+      "dec": 1716,
+      "net": -336
+    }
+  ]
+}
