@@ -183,7 +183,7 @@ export const COLUMN_SETS = {
 // Ticket 20: simple screener — filter fields grouped into clear categories
 // (search + categories with counts, TradingView-pattern dialog language).
 export const FIELD_CATEGORIES = [
-  { id: 'price', label: 'Price', fields: ['price', 'changePct', 'gapPct', 'distHigh52Pct', 'pctAboveLow52', 'newHigh52'] },
+  { id: 'price', label: 'Price', fields: ['price', 'changePct', 'chgFromOpenPct', 'gapPct', 'distHigh52Pct', 'pctAboveLow52', 'newHigh52'] },
   { id: 'volume', label: 'Volume', fields: ['volume', 'dollarVolume', 'avgDollarVolume20', 'avgDollarVolume50', 'avgVolume20', 'relVolume', 'hve', 'hv1'] },
   { id: 'volatility', label: 'Volatility', fields: ['adrPct', 'atrPct'] },
   { id: 'trend', label: 'Trend / MA', fields: ['priceVsEma20Pct', 'priceVsSma20Pct', 'priceVsSma50Pct', 'priceVsSma200Pct', 'sma20', 'sma50', 'sma200'] },

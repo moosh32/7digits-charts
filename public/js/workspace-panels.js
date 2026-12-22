@@ -8,9 +8,15 @@ import { logoChip } from './logos.js';
 import { wlStore } from './state.js';
 import { resolveFocusDockItems } from './watchlist-categories.js';
 import { formatPrice, formatSignedPct, formatCompact, formatSnapshotDate } from './metrics.js';
+import { sortChooserHTML, wireSortChooser, nextListSort, sortListRows, listSortLabel, formatListMetric, listSortValue, listMetricClass, loadSortPref, loadDirPref, savePref, clampWidth } from './list-sort.js';
 
 const LS_FOCUS_SRC = '7d.focus.dock.src.v1';
 const LS_FOCUS_OPEN = '7d.focus.dock.open.v1';
+const LS_FOCUS_W = '7d.focus.dock.width.v1';
+export const FD_MIN_W = 170;
+export const FD_MAX_W = 460;
+export const FD_DEFAULT_W = 210;
+export const clampDockWidth = (px) => clampWidth(px, FD_MIN_W, FD_MAX_W, FD_DEFAULT_W);
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,11 +29,25 @@ export class FocusDockUI {
     this.getStats = opts.getStats || (() => ({}));
     this.getActiveSymbol = opts.getActiveSymbol || (() => null);
     this.onResize = opts.onResize || (() => {});
+    this.api = opts.api || null;
+    this.sort = loadSortPref('7d.focusDock.sort.v1', 'chg');
+    this.dir = loadDirPref('7d.focusDock.dir.v1');
+    this.sortOpen = false;
+    this.ownStats = {};
+    this._statsReq = '';
+    this.width = this._loadWidth();
     this.sourceId = this._loadSource();
     this.collapsed = this._loadCollapsed();
     this.scanResults = null; // { title, items: [{ symbol, price, changePct, note }] }
   }
 
+  _loadWidth() {
+    try { return clampDockWidth(Number(localStorage.getItem(LS_FOCUS_W)) || FD_DEFAULT_W); } catch { return FD_DEFAULT_W; }
+  }
+  applyWidth(px) {
+    this.width = clampDockWidth(px);
+    document.documentElement.style.setProperty('--fd-w', `${this.width}px`);
+  }
   _loadSource() {
     try { return localStorage.getItem(LS_FOCUS_SRC) || '__focus__'; } catch { return '__focus__'; }
   }
@@ -41,10 +61,10 @@ export class FocusDockUI {
   }
 
   setScanResults(title, rows = []) {
-    const items = rows.map((r) => ({
+    const items = rows.map((r) => ({ ...r,
       symbol: r.symbol,
       price: typeof r.price === 'number' ? r.price : null,
-      changePct: typeof r.changePct === 'number' ? r.changePct : null,
+      changePct: typeof r.changePct === 'number' ? (r.changePct) : (typeof r.chg === 'number' ? r.chg : null),
       note: r.name || r.detail || '',
       color: null,
     }));
@@ -63,6 +83,58 @@ export class FocusDockUI {
       return this.scanResults.items.map((it) => it.symbol);
     }
     return null;
+  }
+
+  async _ensureStats(symbols) {
+    if (!this.api?.wlStats) return;
+    const missing = [...new Set(symbols)].filter((s) => !(s in this.ownStats)).slice(0, 300);
+    if (!missing.length) return;
+    const key = missing.join(',');
+    if (key === this._statsReq) return;
+    this._statsReq = key;
+    try {
+      const st = await this.api.wlStats(missing);
+      for (const s of missing) this.ownStats[s] = st?.[s] || {};
+      this.render();
+    } catch { /* keep last; sort falls back to row data */ }
+  }
+
+  _wireResizer(el) {
+    const handle = el.querySelector('.fd-resizer');
+    if (!handle) return;
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = el.getBoundingClientRect().width || this.width;
+      handle.classList.add('dragging');
+      document.body.classList.add('fd-resizing');
+      const onMove = (ev) => this.applyWidth(startW + (ev.clientX - startX)); // drag right widens left dock
+      const onUp = () => {
+        handle.classList.remove('dragging');
+        document.body.classList.remove('fd-resizing');
+        savePref(LS_FOCUS_W, this.width);
+        this.onResize();
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+    handle.addEventListener('dblclick', () => {
+      this.applyWidth(FD_DEFAULT_W);
+      savePref(LS_FOCUS_W, this.width);
+      this.onResize();
+    });
+    handle.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      this.applyWidth(this.width + (e.key === 'ArrowRight' ? 16 : -16));
+      savePref(LS_FOCUS_W, this.width);
+      this.onResize();
+    });
   }
 
   toggle(force = null) {
@@ -88,10 +160,16 @@ export class FocusDockUI {
     const resolved = isScan
       ? { title: this.scanResults.title, items: this.scanResults.items }
       : resolveFocusDockItems(wlStore.lists, this.sourceId === '__scan__' ? '__focus__' : this.sourceId);
-    const { title, items } = resolved;
+    const { title, items: rawItems } = resolved;
     const quotes = this.getQuotes();
-    const stats = this.getStats();
+    const stats = { ...this.ownStats, ...this.getStats() };
     const activeSym = this.getActiveSymbol();
+    this._ensureStats(rawItems.map((i) => i.symbol));
+    const merged = rawItems.map((it) => ({ ...it, ...(stats[it.symbol] || {}),
+      price: quotes[it.symbol]?.price ?? stats[it.symbol]?.price ?? it.price,
+      changePct: quotes[it.symbol]?.changePct ?? stats[it.symbol]?.changePct ?? it.changePct }));
+    const items = sortListRows(merged, this.sort, this.dir);
+    const metricId = this.sort;
 
     el.innerHTML = `
       <div class="fd-head">
@@ -102,13 +180,12 @@ export class FocusDockUI {
           ${(wlStore.lists || []).map((l) => `<option value="${esc(l.id)}"${!isScan && this.sourceId === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}
         </select>
       </div>
-      <div class="fd-cols"><span>Symbol</span><span>Last / Chg%</span></div>
+      <div class="ls-toolbar fd-toolbar">${sortChooserHTML({ sort: this.sort, dir: this.dir, open: this.sortOpen })}</div>
+      <div class="fd-cols ls-col-head num"><span>Symbol</span><span>Last</span><span>${listSortLabel(metricId)}</span></div>
       <ul class="fd-list">
         ${!items.length ? `<li class="fd-empty">Assign items to <b>STALK</b> or flag a symbol to populate this list.</li>` : items.map((it) => {
-          const q = quotes[it.symbol];
-          const st = stats[it.symbol];
-          const px = typeof q?.price === 'number' ? q.price : (typeof st?.price === 'number' ? st.price : (typeof it.price === 'number' ? it.price : null));
-          const chg = typeof q?.changePct === 'number' ? q.changePct : (typeof st?.changePct === 'number' ? st.changePct : (typeof it.changePct === 'number' ? it.changePct : null));
+          const px = typeof it.price === 'number' ? it.price : null;
+          const mv = listSortValue(it, metricId);
           const isAct = activeSym && activeSym === it.symbol;
           return `
             <li class="fd-row${isAct ? ' active-row' : ''}" data-symbol="${esc(it.symbol)}" title="${esc(it.note || it.symbol)}">
@@ -116,14 +193,14 @@ export class FocusDockUI {
                 <span class="dot ${it.color || ''}" style="${it.color ? '' : 'visibility:hidden'}"></span>
                 <b>${esc(it.symbol)}</b>
               </span>
-              <span class="fd-vals num">
-                <span class="fd-px">${px != null ? formatPrice(px) : '—'}</span>
-                <span class="fd-chg ${chg == null ? '' : chg >= 0 ? 'up' : 'dn'}">${chg != null ? formatSignedPct(chg) : '—'}</span>
-              </span>
+              <span class="fd-px num">${px != null ? formatPrice(px) : '—'}</span>
+              <span class="fd-chg num ${listMetricClass(metricId, mv)}">${formatListMetric(metricId, mv)}</span>
             </li>
           `;
         }).join('')}
       </ul>
+      <div class="fd-resizer" role="separator" aria-orientation="vertical" aria-label="Resize side list panel"
+        title="Drag to resize panel · Double-click to reset" tabindex="0"></div>
     `;
 
     const sel = el.querySelector('#fd-src');
@@ -139,6 +216,17 @@ export class FocusDockUI {
     el.querySelectorAll('.fd-row[data-symbol]').forEach((row) => {
       row.onclick = () => this.onPick(row.dataset.symbol);
     });
+    wireSortChooser(el, {
+      onToggle: () => { this.sortOpen = !this.sortOpen; this.render(); },
+      onPick: (id) => {
+        const next = nextListSort(this.sort, this.dir, id);
+        this.sort = next.sort; this.dir = next.dir; this.sortOpen = false;
+        savePref('7d.focusDock.sort.v1', this.sort); savePref('7d.focusDock.dir.v1', this.dir);
+        this.render();
+      },
+    });
+    this._wireResizer(el);
+    this.applyWidth(this.width);
   }
 }
 

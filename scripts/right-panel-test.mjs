@@ -39,10 +39,11 @@ function check(name, fn) {
 
 console.log('Ticket 12 Right Panel & Industry Peers Unit Tests:');
 
-check('clampPanelWidth enforces 240-440px range and 280px default', () => {
+check('clampPanelWidth enforces 240-640px range and 280px default', () => {
   assert.equal(DEFAULT_PANEL_WIDTH, 280);
   assert.equal(clampPanelWidth(120), MIN_PANEL_WIDTH);
-  assert.equal(clampPanelWidth(600), MAX_PANEL_WIDTH);
+  assert.equal(clampPanelWidth(600), 600);
+  assert.equal(clampPanelWidth(900), MAX_PANEL_WIDTH);
   assert.equal(clampPanelWidth(332.6), 333);
   assert.equal(clampPanelWidth(NaN), DEFAULT_PANEL_WIDTH);
 });
@@ -104,7 +105,7 @@ check('peer sort: click = high->low, click active again flips, new sort resets d
   assert.deepEqual(nextPeerSort('rs', 'desc', 'rs'), { sort: 'rs', dir: 'asc' });
   assert.deepEqual(nextPeerSort('rs', 'asc', 'rs'), { sort: 'rs', dir: 'desc' });
   assert.deepEqual(nextPeerSort('rs', 'asc', 'chg'), { sort: 'chg', dir: 'desc' });
-  assert.deepEqual(PEER_SORT_LABELS.map((x) => x[1]), ['RS', '1D', '1W', 'RVol', '$Vol', '52wH']);
+  assert.deepEqual(PEER_SORT_LABELS.map((x) => x[1]), ['RS', 'Chg %', 'From Open %', 'ATR %', 'ADR %', 'RVol', 'Volume', '$ Volume', 'Market Cap', '1W %', '52wH %', 'Price']);
   const rows = [
     { symbol: 'AAA', rsRating: 60 }, { symbol: 'BBB', rsRating: 95 },
     { symbol: 'CCC', rsRating: null }, { symbol: 'DDD', rsRating: 82 },

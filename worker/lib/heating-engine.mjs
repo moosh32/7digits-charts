@@ -838,7 +838,13 @@ export function getRotationMembers(snap, kind, name, limit = 120) {
       perf21: r2(f.perf21),
       perf63: r2(f.perf63),
       rsRating: rsMap.get(sym) ?? null,
+      relVol: r2(f.relVol),
       rvol50: r2(f.rvol50),
+      atrPct: r2(f.atrPct),
+      adrPct: r2(f.adr20),
+      volume: f.vol ?? null,
+      marketCap: isNum(f.mcap) && f.mcap > 0 ? f.mcap : null,
+      chgFromOpenPct: (isNum(f.dayOpen) && f.dayOpen > 0 && isNum(f.price)) ? r2((f.price / f.dayOpen - 1) * 100) : null,
       dollarVolume: (isNum(f.vol) && isNum(f.price)) ? Math.round(f.vol * f.price) : null,
       offHigh52Pct: r2(offHigh52),
       atHigh52: Boolean(isNum(f.hi52) && f.hi52 > 0 && isNum(f.price) && f.price >= f.hi52 * 0.99),
@@ -855,9 +861,9 @@ export function getRotationMembers(snap, kind, name, limit = 120) {
 }
 
 // ── 5) Industry Peers for Right Panel (Ticket 12) ────────────────────────────
-export const PEER_SORTS = Object.freeze(['rs', 'chg', 'perf5', 'relVol', 'dollarVol', 'dist52w']);
+export const PEER_SORTS = Object.freeze(['rs', 'chg', 'fromOpen', 'atr', 'adr', 'relVol', 'volume', 'dollarVol', 'mcap', 'perf5', 'dist52w', 'price']);
 export function sortPeersList(rows, sort = 'rs', dir = 'desc') {
-  const key = { chg: 'chg', perf5: 'perf5', relVol: 'relVol', dollarVol: 'dollarVolume', dist52w: 'offHigh52Pct' }[sort] || 'rsRating';
+  const key = { chg: 'chg', fromOpen: 'chgFromOpenPct', atr: 'atrPct', adr: 'adrPct', perf5: 'perf5', relVol: 'relVol', volume: 'volume', dollarVol: 'dollarVolume', mcap: 'marketCap', dist52w: 'offHigh52Pct', price: 'price' }[sort] || 'rsRating';
   const sign = dir === 'asc' ? 1 : -1; // desc = high->low (default), asc = low->high
   return [...(rows || [])].sort((a, b) => {
     const av = a[key], bv = b[key];
@@ -921,6 +927,10 @@ export function getIndustryPeers(snap, rawSymbol, opts = {}) {
       perf63: r2(row.perf63),
       rsRating: rsMap.get(s) ?? null,
       relVol: r2(row.relVol),
+      atrPct: r2(row.atrPct),
+      adrPct: r2(row.adr20),
+      volume: row.vol ?? null,
+      chgFromOpenPct: (isNum(row.dayOpen) && row.dayOpen > 0 && isNum(row.price)) ? r2((row.price / row.dayOpen - 1) * 100) : null,
       dollarVolume: (isNum(row.vol) && isNum(row.price)) ? Math.round(row.vol * row.price) : null,
       marketCap: isNum(row.mcap) ? row.mcap : null,
       offHigh52Pct: (isNum(row.hi52) && row.hi52 > 0 && isNum(row.price)) ? r2((row.price / row.hi52 - 1) * 100) : null,

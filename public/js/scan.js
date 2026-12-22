@@ -11,6 +11,10 @@ import { iconSvg } from './icons.js';
 import { logoChip } from './logos.js';
 import { themeStore } from './theme-store.js';
 import { formatPrice, formatCompact, formatSnapshotDate } from './metrics.js';
+import { sortChooserHTML, wireSortChooser, nextListSort, listSortLabel, formatListMetric, listSortValue, listMetricClass } from './list-sort.js';
+// Catalog id -> scan sort field (server sort + client table sort share it).
+const RP_SORT_FIELD = { rs: 'rsRating', chg: 'changePct', fromOpen: 'chgFromOpenPct', atr: 'atrPct', adr: 'adrPct', relVol: 'relVolume', volume: 'volume', dollarVol: 'dollarVolume', mcap: 'marketCap', perf5: 'perf5', dist52w: 'distHigh52Pct', price: 'price' };
+const RP_FIELD_SORT = Object.fromEntries(Object.entries(RP_SORT_FIELD).map(([k, v]) => [v, k]));
 import {
   FIELD_DEFS,
   OPS,
@@ -140,6 +144,9 @@ export class ScanUI {
     if (!box) return;
     const r = this.lastResult;
     const rows = (r?.tickers || []).slice(0, 60);
+    const rpSort = RP_FIELD_SORT[this.sort?.field] || 'rs';
+    const rpDir = this.sort?.dir === 'asc' ? 'asc' : 'desc';
+    const metricId = rpSort === 'rs' ? 'chg' : rpSort;
     box.innerHTML = `
       <div class="rp-pane-head"><span class="rp-pane-title">Screener</span>
         <span class="peers-src num">${r?.count != null ? `${r.count} matches` : ''}</span></div>
@@ -154,14 +161,16 @@ export class ScanUI {
         <button type="button" class="sc-chip-action sc-reset" id="rp-sc-reset">Reset</button>
         <button type="button" class="sc-chip-action" id="rp-sc-full">Full Screener</button>
       </div>
+      <div class="ls-toolbar">${sortChooserHTML({ sort: rpSort, dir: rpDir, open: Boolean(this.rpSortOpen) })}</div>
+      <div class="peers-col-head ls-col-head num"><span>Ticker</span><span>Last</span><span>${listSortLabel(metricId)}</span><span>RS</span></div>
       <div class="ind-scan-list">
         ${this.loading && !rows.length ? '<div class="rp-empty"><span>Scanning full universe...</span></div>'
           : !rows.length ? '<div class="rp-empty"><span>No results yet — run a scan</span></div>'
           : rows.map((x) => `
             <button type="button" class="peer-row" data-rp-sym="${esc(x.symbol)}" title="${esc(`${x.symbol} · ${x.name || ''}`)}">
               <span class="peer-id">${logoChip(x.symbol, 'wl-logo')}<span class="peer-txt"><b>${esc(x.symbol)}</b><span class="peer-name">${esc(x.industry || x.name || '')}</span></span></span>
-              <span class="peer-vals num"><span class="peer-px">${x.price != null ? formatPrice(x.price) : '—'}</span>
-              <span class="peer-chg ${x.changePct == null ? '' : x.changePct >= 0 ? 'up' : 'dn'}">${x.changePct != null ? `${x.changePct >= 0 ? '+' : ''}${x.changePct.toFixed(2)}%` : '—'}</span></span>
+              <span class="peer-px num">${x.price != null ? formatPrice(x.price) : '—'}</span>
+              <span class="peer-chg num ${listMetricClass(metricId, listSortValue(x, metricId))}">${formatListMetric(metricId, listSortValue(x, metricId))}</span>
               <span class="peer-rs num">${x.rsRating ?? '—'}</span>
             </button>`).join('')}
       </div>`;
@@ -185,6 +194,15 @@ export class ScanUI {
       this.criteria = []; this.orGroups = []; this.runCurrentScan();
     };
     const full = box.querySelector('#rp-sc-full'); if (full) full.onclick = () => document.getElementById('btn-scan')?.click();
+    wireSortChooser(box, {
+      onToggle: () => { this.rpSortOpen = !this.rpSortOpen; this.renderRightPanel(); },
+      onPick: (id) => {
+        const next = nextListSort(rpSort, rpDir, id);
+        this.rpSortOpen = false;
+        this.sort = { field: RP_SORT_FIELD[next.sort], dir: next.dir };
+        this.runCurrentScan();
+      },
+    });
     box.querySelectorAll('[data-rp-sym]').forEach((b) => { b.onclick = () => this.onPick && this.onPick(b.dataset.rpSym); });
   }
 

@@ -23,7 +23,7 @@ check('type-anywhere opens on plain letters/digits only', () => {
 
 check('right panel tabs include screener + industries', () => {
   assert.ok(RP_TABS.includes('screener') && RP_TABS.includes('industries'));
-  assert.deepEqual(PEER_SORT_IDS, ['rs', 'chg', 'perf5', 'relVol', 'dollarVol', 'dist52w']);
+  assert.deepEqual(PEER_SORT_IDS, ['rs', 'chg', 'fromOpen', 'atr', 'adr', 'relVol', 'volume', 'dollarVol', 'mcap', 'perf5', 'dist52w', 'price']);
   assert.ok(RP_SORTS.map((s) => s.id).includes('dollarVol'));
 });
 

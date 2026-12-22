@@ -4,6 +4,7 @@
 import { iconSvg } from './icons.js';
 import { logoChip } from './logos.js';
 import { formatPrice, formatSignedPct, formatSnapshotDate } from './metrics.js';
+import { LIST_SORT_IDS, sortChooserHTML, wireSortChooser, nextListSort, listSortLabel, formatListMetric, listSortValue, listMetricClass } from './list-sort.js';
 
 export const LS_RP_TAB = '7d.rightPanel.tab.v1';
 export const LS_RP_COLLAPSED = '7d.rightPanel.collapsed.v1';
@@ -17,9 +18,9 @@ export const MIN_DETAILS_HEIGHT = 96;
 export const MAX_DETAILS_RATIO = 0.62;
 export const DEFAULT_PANEL_WIDTH = 280;
 export const MIN_PANEL_WIDTH = 240;
-export const MAX_PANEL_WIDTH = 440;
+export const MAX_PANEL_WIDTH = 640;
 export const RP_TABS = Object.freeze(['watchlist', 'screener', 'industries', 'peers', 'details', 'alerts']);
-export const PEER_SORT_IDS = Object.freeze(['rs', 'chg', 'perf5', 'relVol', 'dollarVol', 'dist52w']);
+export const PEER_SORT_IDS = LIST_SORT_IDS;
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -85,16 +86,9 @@ function rsPillClass(rs) {
 }
 
 // Click a sort = high->low; click the active sort again = flip direction.
-export function nextPeerSort(curSort, curDir, clicked) {
-  if (!PEER_SORT_IDS.includes(clicked)) return { sort: curSort, dir: curDir === 'asc' ? 'asc' : 'desc' };
-  if (clicked === curSort) return { sort: clicked, dir: curDir === 'asc' ? 'desc' : 'asc' };
-  return { sort: clicked, dir: 'desc' };
-}
+export function nextPeerSort(curSort, curDir, clicked) { return nextListSort(curSort, curDir, clicked); }
 
-export const PEER_SORT_LABELS = Object.freeze([
-  ['rs', 'RS'], ['chg', '1D'], ['perf5', '1W'],
-  ['relVol', 'RVol'], ['dollarVol', '$Vol'], ['dist52w', '52wH'],
-]);
+export const PEER_SORT_LABELS = Object.freeze(LIST_SORT_IDS.map((id) => [id, listSortLabel(id)]));
 
 // Short source label for the panel; full text stays in the title tooltip.
 export function shortPeerSource(source) {
@@ -115,6 +109,7 @@ export class IndustryPeersUI {
     this.data = null;
     this.loading = false;
     this._reqId = 0;
+    this.sortOpen = false;
   }
 
   async updateSymbol(symbol) {
@@ -154,8 +149,8 @@ export class IndustryPeersUI {
     const d = this.data;
     const sym = this.symbol || '—';
     const dateStr = d?.asOf ? formatSnapshotDate(d.asOf) : '';
-    const metricKey = { perf5: 'perf5', relVol: 'relVol', dollarVol: 'dollarVolume', dist52w: 'offHigh52Pct' }[this.sort] || 'chg';
-    const metricLbl = { perf5: '1W', relVol: 'RVol', dollarVol: '$Vol', dist52w: '52wH' }[this.sort] || '1D';
+    const metricId = this.sort === 'rs' ? 'chg' : this.sort;
+    const metricLbl = listSortLabel(metricId);
 
     box.innerHTML = `
       <div class="rp-pane-head">
@@ -172,19 +167,12 @@ export class IndustryPeersUI {
 
       <div class="peers-src-line num" title="${esc(d?.source || 'EOD')}">${esc(shortPeerSource(d?.source))}${dateStr ? ` · ${esc(dateStr)}` : ''}</div>
 
-      <div class="peers-toolbar">
-        <div class="peers-sort" role="group" aria-label="Sort peers">
-          ${PEER_SORT_LABELS.map(([id, label]) => `
-          <button type="button" data-peer-sort="${id}" class="${this.sort === id ? 'active' : ''}"
-            aria-pressed="${this.sort === id}"
-            title="Sort by ${label}${this.sort === id ? (this.dir === 'desc' ? ' (high to low — click to flip)' : ' (low to high — click to flip)') : ' (high to low)'}">${label}${this.sort === id ? `<span class="peer-sort-arrow" aria-hidden="true">${this.dir === 'desc' ? '↓' : '↑'}</span>` : ''}</button>`).join('')}
-        </div>
+      <div class="peers-toolbar ls-toolbar">
+        ${sortChooserHTML({ sort: this.sort, dir: this.dir, open: this.sortOpen })}
       </div>
 
-      <div class="peers-col-head num">
-        <span>Ticker</span>
-        <span>Last / ${metricLbl}</span>
-        <span>RS</span>
+      <div class="peers-col-head ls-col-head num">
+        <span>Ticker</span><span>Last</span><span>${metricLbl}</span><span>RS</span>
       </div>
 
       <div class="peers-list">
@@ -192,9 +180,9 @@ export class IndustryPeersUI {
           : !d?.available ? `<div class="rp-empty"><span>No industry peers for ${esc(sym)}</span><button type="button" class="rp-empty-act" data-peer-action="screener">Open Screener</button></div>`
           : !d.peers?.length ? `<div class="rp-empty"><span>Only listed stock in ${esc(d.industry)}</span><button type="button" class="rp-empty-act" data-peer-action="screener">Open Screener</button></div>`
           : d.peers.map((p) => {
-              const mv = p[metricKey];
-              const cls = mv == null || metricKey === 'relVol' || metricKey === 'dollarVolume' ? '' : mv >= 0 ? 'up' : 'dn';
-              const mvTxt = mv == null ? '—' : metricKey === 'relVol' ? `${mv.toFixed(1)}x` : metricKey === 'dollarVolume' ? `$${(mv / 1e6).toFixed(1)}M` : formatSignedPct(mv);
+              const mv = listSortValue(p, metricId);
+              const cls = listMetricClass(metricId, mv);
+              const mvTxt = formatListMetric(metricId, mv);
               return `
                 <button type="button" class="peer-row" data-peer-sym="${esc(p.symbol)}" title="${esc(`${p.symbol} · ${p.name}`)}">
                   <span class="peer-id">
@@ -204,10 +192,8 @@ export class IndustryPeersUI {
                       <span class="peer-name">${esc(p.name)}</span>
                     </span>
                   </span>
-                  <span class="peer-vals num">
-                    <span class="peer-px">${p.price != null ? formatPrice(p.price) : '—'}</span>
-                    <span class="peer-chg ${cls}">${mvTxt}</span>
-                  </span>
+                  <span class="peer-px num">${p.price != null ? formatPrice(p.price) : '—'}</span>
+                  <span class="peer-chg num ${cls}">${mvTxt}</span>
                   <span class="peer-rs ${rsPillClass(p.rsRating)} num">${p.rsRating ?? '—'}</span>
                 </button>
               `;
@@ -215,8 +201,9 @@ export class IndustryPeersUI {
       </div>
     `;
 
-    box.querySelectorAll('[data-peer-sort]').forEach((b) => {
-      b.onclick = () => this.setSort(b.dataset.peerSort);
+    wireSortChooser(box, {
+      onToggle: () => { this.sortOpen = !this.sortOpen; this.render(); },
+      onPick: (id) => { this.sortOpen = false; this.setSort(id); },
     });
     box.querySelectorAll('[data-peer-sym]').forEach((b) => {
       b.onclick = () => this.onPickSymbol(b.dataset.peerSym);

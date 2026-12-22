@@ -184,6 +184,7 @@
         <div id="rp-pane-watchlist" class="rp-pane">
           <div class="wl-head rp-wl-head">
             <select id="wl-select" aria-label="Active watchlist"></select>
+            <span id="wl-sort-chooser"></span>
             <button type="button" id="wl-menu-btn" class="icon-btn" title="Watchlist options & management" aria-label="Watchlist options" aria-expanded="false" aria-controls="wl-menu-popover">
               <span class="ico-slot" data-icon="more"></span>
             </button>
@@ -218,12 +219,17 @@
                     <option value="manual">Manual</option>
                     <option value="symbol">Symbol</option>
                     <option value="rs">RS</option>
-                    <option value="change">Chg %</option>
-                    <option value="dollarVol">$ Volume</option>
-                    <option value="volume">Volume</option>
-                    <option value="relVol">Rel Vol</option>
+                    <option value="chg">Chg %</option>
+                    <option value="fromOpen">From Open %</option>
                     <option value="atr">ATR %</option>
-                    <option value="hi52">Near 52w High</option>
+                    <option value="adr">ADR %</option>
+                    <option value="relVol">RVol</option>
+                    <option value="volume">Volume</option>
+                    <option value="dollarVol">$ Volume</option>
+                    <option value="mcap">Market Cap</option>
+                    <option value="perf5">1W %</option>
+                    <option value="dist52w">52wH %</option>
+                    <option value="price">Price</option>
                   </select>
                 </div>
               </div>
@@ -283,7 +289,7 @@
         <div id="rp-pane-alerts" class="rp-pane" hidden>
           <section id="ws-alerts-drawer" class="ws-side-drawer rp-fill-panel" aria-label="Active alerts for symbol"></section>
         </div>
-        <div id="rp-width-resizer" class="rp-width-resizer" role="separator" aria-orientation="vertical" aria-label="Resize right panel" title="Drag to resize (240–440px) · Double-click to reset"></div>
+        <div id="rp-width-resizer" class="rp-width-resizer" role="separator" aria-orientation="vertical" aria-label="Resize right panel" title="Drag to resize panel · Double-click to reset"></div>
       </aside>
 
       <!-- ═══ Far-Right Slim Icon Rail (44px, 18px stroke 1.5) ═══ -->

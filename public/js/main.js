@@ -218,6 +218,7 @@ async function boot() {
   });
   rightPanel.init();
   focusDock = new FocusDockUI({
+    api,
     onPick: pickSymbol,
     getQuotes: () => wl.quotes,
     getStats: () => wl.stats,

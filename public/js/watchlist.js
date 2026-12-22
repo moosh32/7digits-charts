@@ -8,6 +8,7 @@ import { dialog, parseTickers } from './ux.js';
 import { iconSvg } from './icons.js';
 import { logoChip } from './logos.js';
 import { snapshotStore } from './snapshot-store.js';
+import { LIST_SORT_IDS, sortChooserHTML, wireSortChooser, nextListSort, sortListRows, formatListMetric } from './list-sort.js';
 import {
   WATCHLIST_CATEGORIES,
   groupWatchlistRows,
@@ -21,13 +22,21 @@ const COLORS = [null, 'red', 'orange', 'yellow', 'green', 'blue'];
 const COLS_KEY = '7d.wl.cols.v1';
 const NAMES_KEY = '7d.wl.names.v1';
 const SORT_KEY = '7d.wl.sort.v1';
-export const WL_SORTS = Object.freeze(['manual', 'symbol', 'rs', 'change', 'relVol', 'dollarVol', 'hi52', 'volume', 'atr']);
+export const WL_SORTS = Object.freeze(['manual', 'symbol', ...LIST_SORT_IDS]);
+const WL_SORT_ALIAS = { change: 'chg', hi52: 'dist52w' };
 // w = column track width (px) at normal panel width, wn = narrow panel (<=320px).
 const COLUMNS = [
   { k: 'px', label: 'Price', title: 'Last Price', w: 60, wn: 54 },
   { k: 'chg', label: 'Chg%', title: 'Daily Change %', w: 64, wn: 58 },
+  { k: 'fromOpen', label: 'Open%', title: '% change from today\'s open', w: 64, wn: 58 },
+  { k: 'rs', label: 'RS', title: 'RS Rating (1–99)', w: 40, wn: 36 },
   { k: 'relVol', label: 'RVol', title: 'Relative Volume (vs 20-day avg)', w: 46, wn: 42 },
   { k: 'atr', label: 'ATR%', title: '14-day ATR %', w: 46, wn: 42 },
+  { k: 'adr', label: 'ADR%', title: '20-day Average Daily Range %', w: 46, wn: 42 },
+  { k: 'volume', label: 'Vol', title: 'Session share volume', w: 56, wn: 50 },
+  { k: 'dollarVol', label: '$Vol', title: 'Session dollar volume', w: 60, wn: 54 },
+  { k: 'mcap', label: 'Mkt Cap', title: 'Market capitalization', w: 68, wn: 60 },
+  { k: 'perf5', label: '1W%', title: '5-trading-day return %', w: 56, wn: 50 },
   { k: 'hi52', label: '52wH', title: 'Distance from 52-week High %', w: 52, wn: 46 },
 ];
 // 2-Line mode stacks Price over Chg% in one column.
@@ -77,7 +86,9 @@ export class WatchlistUI {
     this.showNames = loadShowNames();
     this.textFilter = '';
     this.tagFilter = '';
-    try { const s = localStorage.getItem(SORT_KEY); this.sort = WL_SORTS.includes(s) ? s : 'manual'; } catch { this.sort = 'manual'; }
+    try { const s0 = localStorage.getItem(SORT_KEY); const s = WL_SORT_ALIAS[s0] || s0; this.sort = WL_SORTS.includes(s) ? s : 'manual'; } catch { this.sort = 'manual'; }
+    try { this.sortDir = localStorage.getItem(SORT_KEY + '.dir') === 'asc' ? 'asc' : 'desc'; } catch { this.sortDir = 'desc'; }
+    this.sortOpen = false;
     this.collapsedCats = new Set();
     this._qT = null;
   }
@@ -117,7 +128,8 @@ export class WatchlistUI {
     document.getElementById('wl-filter').oninput = (e) => { this.textFilter = e.target.value.toLowerCase(); this.renderItems(); };
     const sortSel = document.getElementById('wl-sort');
     if (sortSel) sortSel.value = this.sort;
-    sortSel.onchange = (e) => { this.sort = e.target.value; try { localStorage.setItem(SORT_KEY, this.sort); } catch { /* */ } this.renderItems(); };
+    sortSel.onchange = (e) => this.setSort(e.target.value);
+    this.renderSortChooser();
     document.querySelectorAll('#wl-tags .tag-filter').forEach((b) => {
       b.classList.toggle('active', (b.dataset.tag || '') === this.tagFilter);
       b.onclick = () => { this.tagFilter = b.dataset.tag || ''; this.render(); };
@@ -156,6 +168,41 @@ export class WatchlistUI {
     box.appendChild(nb);
   }
 
+  setSort(id) {
+    if (id === 'manual' || id === 'symbol') {
+      this.sortDir = this.sort === id && this.sortDir === 'desc' ? 'asc' : 'desc';
+      this.sort = id;
+    } else {
+      const next = nextListSort(this.sort, this.sortDir, id);
+      this.sort = next.sort; this.sortDir = next.dir;
+      // Show the metric being sorted by as a clean table column.
+      const colKey = { price: 'px', dist52w: 'hi52' }[id] || id;
+      if (COLUMNS.some((c) => c.k === colKey) && !this.cols.includes(colKey)) {
+        this.cols = COLUMNS.map((c) => c.k).filter((k) => k === colKey || this.cols.includes(k));
+        try { localStorage.setItem(COLS_KEY, JSON.stringify(this.cols)); } catch { /* */ }
+        this.renderColPicker();
+      }
+    }
+    try { localStorage.setItem(SORT_KEY, this.sort); localStorage.setItem(SORT_KEY + '.dir', this.sortDir); } catch { /* */ }
+    const sortSel = document.getElementById('wl-sort');
+    if (sortSel) sortSel.value = this.sort;
+    this.renderSortChooser();
+    this.renderItems();
+  }
+
+  renderSortChooser() {
+    const box = document.getElementById('wl-sort-chooser');
+    if (!box) return;
+    box.innerHTML = sortChooserHTML({
+      sort: this.sort, dir: this.sortDir, open: this.sortOpen,
+      extra: [{ id: 'manual', label: 'Manual' }, { id: 'symbol', label: 'Symbol' }],
+    });
+    wireSortChooser(box, {
+      onToggle: () => { this.sortOpen = !this.sortOpen; this.renderSortChooser(); },
+      onPick: (id) => { this.sortOpen = false; this.setSort(id); },
+    });
+  }
+
   cell(k, item) {
     const q = this.quotes[item.symbol], st = this.stats[item.symbol];
     const sg = (v, d = 2, suf = '%') => (v == null ? '—' : (v >= 0 ? '+' : '') + v.toFixed(d) + suf);
@@ -166,6 +213,13 @@ export class WatchlistUI {
     if (k === 'chg') { const v = q?.changePct ?? st?.changePct; return `<span class="c chg num wl-cell ${v == null ? '' : v >= 0 ? 'up' : 'dn'}" data-col="chg">${sg(v)}</span>`; }
     if (k === 'relVol') { const v = st?.relVol; return `<span class="c num wl-cell ${v >= 2 ? 'up' : ''}" data-col="relVol">${v == null ? '—' : v.toFixed(1) + 'x'}</span>`; }
     if (k === 'atr') { const v = st?.atrPct; return `<span class="c num wl-cell" data-col="atr">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
+    if (k === 'fromOpen') { const v = st?.chgFromOpenPct; return `<span class="c chg num wl-cell ${v == null ? '' : v >= 0 ? 'up' : 'dn'}" data-col="fromOpen">${sg(v)}</span>`; }
+    if (k === 'rs') { const v = st?.rsRating; return `<span class="c num wl-cell" data-col="rs">${v == null ? '—' : v}</span>`; }
+    if (k === 'adr') { const v = st?.adrPct; return `<span class="c num wl-cell" data-col="adr">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
+    if (k === 'volume') { const v = q?.volume ?? st?.volume; return `<span class="c num wl-cell" data-col="volume">${formatListMetric('volume', v ?? null)}</span>`; }
+    if (k === 'dollarVol') { const v = st?.dollarVolume; return `<span class="c num wl-cell" data-col="dollarVol">${formatListMetric('dollarVol', v ?? null)}</span>`; }
+    if (k === 'mcap') { const v = st?.marketCap; return `<span class="c num wl-cell" data-col="mcap">${formatListMetric('mcap', v ?? null)}</span>`; }
+    if (k === 'perf5') { const v = st?.perf5; return `<span class="c chg num wl-cell ${v == null ? '' : v >= 0 ? 'up' : 'dn'}" data-col="perf5">${sg(v)}</span>`; }
     if (k === 'hi52') { const v = st?.distHigh52Pct; return `<span class="c num wl-cell ${st?.newHigh52 ? 'up nh' : ''}" data-col="hi52" title="${st?.newHigh52 ? 'New 52-week high' : ''}">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
     return '';
   }
@@ -176,16 +230,13 @@ export class WatchlistUI {
     let items = l.items.slice();
     if (this.tagFilter) items = items.filter((i) => i.color === this.tagFilter);
     if (this.textFilter) items = items.filter((i) => i.symbol.toLowerCase().includes(this.textFilter));
-    const q = this.quotes;
-    const chgOf = (s) => q[s]?.changePct ?? this.stats[s]?.changePct ?? -1e9;
-    if (this.sort === 'symbol') items.sort((a, b) => a.symbol.localeCompare(b.symbol));
-    else if (this.sort === 'change') items.sort((a, b) => chgOf(b.symbol) - chgOf(a.symbol));
-    else if (this.sort === 'relVol') items.sort((a, b) => (this.stats[b.symbol]?.relVol ?? -1) - (this.stats[a.symbol]?.relVol ?? -1));
-    else if (this.sort === 'atr') items.sort((a, b) => (this.stats[b.symbol]?.atrPct ?? -1) - (this.stats[a.symbol]?.atrPct ?? -1));
-    else if (this.sort === 'hi52') items.sort((a, b) => (this.stats[b.symbol]?.distHigh52Pct ?? -1e9) - (this.stats[a.symbol]?.distHigh52Pct ?? -1e9));
-    else if (this.sort === 'rs') items.sort((a, b) => (this.stats[b.symbol]?.rsRating ?? -1) - (this.stats[a.symbol]?.rsRating ?? -1));
-    else if (this.sort === 'dollarVol') items.sort((a, b) => (this.stats[b.symbol]?.dollarVolume ?? -1) - (this.stats[a.symbol]?.dollarVolume ?? -1));
-    else if (this.sort === 'volume') items.sort((a, b) => (q[b.symbol]?.volume ?? this.stats[b.symbol]?.volume ?? -1) - (q[a.symbol]?.volume ?? this.stats[a.symbol]?.volume ?? -1));
+    if (this.sort === 'symbol') {
+      items.sort((a, b) => (this.sortDir === 'asc' ? -1 : 1) * b.symbol.localeCompare(a.symbol));
+    } else if (LIST_SORT_IDS.includes(this.sort)) {
+      const merged = items.map((i) => ({ ...i, ...(this.stats[i.symbol] || {}), price: this.quotes[i.symbol]?.price ?? this.stats[i.symbol]?.price, changePct: this.quotes[i.symbol]?.changePct ?? this.stats[i.symbol]?.changePct, volume: this.quotes[i.symbol]?.volume ?? this.stats[i.symbol]?.volume }));
+      const order = new Map(sortListRows(merged, this.sort, this.sortDir).map((r, idx) => [r.symbol, idx]));
+      items.sort((a, b) => order.get(a.symbol) - order.get(b.symbol));
+    }
     return items;
   }
 

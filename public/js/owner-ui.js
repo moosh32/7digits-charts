@@ -3,6 +3,7 @@
 // click industry expands ticker+logo rows, every ticker → chart).
 import { logoChip } from './logos.js';
 import { formatPrice, formatSignedPct, formatSnapshotDate } from './metrics.js';
+import { sortChooserHTML, wireSortChooser, nextListSort, sortListRows, listSortLabel, formatListMetric, listSortValue, listMetricClass, loadSortPref, loadDirPref, savePref } from './list-sort.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -62,6 +63,9 @@ export class IndustryScannerUI {
     this.expanded = null;
     this.members = {};
     this._req = 0;
+    this.sort = loadSortPref('7d.indMembers.sort.v1');
+    this.dir = loadDirPref('7d.indMembers.dir.v1');
+    this.sortOpen = false;
   }
 
   async refresh() {
@@ -87,7 +91,7 @@ export class IndustryScannerUI {
     this.render();
     if (!this.members[name]) {
       try {
-        const res = await this.api.rotationMembers('industry', name, 80);
+        const res = await this.api.rotationMembers('industry', name, 300);
         this.members[name] = res?.members || [];
       } catch { this.members[name] = []; }
       if (this.expanded === name) this.render();
@@ -105,6 +109,7 @@ export class IndustryScannerUI {
         <span class="peers-src num">${rows.length ? `${rows.length} industries` : ''}${dateStr ? ` · ${esc(dateStr)}` : ''}</span>
       </div>
       <div class="rp-pane-sub">Strongest → weakest (RS). Click an industry for its stocks.</div>
+      <div class="ls-toolbar">${sortChooserHTML({ sort: this.sort, dir: this.dir, open: this.sortOpen })}</div>
       <div class="ind-scan-list">
         ${this.loading && !rows.length ? '<div class="rp-empty"><span>Loading industries...</span></div>'
           : this.data?.error ? `<div class="rp-empty"><span>${esc(this.data.error)}</span></div>`
@@ -122,16 +127,25 @@ export class IndustryScannerUI {
                 <div class="ind-members">
                   ${this.members[r.name] == null ? '<div class="rp-empty"><span>Loading stocks...</span></div>'
                     : !this.members[r.name].length ? '<div class="rp-empty"><span>No stocks found</span></div>'
-                    : this.members[r.name].map((m) => `
+                    : sortListRows(this.members[r.name], this.sort, this.dir).map((m) => `
                       <button type="button" class="peer-row" data-ind-sym="${esc(m.symbol)}" title="${esc(`${m.symbol} · ${m.name || ''}`)}">
                         <span class="peer-id">${logoChip(m.symbol, 'wl-logo')}<span class="peer-txt"><b>${esc(m.symbol)}</b><span class="peer-name">${esc(m.name || '')}</span></span></span>
-                        <span class="peer-vals num"><span class="peer-px">${m.price != null ? formatPrice(m.price) : '—'}</span>
-                        <span class="peer-chg ${m.chg == null ? '' : m.chg >= 0 ? 'up' : 'dn'}">${m.chg != null ? formatSignedPct(m.chg) : '—'}</span></span>
+                        <span class="peer-px num">${m.price != null ? formatPrice(m.price) : '—'}</span>
+                        <span class="peer-chg num ${listMetricClass(this.sort === 'rs' ? 'chg' : this.sort, listSortValue(m, this.sort === 'rs' ? 'chg' : this.sort))}">${formatListMetric(this.sort === 'rs' ? 'chg' : this.sort, listSortValue(m, this.sort === 'rs' ? 'chg' : this.sort))}</span>
                         <span class="peer-rs num">${m.rsRating ?? '—'}</span>
                       </button>`).join('')}
                 </div>` : ''}
             </div>`).join('')}
       </div>`;
+    wireSortChooser(box, {
+      onToggle: () => { this.sortOpen = !this.sortOpen; this.render(); },
+      onPick: (id) => {
+        const next = nextListSort(this.sort, this.dir, id);
+        this.sort = next.sort; this.dir = next.dir; this.sortOpen = false;
+        savePref('7d.indMembers.sort.v1', this.sort); savePref('7d.indMembers.dir.v1', this.dir);
+        this.render();
+      },
+    });
     box.querySelectorAll('[data-ind]').forEach((b) => { b.onclick = () => this.toggleIndustry(b.dataset.ind); });
     box.querySelectorAll('[data-ind-sym]').forEach((b) => { b.onclick = () => this.onPickSymbol(b.dataset.indSym); });
   }
