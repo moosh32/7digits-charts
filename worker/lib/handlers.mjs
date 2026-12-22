@@ -178,7 +178,7 @@ export function hSymbolInfo(params, deps) {
             exclusionReason: excl ? excl.reason : null,
             universeId: snap?.universeId || 'us-eod-legacy',
             sector: f?.sector || meta?.sector || null,
-            industry: resolveIndustry(symbol, f?.industry || meta?.industry || null),
+            industry: resolveIndustry(symbol, f?.industry || meta?.industry || null, f?.name || uniItem?.n),
             country: meta?.country || null,
             ipoYear: meta?.ipoYear || null,
             metadataSource: (f?.sector || meta?.sector) ? (snap?.metadataSource || deps.sectorMeta?.source || 'Nasdaq Screener API') : null,

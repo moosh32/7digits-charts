@@ -228,7 +228,7 @@ function rowOf(f, snap, uFeats, earningsDoc) {
         name: f.name,
         etf: Boolean(f.etf),
         sector: f.sector || null,
-        industry: resolveIndustry(f.s, f.industry),
+        industry: resolveIndustry(f.s, f.industry, f.name),
         price: r2(f.price),
         changePct: r2(f.chg),
         volume: f.vol ?? null,

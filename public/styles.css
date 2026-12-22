@@ -8049,7 +8049,20 @@ html, body, #app, #workspace-shell, #main, #center {
 .ind-scan-row{display:flex;align-items:center;gap:6px;width:100%;padding:6px 8px;background:none;border:0;border-bottom:1px solid var(--border,#1E242D);color:inherit;cursor:pointer;text-align:left;font-size:12px}
 .ind-scan-row:hover{background:var(--hover,#1C222B)}
 .ind-rank{color:var(--muted,#8B949E);width:22px;text-align:right}
-.ind-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.indp-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ind-cnt{color:var(--muted,#8B949E)}
 .ind-members{padding-left:14px;border-bottom:1px solid var(--border,#1E242D)}
 .peers-sort{flex-wrap:wrap}
+
+/* ── Indicators picker ── */
+#ind-search, #ind-import-name { width: 100%; margin: 8px 0; }
+#ind-import-code { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; resize: vertical; }
+.indp-list { max-height: 240px; overflow-y: auto; }
+.indp-cat { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .65; margin: 10px 0 4px; }
+.indp-row { display: flex; align-items: center; gap: 8px; padding: 4px 2px; }
+.indp-row:hover { background: var(--hover, rgba(127,127,127,.08)); }
+.indp-name { flex: 1; font-size: 13px; }
+.indp-kind { font-size: 11px; opacity: .6; }
+.indp-toggle.on { color: var(--up, #22c55e); border-color: var(--up, #22c55e); }
+.indp-empty { font-size: 12px; opacity: .65; padding: 6px 2px; }
+.indp-section { margin: 14px 0 4px; font-size: 13px; }

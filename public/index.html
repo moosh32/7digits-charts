@@ -67,6 +67,11 @@
           <button type="button" data-ind="volume" title="Volume">VOL</button>
         </div>
 
+        <button type="button" id="btn-indicators" class="tb-btn tb-icon-label tb-secondary" title="Indicators — choose, or paste Pine code to import">
+          <span class="ico-slot" data-icon="activity"></span>
+          <span>Indicators</span>
+        </button>
+
         <button type="button" id="btn-pine" class="tb-btn tb-icon-label tb-secondary" title="Pine Script Editor — overlay or scan">
           <span class="ico-slot" data-icon="code"></span>
           <span>Pine</span>
@@ -101,6 +106,7 @@
           <button type="button" data-ov-ind="volume">VOL</button>
         </div>
         <div class="tb-ov-sep"></div>
+        <button type="button" class="tb-ov-item" data-ov-trigger="btn-indicators">Indicators</button>
         <button type="button" class="tb-ov-item" data-ov-trigger="btn-pine">Pine Script Editor</button>
         <button type="button" class="tb-ov-item" data-ov-trigger="btn-scan">Open Screener</button>
         <button type="button" class="tb-ov-item" data-ov-trigger="btn-alerts">EOD Alerts</button>
@@ -321,6 +327,31 @@
   <div class="modal-box">
     <input id="search-input" type="text" placeholder="Search any US symbol or company name (13,274+ listed)..." autocomplete="off" aria-label="Search symbols, screens, saved scans, or plans">
     <ul id="search-results"></ul>
+  </div>
+</div>
+
+<!-- ═══ Indicators Picker Modal ═══ -->
+<div id="indicators-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="indicators-modal-title" hidden>
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h3 id="indicators-modal-title">Indicators</h3>
+      <span class="hint">Choose what to add to the chart — or paste Pine code to import your own</span>
+      <button type="button" class="icon-btn modal-close" data-close="indicators-modal" aria-label="Close">
+        <span class="ico-slot" data-icon="close"></span>
+      </button>
+    </div>
+    <input id="ind-search" type="text" placeholder="Search indicators (RSI, EMA, VWAP...)" autocomplete="off" aria-label="Search indicators">
+    <div id="indp-list" class="indp-list"></div>
+    <h4 class="indp-section">My Indicators</h4>
+    <div id="ind-my-list" class="indp-list"></div>
+    <h4 class="indp-section">Import by Code</h4>
+    <p class="hint">Describe the indicator you want, get Pine code, paste it here — it is saved to My Indicators and added to the chart.</p>
+    <input id="ind-import-name" type="text" maxlength="48" placeholder="Indicator name (optional — taken from code)" aria-label="Imported indicator name" autocomplete="off">
+    <textarea id="ind-import-code" rows="6" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="//@version=6&#10;indicator(&quot;My Indicator&quot;, overlay=true)&#10;plot(ta.ema(close, 21))" aria-label="Paste Pine indicator code"></textarea>
+    <div id="ind-error" class="err" hidden></div>
+    <div class="modal-foot">
+      <button type="button" id="ind-import-btn" class="btn-primary">Import &amp; Add to Chart</button>
+    </div>
   </div>
 </div>
 
