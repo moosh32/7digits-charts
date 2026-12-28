@@ -37,6 +37,7 @@ export function createDxlinkClient({
   let lastTickAt = null;
   let authed = false;
   let channelOpen = false;
+  let feedReady = false; // FEED_CONFIG received — subscriptions only after this
   let stopped = false;
   let connecting = false;
 
@@ -108,7 +109,7 @@ export function createDxlinkClient({
   }
 
   function syncSubscriptions() {
-    if (!authed || !channelOpen) return;
+    if (!authed || !channelOpen || !feedReady) return;
     const add = [...desired].filter((s) => !subscribed.has(s));
     const remove = [...subscribed].filter((s) => !desired.has(s));
     if (!add.length && !remove.length) return;
@@ -129,7 +130,7 @@ export function createDxlinkClient({
 
   function cleanupSocket() {
     if (keepaliveTimer) { clearIntervalImpl(keepaliveTimer); keepaliveTimer = null; }
-    authed = false; channelOpen = false; subscribed = new Set();
+    authed = false; channelOpen = false; feedReady = false; subscribed = new Set();
     if (ws) { try { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; ws.close(); } catch { /* */ } ws = null; }
   }
 
@@ -175,6 +176,11 @@ export function createDxlinkClient({
           acceptEventFields: { Quote: QUOTE_FIELDS, Trade: TRADE_FIELDS },
         });
         setState(lastTickAt && now() - lastTickAt < 10000 ? 'live' : 'idle');
+        // Subscriptions wait for FEED_CONFIG: sending FEED_SUBSCRIPTION
+        // before the feed is configured silently drops the initial batch
+        // (observed live 2026-12-28: only later-added symbols ticked).
+      } else if (msg.type === 'FEED_CONFIG' && msg.channel === 1) {
+        feedReady = true;
         syncSubscriptions();
       } else if (msg.type === 'FEED_DATA') {
         parseCompact(msg.data);

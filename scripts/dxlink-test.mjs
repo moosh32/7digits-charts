@@ -55,6 +55,7 @@ function handshake(ws) {
   ws.emit({ type: 'AUTH_STATE', channel: 0, state: 'UNAUTHORIZED' });
   ws.emit({ type: 'AUTH_STATE', channel: 0, state: 'AUTHORIZED' });
   ws.emit({ type: 'CHANNEL_OPENED', channel: 1 });
+  ws.emit({ type: 'FEED_CONFIG', channel: 1 });
 }
 
 // 1. Handshake order + subscription payload

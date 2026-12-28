@@ -339,6 +339,13 @@ export class WatchlistUI {
       const syms = [...new Set(wlStore.lists.flatMap((x) => (x.items || []).map((i) => i.symbol)))].slice(0, 100);
       const st = await api.wlStats(syms).catch(() => ({}));
       const canon = snapshotStore.ingestStats(st || {});
+      // Preserve live DXLink prices across the EOD poll (never overwrite a
+      // fresh tick with a stale snapshot price).
+      for (const [sym, q] of Object.entries(this.quotes || {})) {
+        if (q?.source === 'DXLink' && typeof q.price === 'number') {
+          canon[sym] = { ...(canon[sym] || {}), price: q.price, source: 'DXLink', asOf: q.asOf };
+        }
+      }
       this.quotes = canon;
       this.stats = st || {};
       this.renderItems();

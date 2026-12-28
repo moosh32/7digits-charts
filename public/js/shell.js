@@ -343,7 +343,9 @@ export class PlatformShell {
     const railDot = document.getElementById('rail-freshness-dot');
     const railBtn = document.getElementById('rail-freshness');
     if (railDot) railDot.className = `status-dot dot-${f.status}`;
-    if (railBtn) railBtn.title = `Data status: ${f.label} · ${f.reason}`;
+    if (railBtn) railBtn.title = (this.liveState && this.liveState !== 'eod')
+      ? `Live quotes: DXLink ${this.liveState} · EOD snapshot: ${f.label}`
+      : `Data status: ${f.label} · ${f.reason}`;
 
     // 2. Topbar compact freshness pill (always visible, never stale-as-fresh; click toggles freshness detail banner)
     const pill = document.getElementById('freshness-pill');
