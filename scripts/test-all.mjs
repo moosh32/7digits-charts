@@ -12,6 +12,7 @@ const SUITES = [
   { name: 'screener-pro', file: 'screener-pro-test.mjs' },
   { name: 'themes', file: 'themes-test.mjs' },
   { name: 'calendar', file: 'calendar-test.mjs' },
+  { name: 'session-guard', file: 'session-guard-test.mjs' },
   { name: 'market-env', file: 'market-env-test.mjs' },
   { name: 'breadth', file: 'breadth-test.mjs' },
   { name: 'plans', file: 'plans-test.mjs' },

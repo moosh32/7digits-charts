@@ -81,20 +81,28 @@ const macroDoc = JSON.parse(fs.readFileSync(new URL('../data/macro-calendar.json
 ok('real macro-calendar.json has >= 100 US events from Nasdaq Economic Calendar',
   macroDoc.source === 'Nasdaq Economic Calendar' && macroDoc.usEvents >= 100 && macroDoc.highImpactCount >= 5,
   `us=${macroDoc.usEvents} high=${macroDoc.highImpactCount}`);
-const dec22 = (macroDoc.byDate['2026-12-22'] || []).map((e) => e.eventName).join(' | ');
-ok('ET date offset verified: CB Consumer Confidence appears on Tuesday 2026-12-22',
-  /Consumer Confidence/i.test(dec22),
-  dec22.slice(0, 120));
+// ET alignment, window-relative (never pinned to one release date: the refresh
+// window rolls daily, so a fixed event/date assertion breaks every refresh).
+const macroKeys = Object.keys(macroDoc.byDate).sort();
+const misaligned = macroKeys.flatMap((k) => (macroDoc.byDate[k] || [])
+  .filter((e) => e.date && e.date !== k).map((e) => `${k}:${e.eventName}:${e.date}`));
+ok('ET date alignment: every event sits under its own ET date key, window ordered',
+  macroKeys.length >= 10 && misaligned.length === 0
+  && macroKeys[0] >= macroDoc.windowStart && macroKeys[macroKeys.length - 1] <= macroDoc.windowEnd,
+  misaligned.slice(0, 3).join(' | '));
 
-// 4. Real committed market-holidays.json
+// 4. Real committed market-holidays.json (year-relative, not pinned to 2026)
 const holDoc = JSON.parse(fs.readFileSync(new URL('../data/market-holidays.json', import.meta.url), 'utf8'));
-const dec24 = holDoc.items.find((h) => h.date === '2026-12-24');
-const dec25 = holDoc.items.find((h) => h.date === '2026-12-25');
-ok('real market-holidays.json marks 2026-12-24 Early Close & 2026-12-25 Closed',
-  dec24?.earlyClose === true && dec25?.closed === true,
-  JSON.stringify({ dec24, dec25 }));
+const christmas = holDoc.items.filter((h) => h.date.endsWith('-12-25'));
+const earlyCloses = holDoc.items.filter((h) => h.earlyClose === true);
+ok('real market-holidays.json marks Christmas Closed & has Early Close days',
+  christmas.length >= 1 && christmas.every((h) => h.closed === true) && earlyCloses.length >= 1,
+  JSON.stringify({ christmas, earlyCloses: earlyCloses.slice(0, 2) }));
+const holAsOf = String(holDoc.asOf || '').slice(0, 10);
+const nextHol = holDoc.items.filter((h) => h.date > holAsOf).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
 ok('getUpcomingHolidays filters to future dates',
-  getUpcomingHolidays(holDoc, '2026-12-20', 5)[0]?.date === '2026-12-24');
+  !nextHol || getUpcomingHolidays(holDoc, holAsOf, 5)[0]?.date === nextHol.date,
+  `asOf=${holAsOf} next=${nextHol?.date}`);
 
 // 5. Real committed treasury-yields.json
 const trDoc = JSON.parse(fs.readFileSync(new URL('../data/treasury-yields.json', import.meta.url), 'utf8'));

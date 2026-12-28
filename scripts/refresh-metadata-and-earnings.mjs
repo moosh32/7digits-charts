@@ -28,10 +28,25 @@ function parseMoney(s) {
   return Number.isFinite(n) ? n : 0;
 }
 
+// Nasdaq API intermittently times out (killed the 2026-12-23 refresh).
+// Retry with backoff before giving up; caller keeps last-good on failure.
+async function fetchWithRetry(url, { tries = 3, timeoutMs = 30000 } = {}) {
+  let lastErr;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
+      if (r.ok) return r;
+      lastErr = new Error(`HTTP ${r.status}`);
+      if (r.status < 500 && r.status !== 429) break;
+    } catch (e) { lastErr = e; }
+    if (i < tries - 1) await new Promise((res) => setTimeout(res, 2000 * (i + 1)));
+  }
+  throw lastErr;
+}
+
 async function fetchSectorMetadata() {
   const url = 'https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0&download=true';
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw new Error(`Nasdaq screener HTTP ${r.status}`);
+  const r = await fetchWithRetry(url);
   const j = await r.json();
   const rows = j?.data?.rows || [];
   const bySymbol = {};
@@ -96,11 +111,7 @@ async function fetchEarningsCalendar() {
 
   for (const dt of dates) {
     try {
-      const r = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${dt}`, {
-        headers: { 'User-Agent': UA, Accept: 'application/json' },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!r.ok) { failedDates++; continue; }
+      const r = await fetchWithRetry(`https://api.nasdaq.com/api/calendar/earnings?date=${dt}`, { tries: 2, timeoutMs: 15000 });
       const j = await r.json();
       const rows = j?.data?.rows || [];
       if (!rows.length) continue;

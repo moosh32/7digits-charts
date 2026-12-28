@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, '..');
 const DATA_DIR = path.join(ROOT, 'data');
 const DRY_RUN = process.argv.includes('--dry-run');
 
-function runStep(label, scriptRel, args = []) {
+function runStep(label, scriptRel, args = [], { optional = false, lastGoodFiles = [] } = {}) {
   const full = path.join(ROOT, scriptRel);
   console.log(`\n==> [${label}] node ${scriptRel} ${args.join(' ')}`);
   if (DRY_RUN) {
@@ -31,6 +31,15 @@ function runStep(label, scriptRel, args = []) {
   }
   const res = spawnSync(process.execPath, [full, ...args], { stdio: 'inherit', cwd: ROOT });
   if (res.status !== 0) {
+    // Auxiliary feeds (metadata/macro/COT) must not block the core snapshot:
+    // a Nasdaq timeout on 2026-12-23 froze everything. Continue loudly on
+    // last-good data; the snapshot + size-gate steps stay fatal.
+    const haveLastGood = lastGoodFiles.length > 0
+      && lastGoodFiles.every((f) => fs.existsSync(path.join(DATA_DIR, f)));
+    if (optional && haveLastGood) {
+      console.warn(`WARNING: step "${label}" failed (exit ${res.status}) — continuing on last-good ${lastGoodFiles.join(', ')} (stale, labeled by its own asOf).`);
+      return;
+    }
     throw new Error(`Step "${label}" failed with exit code ${res.status} — aborting loudly (last-good assets preserved).`);
   }
 }
@@ -101,9 +110,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!Array.isArray(uni) || uni.length < 10000) throw new Error(`Invalid universe.json count: ${uni?.length}`);
     console.log(`OK universe.json: ${uni.length.toLocaleString('en-US')} US symbols`);
 
-    runStep('metadata & earnings', 'scripts/refresh-metadata-and-earnings.mjs');
-    runStep('macro, holidays & yields', 'scripts/refresh-macro-and-holidays.mjs');
-    runStep('CFTC COT & macro series', 'scripts/refresh-cot-and-macro.mjs');
+    runStep('metadata & earnings', 'scripts/refresh-metadata-and-earnings.mjs', [],
+      { optional: true, lastGoodFiles: ['sector-metadata.json', 'earnings.json'] });
+    runStep('macro, holidays & yields', 'scripts/refresh-macro-and-holidays.mjs', [],
+      { optional: true, lastGoodFiles: ['macro-calendar.json', 'market-holidays.json', 'treasury-yields.json'] });
+    runStep('CFTC COT & macro series', 'scripts/refresh-cot-and-macro.mjs', [],
+      { optional: true, lastGoodFiles: ['cot.json', 'macro-series.json'] });
     runStep('full-universe 6Y snapshot & index bars', 'scripts/refresh-full-universe-snapshot.mjs');
     updateBreadthHistory();
     updateRotationHistory();

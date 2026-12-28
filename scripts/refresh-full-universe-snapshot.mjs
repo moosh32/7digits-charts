@@ -13,6 +13,7 @@ import { computeFeatures } from '../worker/lib/features.mjs';
 import { SNAP_VERSION, CANONICAL_UNIVERSE_ID, summarizeExclusions } from '../worker/lib/scan-engine.mjs';
 import { setSnapshotProvider } from '../server/scans/snapshot-provider.mjs';
 import { listScanners, runScanner } from '../server/scans/definitions.mjs';
+import { dropIncompleteSessionBars } from '../worker/lib/session-guard.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -62,7 +63,10 @@ async function fetchYahooDaily(symbol) {
         bars.push({ time: ts[k] * 1000, open: o, high: h, low: l, close: c, volume: v });
       }
       const etf = res?.meta?.instrumentType === 'ETF';
-      return { bars, etf, reason: bars.length ? null : 'no_bars' };
+      // Mid-session refresh (delayed cron): today's partial bar must not enter
+      // the EOD snapshot — it collapses dollarVolume universe-wide.
+      const settled = dropIncompleteSessionBars(bars);
+      return { bars: settled, etf, reason: settled.length ? null : 'no_bars' };
     } catch (e) {
       lastReason = `fetch_error:${e.name || 'network'}`;
     }
@@ -122,12 +126,8 @@ let freshCount = 0;
 
 console.log(`Refreshing FULL listed common-stock universe (${listedStocks.length} symbols, 6Y range, NO price/mcap cuts)...`);
 const tStart = Date.now();
-await pool(listedStocks, 28, async (u) => {
+async function ingestStock(u) {
   const res = await fetchYahooDaily(u.s);
-  done++;
-  if (done % 1000 === 0 || done === listedStocks.length) {
-    console.log(`  stocks ${done}/${listedStocks.length} (${Math.round((Date.now() - tStart) / 1000)}s)...`);
-  }
   if (!res.bars.length) {
     exclusions[u.s] = { reason: res.reason || 'no_bars', type: 'stock' };
     return;
@@ -151,8 +151,25 @@ await pool(listedStocks, 28, async (u) => {
     return;
   }
   feats[u.s] = f;
+  delete exclusions[u.s];
   freshCount++;
+}
+await pool(listedStocks, 28, async (u) => {
+  await ingestStock(u);
+  done++;
+  if (done % 1000 === 0 || done === listedStocks.length) {
+    console.log(`  stocks ${done}/${listedStocks.length} (${Math.round((Date.now() - tStart) / 1000)}s)...`);
+  }
 });
+// Retry transient fetch errors once at low concurrency — a single timeout on
+// a mega-cap (NVDA) otherwise drops it from the universe and fails parity gates.
+const retryStocks = listedStocks.filter((u) => String(exclusions[u.s]?.reason || '').startsWith('fetch_error'));
+if (retryStocks.length) {
+  console.log(`Retrying ${retryStocks.length} fetch_error stocks at low concurrency...`);
+  await pool(retryStocks, 8, ingestStock);
+  const stillOut = retryStocks.filter((u) => !feats[u.s]).length;
+  console.log(`Retry recovered ${retryStocks.length - stillOut}/${retryStocks.length} stocks`);
+}
 
 const listedStockSet = new Set(listedStocks.map((u) => u.s));
 const extraOldStocks = Object.keys(oldSnap.feats || {}).filter((s) => !listedStockSet.has(s));
