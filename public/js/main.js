@@ -27,7 +27,7 @@ import { snapshotStore } from './snapshot-store.js';
 import { themeStore } from './theme-store.js';
 import { ThemeSwitcherPopover } from './theme-ui.js';
 import { installA11yGuard } from './a11y-guard.js';
-import { ChartToolsUI } from './chart-tools.js';
+import { ChartToolsUI, extHoursOn } from './chart-tools.js';
 import { createDxlinkClient } from './dxlink-client.js';
 import { formatCountdown } from './live-candle.js';
 import { deriveLiveMetrics, alertCrossed } from './live-surface.js';
@@ -268,7 +268,7 @@ async function boot() {
     el.classList.add(dir > 0 ? 'tick-up' : 'tick-dn');
     setTimeout(() => el.classList.remove('tick-up', 'tick-dn'), 350);
   };
-  dxlink = createDxlinkClient({ fetchQuoteToken: () => api.tastyQuoteToken() });
+  dxlink = createDxlinkClient({ fetchQuoteToken: () => api.tastyQuoteToken(), extendedHours: extHoursOn() });
   dxlink.onState((state) => shell.setLiveState(state));
   const lastDayVolume = {}; // symbol -> cumulative dayVolume, for bar volume delta
   const lastLiveTickAt = {}; // symbol -> ms of last DXLink tick (chip freshness guard)
@@ -285,17 +285,26 @@ async function boot() {
       const merged = { ...st0 };
       for (const k of ['price','change','volume','bid','ask','dayOpen','dayHigh','dayLow','prevClose'])
         if (tick[k] != null) merged[k] = tick[k];
+      // Per-event timestamps stay separate: Last (Trade), Bid/Ask (Quote),
+      // prints (TimeAndSale) — the chip labels each honestly.
+      for (const k of ['tradeAt','quoteAt','summaryAt','printAt','eth'])
+        if (tick[k] != null) merged[k] = tick[k];
       liveState[tick.symbol] = merged;
+      // Forming candle from real prints: every TimeAndSale print moves the
+      // candle and adds its size to bar volume. Trade is conflated, so it
+      // only paints the candle (no volume) when no print arrived this frame.
+      const prints = Array.isArray(tick.prints) ? tick.prints : [];
+      if (prints.length) {
+        for (const p of prints) {
+          try { c7?.applyLiveTick(tick.symbol, p.price, p.at || Date.now(), p.size); } catch { /* chart not ready */ }
+        }
+        if (typeof merged.price !== 'number') merged.price = prints[prints.length - 1].price;
+      }
       if (typeof merged.price !== 'number') continue; // Quote/Summary-only: stored, paints on next Trade
       const price = merged.price;
-      let volDelta = null;
-      if (typeof tick.volume === 'number') {
-        const prevVol = lastDayVolume[tick.symbol];
-        if (typeof prevVol === 'number' && tick.volume >= prevVol) volDelta = tick.volume - prevVol;
-        lastDayVolume[tick.symbol] = tick.volume;
-      }
-      if (typeof tick.price === 'number') {
-        try { c7?.applyLiveTick(tick.symbol, price, tick.at || Date.now(), volDelta); } catch { /* chart not ready */ }
+      if (typeof tick.volume === 'number') lastDayVolume[tick.symbol] = tick.volume;
+      if (!prints.length && typeof tick.price === 'number') {
+        try { c7?.applyLiveTick(tick.symbol, price, tick.tradeAt || tick.at || Date.now(), null); } catch { /* chart not ready */ }
       }
       const prev = wl.quotes[tick.symbol]?.price;
       const dir = typeof prev === 'number' ? Math.sign(price - prev) : 0;
@@ -381,7 +390,18 @@ async function boot() {
             q.textContent = ` ${formatPrice(m.bid)}×${formatPrice(m.ask)}`;
             chip.append(q);
           }
-          chip.title = `DXLink live${m.spread != null ? ` · spread ${m.spread.toFixed(2)}` : ''}${m.dayOpen != null ? ` · O ${formatPrice(m.dayOpen)} H ${formatPrice(m.dayHigh)} L ${formatPrice(m.dayLow)}` : ''}`;
+          const asOfMs = merged.printAt || merged.tradeAt || tick.at;
+          if (asOfMs) {
+            const t = document.createElement('span');
+            t.className = 'chip-asof';
+            t.textContent = ` ${new Date(asOfMs).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour12: false })} ET`;
+            chip.append(t);
+          }
+          chip.title = `DXLink live · Last ${formatPrice(price)}${merged.eth ? ' (extended hours)' : ''}`
+            + `${m.bid != null && m.ask != null ? ` · Bid ${formatPrice(m.bid)} × Ask ${formatPrice(m.ask)}` : ''}`
+            + `${m.spread != null ? ` · spread ${m.spread.toFixed(2)}` : ''}`
+            + `${asOfMs ? ` · as of ${new Date(asOfMs).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour12: false })} ET` : ''}`
+            + `${m.dayOpen != null ? ` · O ${formatPrice(m.dayOpen)} H ${formatPrice(m.dayHigh)} L ${formatPrice(m.dayLow)}` : ''}`;
           flash(s, dir);
         }
       }
@@ -397,7 +417,8 @@ async function boot() {
     }
   });
   dxlink.subscribe(liveSymbols());
-  setInterval(() => dxlink.subscribe(liveSymbols()), 30000);
+  setInterval(() => { dxlink.subscribe(liveSymbols()); dxlink.setExtendedHours(extHoursOn()); }, 30000);
+  setInterval(() => dxlink.setExtendedHours(extHoursOn()), 2000); // EXT toggle → TradeETH promptly
   // Bar-close countdown next to the quote chip (1s pulse, ET session).
   const paintCountdown = () => {
     const el = $('bar-countdown');
