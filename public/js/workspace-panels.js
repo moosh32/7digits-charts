@@ -194,7 +194,7 @@ export class FocusDockUI {
                 <b>${esc(it.symbol)}</b>
               </span>
               <span class="fd-px num">${px != null ? formatPrice(px) : '—'}</span>
-              <span class="fd-chg num ${listMetricClass(metricId, mv)}">${formatListMetric(metricId, mv)}</span>
+              <span class="fd-chg num ${listMetricClass(metricId, mv)}" data-metric="${metricId}">${formatListMetric(metricId, mv)}</span>
             </li>
           `;
         }).join('')}

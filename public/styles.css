@@ -7923,10 +7923,6 @@ html, body, #app, #workspace-shell, #main, #center {
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .swing-hud-tr,
-  .swing-hud-br {
-    right: 68px !important;
-  }
   #tf-bar::-webkit-scrollbar { display: none; }
   .fp-label,
   .fp-sep,

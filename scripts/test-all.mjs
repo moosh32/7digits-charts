@@ -38,6 +38,7 @@ const SUITES = [
   { name: 'tastytrade', file: 'tastytrade-test.mjs' },
   { name: 'dxlink', file: 'dxlink-test.mjs' },
   { name: 'live-candle', file: 'live-candle-test.mjs' },
+  { name: 'chart-zoom-hud', file: 'chart-zoom-hud-test.mjs' },
 ];
 
 let passed = 0;

@@ -9,7 +9,8 @@
 import { Vela, drawingTypes } from '@luxalgo/vela';
 import { PineEngine } from '@luxalgo/vela-pinets';
 import { iconSvg } from './icons.js';
-import { computeSwingHudMetrics, buildPlanOverlayPine } from './swing-hud.js';
+import { computeSwingHudMetrics, buildPlanOverlayPine, normalizeHudSettings, DEFAULT_HUD_SETTINGS, HUD_ROW_KEYS } from './swing-hud.js';
+import { visibleRangeForBars, shiftRangeByBar, barIntervalMs, isScrolledAway } from './chart-view.js';
 import { formatPrice, formatCompact, formatSnapshotDate, getUsMarketSession } from './metrics.js';
 import { themeStore, buildVelaTheme } from './theme-store.js';
 import { INDICATOR_BY_ID } from './indicators.js';
@@ -45,7 +46,8 @@ export class Chart7D {
     this.pineReady = false;
     this.statusEl = document.getElementById('chart-status');
     this.onDrawingsChange = null;
-    this.cursorPrice = null; this.cursorTime = null; this.bars = []; this.symbol = null;
+    this.cursorPrice = null; this.cursorTime = null; this.bars = []; this.symbol = null; this.timeframe = 'D';
+    this.userAway = false; this.viewToken = 0;
     this.priceStyle = 'candles';
   }
 
@@ -56,7 +58,7 @@ export class Chart7D {
   }
 
   async create(symbol, timeframe, bars, { priceStyle = 'candles' } = {}) {
-    this.symbol = symbol; this.bars = bars || [];
+    this.symbol = symbol; this.timeframe = timeframe; this.bars = bars || []; this.userAway = false;
     if (this.chart) this.chart.destroy();
     this.indHandles = {};
     this.planHandle = null;
@@ -83,7 +85,46 @@ export class Chart7D {
       }
     } catch { /* Alt+A falls back to manual entry */ }
     this.chart.resize();
+    try {
+      const r = this.chart.renderer;
+      if (r && typeof r.onViewportChange === 'function') {
+        r.onViewportChange(() => {
+          try {
+            const vr = typeof r.getVisibleRange === 'function' ? r.getVisibleRange() : null;
+            const last = this.bars[this.bars.length - 1];
+            if (vr && last) this.userAway = isScrolledAway(vr, last.time);
+          } catch { /* keep last state */ }
+        });
+      }
+    } catch { /* follow-last simply stays on */ }
+    this.applyDefaultView();
   }
+
+  // Professional default framing on load / symbol / timeframe change only.
+  // Vela renderer.setVisibleRange({from,to} epoch-ms) verified in compiled
+  // chunk (same renderer surface as updateBar/applyConfig); guarded so a
+  // Vela change degrades to its own default zoom, never a crash. Retried a
+  // few frames because pane width can be 0 on first mount.
+  applyDefaultView() {
+    const token = ++this.viewToken;
+    const range = visibleRangeForBars(this.bars, this.timeframe);
+    if (!range) return false;
+    const attempt = (left) => {
+      if (token !== this.viewToken || !this.chart) return;
+      try {
+        const r = this.chart.renderer;
+        if (r && typeof r.setVisibleRange === 'function') {
+          r.setVisibleRange({ ...range });
+          this.userAway = false;
+          return;
+        }
+      } catch (e) { console.warn('default view failed', e); return; }
+      if (left > 0) setTimeout(() => attempt(left - 1), 60);
+    };
+    attempt(4);
+    return true;
+  }
+  resetView() { return this.applyDefaultView(); }
 
   setTheme(velaTheme) {
     try {
@@ -137,7 +178,9 @@ export class Chart7D {
   }
 
   async setMarket(symbol, timeframe, bars) {
+    this.symbol = symbol; this.timeframe = timeframe; this.bars = bars || []; this.userAway = false;
     await this.chart.setMarket({ symbol, timeframe, data: bars });
+    this.applyDefaultView();
     await this.resolveNatives();
     const keys = Object.keys(this.indHandles);
     this.indHandles = {};
@@ -251,6 +294,13 @@ export class Chart7D {
     try {
       const r = this.chart.renderer;
       if (r && typeof r.updateBar === 'function') r.updateBar({ ...res.bar });
+      // Follow the live edge on rollover unless the user scrolled away;
+      // shift preserves their exact zoom span.
+      if (res.rolled && !this.userAway && r
+        && typeof r.getVisibleRange === 'function' && typeof r.setVisibleRange === 'function') {
+        const shifted = shiftRangeByBar(r.getVisibleRange(), barIntervalMs(this.bars, timeframe));
+        if (shifted) r.setVisibleRange(shifted);
+      }
     } catch (e) { console.warn('live candle update failed', e); }
     return res;
   }
@@ -272,47 +322,72 @@ function tfLabel(tf) {
   return tf === '60' ? '1h' : (isNaN(+tf) ? tf : tf + 'm');
 }
 
-function renderHudBlock(hud, activePlans) {
+// ── Swing HUD: one compact draggable panel, top-left by default ──
+const HUD_LS_KEY = '7d.swingHud.v1';
+let hudSettingsCache = null;
+function loadHudSettings() {
+  if (hudSettingsCache) return hudSettingsCache;
+  try { hudSettingsCache = normalizeHudSettings(JSON.parse(localStorage.getItem(HUD_LS_KEY) || 'null')); }
+  catch { hudSettingsCache = normalizeHudSettings(null); }
+  return hudSettingsCache;
+}
+function saveHudSettings(next) {
+  hudSettingsCache = normalizeHudSettings(next);
+  try { localStorage.setItem(HUD_LS_KEY, JSON.stringify(hudSettingsCache)); } catch { /* private mode */ }
+  return hudSettingsCache;
+}
+const HUD_ROW_LABELS = { adr: 'ADR%', lod: 'LoD dist.', dvol: '$ Vol avg / Cur', atrMult: 'ATR mult', pctMa: '% from MA', atrPct: 'ATR%', plans: 'Plan tags', source: 'Source line' };
+
+function renderHudBlock(hud, activePlans, settings, ui = {}) {
+  const rows = settings.rows;
+  const per = hud.periods || { ema: 20, atr: 14, adr: 20, vol: 50 };
   const mRow = (label, m) => {
     const isPend = m.status === 'pending';
-    const cls = isPend ? 'hud-pending' : (m.value != null && label.includes('from') ? (m.value >= 0 ? 'up' : 'dn') : '');
+    const cls = isPend ? 'hud-pending' : (m.value != null && (label.includes('from') || label.includes('mult')) ? (m.value >= 0 ? 'up' : 'dn') : '');
     const tip = isPend ? m.reason : `${m.source || 'Data'}${m.asOf ? ' · ' + formatSnapshotDate(m.asOf) : ''}`;
     return `<div class="hud-row" title="${esc(tip)}"><span class="hud-k">${esc(label)}</span><span class="hud-v num ${cls}">${esc(m.formatted)}</span></div>`;
   };
-
   const dvolCur = hud.currentDollarVolume;
   const dvol50 = hud.avgDollarVolume50;
-  const dvolTip = dvol50.status === 'pending'
-    ? dvol50.reason
-    : `50d Avg: ${dvol50.formatted} · Cur: ${dvolCur.formatted} (${dvol50.source})`;
-
-  const srcBadge = hud.asOf
-    ? `${hud.source} · ${formatSnapshotDate(hud.asOf)}`
-    : `${hud.source}`;
-
-  const planBadges = (activePlans || []).slice(0, 2).map((p) => {
-    const dir = p.direction === 'short' ? 'SHORT' : 'LONG';
-    const t1 = Array.isArray(p.targets) && p.targets.length ? ` · T1 ${formatPrice(Number(p.targets[0]))}` : '';
-    return `<div class="hud-plan-tag num"><span class="dir-${p.direction}">${dir}</span> Trig ${formatPrice(Number(p.entry))} · Stop ${formatPrice(Number(p.stop))}${esc(t1)}</div>`;
+  const srcBadge = hud.asOf ? `${hud.source} · ${formatSnapshotDate(hud.asOf)}` : `${hud.source}`;
+  const planBadges = (activePlans || []).slice(0, 2).map((pl) => {
+    const dir = pl.direction === 'short' ? 'SHORT' : 'LONG';
+    const t1 = Array.isArray(pl.targets) && pl.targets.length ? ` · T1 ${formatPrice(Number(pl.targets[0]))}` : '';
+    return `<div class="hud-plan-tag num"><span class="dir-${pl.direction}">${dir}</span> Trig ${formatPrice(Number(pl.entry))} · Stop ${formatPrice(Number(pl.stop))}${esc(t1)}</div>`;
   }).join('');
 
+  const body = settings.collapsed ? '' : `
+    <div class="hud-body">
+      ${rows.adr ? mRow(`ADR% (${per.adr}d)`, hud.adrPct20) : ''}
+      ${rows.lod ? mRow('LoD dist.', hud.lodDistPct) : ''}
+      ${rows.dvol ? `<div class="hud-row" title="${esc(dvol50.status === 'pending' ? dvol50.reason : `${per.vol}d Avg: ${dvol50.formatted} · Cur: ${dvolCur.formatted} (${dvol50.source})`)}"><span class="hud-k">$ Vol ${per.vol}d / Cur</span><span class="hud-v num ${dvol50.status === 'pending' ? 'hud-pending' : ''}">${esc(dvol50.formatted)} / ${esc(dvolCur.formatted)}</span></div>` : ''}
+      ${rows.atrMult ? mRow(`ATR mult (${hud.maLabel})`, hud.atrMultipleFromMa) : ''}
+      ${rows.pctMa ? mRow(`% from ${hud.maLabel}`, hud.pctFromMa) : ''}
+      ${rows.atrPct ? mRow(`ATR% (${per.atr})`, hud.atrPct14) : ''}
+      ${rows.plans ? planBadges : ''}
+      ${rows.source ? `<div class="hud-src num">${esc(srcBadge)}</div>` : ''}
+    </div>`;
+
+  const settingsPop = ui.settingsOpen ? `
+    <div class="hud-settings" data-hud-settings>
+      <label>EMA <input type="number" min="2" max="200" step="1" value="${settings.emaPeriod}" data-hud-num="emaPeriod"></label>
+      <label>ATR <input type="number" min="2" max="200" step="1" value="${settings.atrPeriod}" data-hud-num="atrPeriod"></label>
+      <label>ADR <input type="number" min="2" max="200" step="1" value="${settings.adrPeriod}" data-hud-num="adrPeriod"></label>
+      <label>$Vol <input type="number" min="2" max="200" step="1" value="${settings.volPeriod}" data-hud-num="volPeriod"></label>
+      <div class="hud-set-rows">${HUD_ROW_KEYS.map((k) => `<label class="hud-check"><input type="checkbox" data-hud-row="${k}" ${rows[k] ? 'checked' : ''}> ${HUD_ROW_LABELS[k]}</label>`).join('')}</div>
+      <button type="button" class="hud-reset" data-hud-reset>Reset position &amp; values</button>
+    </div>` : '';
+
+  const posStyle = settings.pos ? `left:${settings.pos.x}px;top:${settings.pos.y}px` : '';
   return `
-    <div class="swing-hud-tr">
-      ${mRow('ADR% (20d)', hud.adrPct20)}
-      ${mRow('LoD dist.', hud.lodDistPct)}
-      <div class="hud-row" title="${esc(dvolTip)}">
-        <span class="hud-k">$ Vol 50d / Cur</span>
-        <span class="hud-v num ${dvol50.status === 'pending' ? 'hud-pending' : ''}">${esc(dvol50.formatted)} / ${esc(dvolCur.formatted)}</span>
-      </div>
-      ${planBadges}
+  <div class="swing-hud${settings.collapsed ? ' collapsed' : ''}" style="${posStyle}" data-hud-panel>
+    <div class="hud-head" data-hud-drag title="Drag to move">
+      <span class="hud-grip" aria-hidden="true">::</span><span class="hud-title">Swing</span>
+      <button type="button" class="hud-btn" data-hud-gear title="HUD settings" aria-label="HUD settings">${iconSvg('settings', { size: 12 })}</button>
+      <button type="button" class="hud-btn" data-hud-collapse title="${settings.collapsed ? 'Show HUD' : 'Hide HUD rows'}" aria-label="Toggle HUD">${iconSvg(settings.collapsed ? 'chevronRight' : 'chevronDown', { size: 12 })}</button>
     </div>
-    <div class="swing-hud-br">
-      ${mRow(`ATR mult (${hud.maLabel})`, hud.atrMultipleFromMa)}
-      ${mRow(`% from ${hud.maLabel}`, hud.pctFromMa)}
-      ${mRow('ATR% (14)', hud.atrPct14)}
-      <div class="hud-src num">${esc(srcBadge)}</div>
-    </div>
-  `;
+    ${body}${settingsPop}
+  </div>`;
 }
 
 // Multi-pane Workspace Pro host. Existing tools always address the selected Chart7D.
@@ -355,7 +430,6 @@ export class Layout7D {
       .cell-count {font-size:11px;font-family:var(--mono);color:var(--subtle);margin-left:auto;white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums}
       @media(max-width:1360px){.cell-session-tag{display:none}.cell-head button{padding:2px 5px;font-size:11px}}
       #chart[data-layout="2h"] .cell-ohlc,#chart[data-layout="4"] .cell-ohlc {display:none}
-      #chart[data-layout="2h"] .swing-hud-tr,#chart[data-layout="4"] .swing-hud-tr {top:6px;right:64px;padding:0;gap:2px}
       #chart[data-layout="2h"] .hud-row,#chart[data-layout="4"] .hud-row {font-size:11px;gap:8px}
       .cell-canvas {flex:1;min-height:0;position:relative;overflow:hidden;background:var(--bg)}
       .chart-watermark {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;user-select:none;z-index:4;font-family:inherit;font-weight:600;letter-spacing:0.06em;color:var(--watermark);line-height:1;text-align:center}
@@ -368,24 +442,36 @@ export class Layout7D {
       .cell-empty-overlay b {color:var(--text);font-size:13px;font-weight:600}
       .cell-empty-overlay span {color:var(--muted);font-size:12px;max-width:440px;line-height:1.45}
       .swing-hud-layer {position:absolute;inset:0;pointer-events:none;z-index:6}
-      .swing-hud-tr,.swing-hud-br {position:absolute;right:68px;display:flex;flex-direction:column;gap:2px;padding:0;background:transparent;border:none;font-family:var(--mono);font-variant-numeric:tabular-nums;text-shadow:var(--hud-shadow);pointer-events:none}
-      .swing-hud-tr {top:8px}
-      .swing-hud-br {bottom:32px;background:var(--hud-scrim,rgba(0,0,0,0.72));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:6px 10px;border-radius:var(--radius,4px);border:1px solid var(--border)}
-      .hud-row {display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:11px;line-height:1.3;font-weight:400;pointer-events:auto}
-      .hud-k {color:var(--muted)}
-      .hud-v {color:var(--text);font-weight:500;text-align:right}
+      .swing-hud {position:absolute;left:8px;top:8px;min-width:168px;max-width:230px;display:flex;flex-direction:column;gap:2px;padding:5px 8px 6px;background:var(--hud-scrim,rgba(0,0,0,0.72));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:var(--radius,4px);font-family:var(--mono);font-variant-numeric:tabular-nums;pointer-events:auto;user-select:none}
+      .swing-hud.collapsed {min-width:0}
+      .hud-head {display:flex;align-items:center;gap:4px;cursor:move;touch-action:none}
+      .hud-grip {color:var(--subtle);font-size:11px;line-height:1}
+      .hud-title {font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.04em;margin-right:auto}
+      .hud-btn {font:inherit;font-size:11px;line-height:1;color:var(--muted);background:transparent;border:none;padding:2px 3px;cursor:pointer;border-radius:3px}
+      .hud-btn:hover {color:var(--text);background:var(--panel-hover)}
+      .hud-body {display:flex;flex-direction:column;gap:2px}
+      .hud-row {display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:11px;line-height:1.3}
+      .hud-k {color:var(--muted);white-space:nowrap}
+      .hud-v {color:var(--text);font-weight:500;text-align:right;white-space:nowrap}
       .hud-v.up {color:var(--up)}
       .hud-v.dn {color:var(--down)}
-      .hud-v.hud-pending {color:var(--warn);font-weight:500}
-      .hud-src {margin-top:2px;font-size:11px;color:var(--subtle);text-align:right}
+      .hud-v.hud-pending {color:var(--warn)}
+      .hud-src {margin-top:2px;font-size:10px;color:var(--subtle);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .hud-plan-tag {margin-top:2px;font-size:11px;color:var(--text);white-space:nowrap}
       .hud-plan-tag .dir-long {color:var(--up);font-weight:600;margin-right:4px}
       .hud-plan-tag .dir-short {color:var(--down);font-weight:600;margin-right:4px}
+      .hud-settings {display:flex;flex-direction:column;gap:5px;margin-top:6px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
+      .hud-settings label {display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .hud-settings input[type=number] {width:56px;font:inherit;font-size:11px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:3px;padding:2px 4px;font-variant-numeric:tabular-nums}
+      .hud-set-rows {display:grid;grid-template-columns:1fr 1fr;gap:3px 8px}
+      .hud-settings .hud-check {justify-content:flex-start;gap:5px;cursor:pointer;white-space:nowrap}
+      .hud-reset {font:inherit;font-size:11px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:3px;padding:3px 6px;cursor:pointer}
+      .hud-reset:hover {color:var(--text)}
       #chart-layout {max-width:130px;padding:0 6px}
       .pane-link,.ws-preset-btn {cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;padding:0 8px;color:var(--muted);transition:background 100ms ease,color 100ms ease}
       .pane-link:hover,.ws-preset-btn:hover {color:var(--text);background:var(--panel-hover)}
       .pane-link.on,.ws-preset-btn.on {color:var(--accent);border-color:var(--accent);background:var(--panel-sel)}
-      @media(max-width:900px){.cell-ohlc,.cell-session-tag{display:none}.swing-hud-tr,.swing-hud-br{right:54px;padding:0}}
+      @media(max-width:900px){.cell-ohlc,.cell-session-tag{display:none}.swing-hud{min-width:150px}}
     `;
     document.head.appendChild(style);
 
@@ -540,10 +626,78 @@ export class Layout7D {
       const paneDoc = this.tab.panes?.[i];
       if (!paneDoc) return;
       p.chart.applyPlanOverlay(paneDoc.symbol, plans);
-      if (p.hudLayer && p.lastHud) {
-        const symPlans = plans.filter((x) => x.symbol === paneDoc.symbol && (x.status === 'watching' || x.status === 'triggered'));
-        p.hudLayer.innerHTML = renderHudBlock(p.lastHud, symPlans);
+      this.refreshHud(p);
+    });
+  }
+
+  // Recompute + repaint one pane's HUD from stored bars/info, current
+  // settings and the last live tick price for its symbol.
+  refreshHud(pane) {
+    if (!pane?.hudLayer) return;
+    const settings = loadHudSettings();
+    const hud = computeSwingHudMetrics(pane.hudBars || [], pane.hudInfo || null, {
+      barsSource: pane.hudSource || 'Daily Bars',
+      maPeriod: settings.emaPeriod, atrPeriod: settings.atrPeriod,
+      adrPeriod: settings.adrPeriod, volPeriod: settings.volPeriod,
+      livePrice: pane.livePrice || null,
+    });
+    pane.lastHud = hud;
+    const symPlans = this.getPlans().filter((x) => x.symbol === pane.symbol && (x.status === 'watching' || x.status === 'triggered'));
+    pane.hudLayer.innerHTML = renderHudBlock(hud, symPlans, settings, pane.hudUi || {});
+  }
+  refreshAllHuds() { this.panes.forEach((p) => this.refreshHud(p)); }
+
+  // Drag / collapse / settings wiring for a pane HUD layer (delegated, so
+  // innerHTML repaints keep working).
+  wireHud(pane) {
+    const layer = pane.hudLayer;
+    if (!layer || layer.dataset.wired) return;
+    layer.dataset.wired = '1';
+    pane.hudUi = pane.hudUi || { settingsOpen: false };
+    layer.addEventListener('click', (e) => {
+      if (e.target.closest('[data-hud-collapse]')) {
+        const st = loadHudSettings(); saveHudSettings({ ...st, collapsed: !st.collapsed });
+        this.refreshAllHuds();
+      } else if (e.target.closest('[data-hud-gear]')) {
+        pane.hudUi.settingsOpen = !pane.hudUi.settingsOpen;
+        this.refreshHud(pane);
+      } else if (e.target.closest('[data-hud-reset]')) {
+        saveHudSettings({ ...DEFAULT_HUD_SETTINGS });
+        this.refreshAllHuds();
       }
+    });
+    layer.addEventListener('change', (e) => {
+      const num = e.target.closest('[data-hud-num]');
+      const row = e.target.closest('[data-hud-row]');
+      const st = loadHudSettings();
+      if (num) { saveHudSettings({ ...st, [num.dataset.hudNum]: Number(num.value) }); this.refreshAllHuds(); }
+      else if (row) { saveHudSettings({ ...st, rows: { ...st.rows, [row.dataset.hudRow]: row.checked } }); this.refreshAllHuds(); }
+    });
+    layer.addEventListener('pointerdown', (e) => {
+      const head = e.target.closest('[data-hud-drag]');
+      if (!head || e.target.closest('button,input,label')) return;
+      const panel = layer.querySelector('[data-hud-panel]');
+      if (!panel) return;
+      const layerRect = layer.getBoundingClientRect();
+      const rect = panel.getBoundingClientRect();
+      const dx = e.clientX - rect.left, dy = e.clientY - rect.top;
+      e.preventDefault();
+      const move = (ev) => {
+        const x = Math.min(Math.max(0, ev.clientX - layerRect.left - dx), Math.max(0, layerRect.width - rect.width));
+        const y = Math.min(Math.max(0, ev.clientY - layerRect.top - dy), Math.max(0, layerRect.height - rect.height));
+        panel.style.left = `${x}px`; panel.style.top = `${y}px`;
+        panel.dataset.dragX = x; panel.dataset.dragY = y;
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        if (panel.dataset.dragX != null) {
+          const st = loadHudSettings();
+          saveHudSettings({ ...st, pos: { x: Number(panel.dataset.dragX), y: Number(panel.dataset.dragY) } });
+        }
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
     });
   }
 
@@ -556,9 +710,15 @@ export class Layout7D {
       const doc = this.tab?.panes?.[i];
       if (!doc || doc.symbol !== symbol) return;
       if (p.chart.applyLiveTick(doc.timeframe, price, atMs, volumeDelta)) hit++;
+      if (p.hudLayer) {
+        p.livePrice = price;
+        const now = Date.now();
+        if (!p.hudTickAt || now - p.hudTickAt >= 1000) { p.hudTickAt = now; this.refreshHud(p); }
+      }
     });
     return hit;
   }
+  resetView() { this.panes.forEach((p) => p.chart.resetView()); }
   count(layout) { return layout === '4' ? 4 : layout === '2h' || layout === '2v' ? 2 : 1; }
   doc(t) {
     return {
@@ -719,7 +879,12 @@ export class Layout7D {
         ? 'No historical bars available for this symbol'
         : `${bars.length.toLocaleString('en-US')} bars · ${srcLabel}${barDate ? ' ' + barDate : ''}${barDay && snapDay && barDay !== snapDay ? ` (Snapshot: ${snapDay})` : ''}`;
 
-      head.append(button, input, tf, styleSel, ohlc, sessTag, count);
+      const resetBtn = document.createElement('button'); resetBtn.type = 'button';
+      resetBtn.innerHTML = iconSvg('refresh', { size: 12 });
+      resetBtn.title = 'Reset view (default zoom, last candle)';
+      resetBtn.setAttribute('aria-label', 'Reset chart view');
+      resetBtn.onclick = () => c.resetView();
+      head.append(button, input, tf, styleSel, resetBtn, ohlc, sessTag, count);
 
       const canvas = document.createElement('div');
       canvas.className = 'cell-canvas';
@@ -771,15 +936,17 @@ export class Layout7D {
 
       // Compute & mount Swing Overlay HUD on Daily pane (or single pane) AFTER Vela mounts so it always sits on top
       if (i === 0 || p.timeframe === 'D') {
-        const hudBars = p.timeframe === 'D' ? bars : [];
-        lastHud = computeSwingHudMetrics(hudBars, info, { barsSource: j.source || 'Daily Bars' });
-        const symPlans = plans.filter((x) => x.symbol === p.symbol && (x.status === 'watching' || x.status === 'triggered'));
         hudLayer = document.createElement('div');
         hudLayer.className = 'swing-hud-layer';
-        hudLayer.innerHTML = renderHudBlock(lastHud, symPlans);
         canvas.appendChild(hudLayer);
         paneEntry.hudLayer = hudLayer;
-        paneEntry.lastHud = lastHud;
+        paneEntry.hudBars = p.timeframe === 'D' ? bars : [];
+        paneEntry.hudInfo = info;
+        paneEntry.hudSource = j.source || 'Daily Bars';
+        paneEntry.livePrice = null;
+        this.wireHud(paneEntry);
+        this.refreshHud(paneEntry);
+        lastHud = paneEntry.lastHud;
       }
 
       if (j.error || !bars.length) {

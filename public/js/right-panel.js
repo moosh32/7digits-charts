@@ -193,7 +193,7 @@ export class IndustryPeersUI {
                     </span>
                   </span>
                   <span class="peer-px num">${p.price != null ? formatPrice(p.price) : '—'}</span>
-                  <span class="peer-chg num ${cls}">${mvTxt}</span>
+                  <span class="peer-chg num ${cls}" data-metric="${metricId}">${mvTxt}</span>
                   <span class="peer-rs ${rsPillClass(p.rsRating)} num">${p.rsRating ?? '—'}</span>
                 </button>
               `;

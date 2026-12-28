@@ -102,6 +102,16 @@ export function lodDistAtr(price, dayLow, atrVal) {
   return (price - dayLow) / atrVal;
 }
 
+// Live day change % from a DXLink Trade tick: `change` is price minus prev
+// close, so prevClose = price - change. Null on any non-finite/zero base.
+export function liveChangePct(price, change) {
+  if (!isNum(price) || !isNum(change) || price <= 0) return null;
+  const prevClose = price - change;
+  if (!Number.isFinite(prevClose) || prevClose <= 0) return null;
+  const pct = (change / prevClose) * 100;
+  return Number.isFinite(pct) ? pct : null;
+}
+
 export function pctFromMa(price, maValue) {
   if (!isNum(price) || !isNum(maValue) || maValue <= 0) return null;
   return ((price - maValue) / maValue) * 100;

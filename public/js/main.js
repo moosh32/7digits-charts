@@ -13,7 +13,7 @@ import { ChartSettingsUI, chartSettingsStore } from './chart-settings.js';
 import { wireShortcuts } from './shortcuts.js';
 import { iconSvg } from './icons.js';
 import { PlatformShell } from './shell.js';
-import { formatPrice, formatSignedPct } from './metrics.js';
+import { formatPrice, formatSignedPct, liveChangePct } from './metrics.js';
 import { createDataAdapters } from './adapters/index.js';
 import { GamePlanUI } from './game-plan.js';
 import { ThemesUI } from './themes.js';
@@ -268,6 +268,7 @@ async function boot() {
   dxlink = createDxlinkClient({ fetchQuoteToken: () => api.tastyQuoteToken() });
   dxlink.onState((state) => shell.setLiveState(state));
   const lastDayVolume = {}; // symbol -> cumulative dayVolume, for bar volume delta
+  const lastLiveTickAt = {}; // symbol -> ms of last DXLink tick (chip freshness guard)
   dxlink.onTick((batch) => {
     for (const tick of batch) {
       if (typeof tick.price !== 'number') continue;
@@ -281,14 +282,32 @@ async function boot() {
       try { c7?.applyLiveTick(tick.symbol, tick.price, tick.at || Date.now(), volDelta); } catch { /* chart not ready */ }
       const prev = wl.quotes[tick.symbol]?.price;
       const dir = typeof prev === 'number' ? Math.sign(tick.price - prev) : 0;
-      wl.quotes[tick.symbol] = { ...(wl.quotes[tick.symbol] || {}), price: tick.price, source: 'DXLink', asOf: new Date(tick.at).toISOString() };
+      // Live day change % from the tick's `change` (vs prev close); EOD %
+      // stays only until the first live tick for the symbol.
+      const chgPct = liveChangePct(tick.price, tick.change);
+      lastLiveTickAt[tick.symbol] = tick.at || Date.now();
+      wl.quotes[tick.symbol] = { ...(wl.quotes[tick.symbol] || {}), price: tick.price, ...(chgPct != null ? { changePct: chgPct } : {}), source: 'DXLink', asOf: new Date(tick.at).toISOString() };
       document.querySelectorAll(`#wl-items .wl-row[data-symbol="${CSS.escape(tick.symbol)}"], .fd-row[data-symbol="${CSS.escape(tick.symbol)}"]`).forEach((row) => {
         row.querySelectorAll('[data-col="px"] .wl-px-top, [data-col="px"], .wl-px-top, .fd-px').forEach((cell) => {
           if (cell.children.length) return;
           cell.textContent = tick.price.toFixed(2);
           flash(cell, dir);
         });
+        if (chgPct != null) {
+          row.querySelectorAll('[data-col="chg"], .wl-chg-bot, .fd-chg[data-metric="chg"]').forEach((cell) => {
+            cell.textContent = formatSignedPct(chgPct);
+            cell.classList.toggle('up', chgPct >= 0);
+            cell.classList.toggle('dn', chgPct < 0);
+          });
+        }
       });
+      if (chgPct != null) {
+        document.querySelectorAll(`.peer-row[data-peer-sym="${CSS.escape(tick.symbol)}"] .peer-chg[data-metric="chg"]`).forEach((cell) => {
+          cell.textContent = formatSignedPct(chgPct);
+          cell.classList.toggle('up', chgPct >= 0);
+          cell.classList.toggle('dn', chgPct < 0);
+        });
+      }
       if (tick.symbol === tabsStore.active()?.symbol) {
         const chip = $('quote-chip');
         if (chip) {
@@ -296,6 +315,12 @@ async function boot() {
           const b = document.createElement('b'); b.textContent = tick.symbol;
           const s = document.createElement('span'); s.textContent = ` ${formatPrice(tick.price)}`;
           chip.append(b, s);
+          if (chgPct != null) {
+            const c = document.createElement('span');
+            c.className = chgPct >= 0 ? 'up' : 'dn';
+            c.textContent = ` ${formatSignedPct(chgPct)}`;
+            chip.append(c);
+          }
           chip.title = 'DXLink live';
           flash(s, dir);
         }
@@ -455,6 +480,8 @@ async function boot() {
   // ── quote chip + side panel sync (canonical EOD Snapshot parity with Screener) ──
   async function refreshQuote() {
     const t = tabsStore.active();
+    // Fresh DXLink tick owns the chip; the EOD snapshot must not repaint it.
+    if (t && Date.now() - (lastLiveTickAt[t.symbol] || 0) < 30000) return;
     try {
       const batch = await snapshotStore.fetchQuotes(api, [t.symbol]);
       const q = batch?.[t.symbol] || null;

@@ -19,6 +19,35 @@ import {
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
+// User-editable HUD settings (persisted by the host in localStorage).
+export const HUD_ROW_KEYS = ['adr', 'lod', 'dvol', 'atrMult', 'pctMa', 'atrPct', 'plans', 'source'];
+export const DEFAULT_HUD_SETTINGS = {
+  emaPeriod: 20, atrPeriod: 14, adrPeriod: 20, volPeriod: 50,
+  collapsed: false, pos: null,
+  rows: Object.fromEntries(HUD_ROW_KEYS.map((k) => [k, true])),
+};
+const clampPeriod = (v, dflt) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(200, Math.max(2, n)) : dflt;
+};
+export function normalizeHudSettings(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const rows = { ...DEFAULT_HUD_SETTINGS.rows };
+  if (s.rows && typeof s.rows === 'object') {
+    for (const k of HUD_ROW_KEYS) if (typeof s.rows[k] === 'boolean') rows[k] = s.rows[k];
+  }
+  const pos = s.pos && isNum(s.pos.x) && isNum(s.pos.y)
+    ? { x: Math.max(0, s.pos.x), y: Math.max(0, s.pos.y) } : null;
+  return {
+    emaPeriod: clampPeriod(s.emaPeriod, 20),
+    atrPeriod: clampPeriod(s.atrPeriod, 14),
+    adrPeriod: clampPeriod(s.adrPeriod, 20),
+    volPeriod: clampPeriod(s.volPeriod, 50),
+    collapsed: s.collapsed === true,
+    pos, rows,
+  };
+}
+
 function metricResult(value, formatted, source, asOf, status = 'live', reason = null) {
   return { value, formatted, source, asOf: asOf || null, status, reason };
 }
@@ -34,9 +63,19 @@ export function computeSwingHudMetrics(bars = null, snapshot = null, opts = {}) 
   const volPeriod = opts.volPeriod ?? 50;
   const barsSource = opts.barsSource || 'Daily Bars';
 
-  const cleanBars = Array.isArray(bars)
+  let cleanBars = Array.isArray(bars)
     ? bars.filter((b) => b && isNum(b.high) && isNum(b.low) && isNum(b.close) && b.low > 0 && b.close > 0)
     : [];
+  // Live tick price: treat as the forming close of the last daily bar so
+  // LoD / % from MA / ATR multiple move with the real price, never estimated.
+  const livePrice = isNum(opts.livePrice) && opts.livePrice > 0 ? opts.livePrice : null;
+  if (livePrice && cleanBars.length) {
+    const last = cleanBars[cleanBars.length - 1];
+    cleanBars = [...cleanBars.slice(0, -1), {
+      ...last, close: livePrice,
+      high: Math.max(last.high, livePrice), low: Math.min(last.low, livePrice),
+    }];
+  }
   const lastBar = cleanBars.length ? cleanBars[cleanBars.length - 1] : null;
   const barAsOf = lastBar && isNum(lastBar.time) ? new Date(lastBar.time).toISOString() : null;
   const snapAsOf = snapshot?.asOf || null;
@@ -50,7 +89,7 @@ export function computeSwingHudMetrics(bars = null, snapshot = null, opts = {}) 
     adrMetric = v != null
       ? metricResult(v, `${v.toFixed(2)}%`, barsSource, barAsOf, 'live')
       : pendingMetric('Invalid high/low range in bars');
-  } else if (isNum(snapshot?.adr20)) {
+  } else if (adrPeriod === 20 && isNum(snapshot?.adr20)) {
     adrMetric = metricResult(snapshot.adr20, `${snapshot.adr20.toFixed(2)}%`, snapSource, snapAsOf, 'snapshot');
   } else {
     adrMetric = pendingMetric(`Requires ${adrPeriod}+ daily bars (${cleanBars.length} available)`);
@@ -81,7 +120,7 @@ export function computeSwingHudMetrics(bars = null, snapshot = null, opts = {}) 
     atrMetric = pct != null
       ? metricResult(pct, `${pct.toFixed(2)}%`, barsSource, barAsOf, 'live')
       : pendingMetric('Invalid bar range for ATR(14)');
-  } else if (isNum(snapshot?.atrPct) && isNum(snapshot?.price) && snapshot.price > 0) {
+  } else if (atrPeriod === 14 && isNum(snapshot?.atrPct) && isNum(snapshot?.price) && snapshot.price > 0) {
     atrVal = (snapshot.atrPct / 100) * snapshot.price;
     atrMetric = metricResult(snapshot.atrPct, `${snapshot.atrPct.toFixed(2)}%`, snapSource, snapAsOf, 'snapshot');
   } else {
@@ -101,9 +140,9 @@ export function computeSwingHudMetrics(bars = null, snapshot = null, opts = {}) 
     maSource = barsSource;
     maAsOf = barAsOf;
     maStatus = 'live';
-  } else if (isNum(snapshot?.ema20) && isNum(snapshot?.price) && snapshot.price > 0) {
+  } else if (maPeriod === 20 && isNum(snapshot?.ema20) && isNum(snapshot?.price) && snapshot.price > 0) {
     maVal = snapshot.ema20;
-    refPrice = snapshot.price;
+    refPrice = livePrice || snapshot.price;
     maSource = snapSource;
     maAsOf = snapAsOf;
     maStatus = 'snapshot';
@@ -144,7 +183,7 @@ export function computeSwingHudMetrics(bars = null, snapshot = null, opts = {}) 
     } else {
       avgDvol50Metric = pendingMetric('Missing volume in trailing 50 bars');
     }
-  } else if (isNum(snapshot?.avgDollarVolume50) && snapshot.avgDollarVolume50 > 0) {
+  } else if (volPeriod === 50 && isNum(snapshot?.avgDollarVolume50) && snapshot.avgDollarVolume50 > 0) {
     avgDvol50Metric = metricResult(snapshot.avgDollarVolume50, `$${formatCompact(snapshot.avgDollarVolume50)}`, snapSource, snapAsOf, 'snapshot');
   } else {
     avgDvol50Metric = pendingMetric(`Requires ${volPeriod}+ daily bars (${cleanBars.length} available)`);
@@ -170,6 +209,7 @@ export function computeSwingHudMetrics(bars = null, snapshot = null, opts = {}) 
     asOf: primaryAsOf,
     barCount: cleanBars.length,
     maLabel: `${maPeriod}E`,
+    periods: { ema: maPeriod, atr: atrPeriod, adr: adrPeriod, vol: volPeriod },
     adrPct20: adrMetric,
     lodDistPct: lodMetric,
     atrPct14: atrMetric,

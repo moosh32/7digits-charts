@@ -343,7 +343,7 @@ export class WatchlistUI {
       // fresh tick with a stale snapshot price).
       for (const [sym, q] of Object.entries(this.quotes || {})) {
         if (q?.source === 'DXLink' && typeof q.price === 'number') {
-          canon[sym] = { ...(canon[sym] || {}), price: q.price, source: 'DXLink', asOf: q.asOf };
+          canon[sym] = { ...(canon[sym] || {}), price: q.price, ...(typeof q.changePct === 'number' ? { changePct: q.changePct } : {}), source: 'DXLink', asOf: q.asOf };
         }
       }
       this.quotes = canon;
