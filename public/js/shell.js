@@ -364,7 +364,6 @@ export class PlatformShell {
       pill.innerHTML = `
         <span class="status-dot dot-${live === 'live' ? 'fresh' : live === 'idle' ? 'aging' : f.status}"></span>
         <span class="fp-label">${escapeHtml(liveLabel)}</span>
-        ${live !== 'eod' && f.asOfDate ? `<span class="fp-sep">·</span><span class="fp-date num">EOD ${escapeHtml(f.asOfLabel)}</span>` : ''}
       `;
       pill.onclick = () => {
         this.bannerExpanded = !this.bannerExpanded;
