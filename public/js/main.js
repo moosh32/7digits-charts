@@ -29,6 +29,7 @@ import { ThemeSwitcherPopover } from './theme-ui.js';
 import { installA11yGuard } from './a11y-guard.js';
 import { ChartToolsUI } from './chart-tools.js';
 import { createDxlinkClient } from './dxlink-client.js';
+import { formatCountdown } from './live-candle.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -266,9 +267,18 @@ async function boot() {
   };
   dxlink = createDxlinkClient({ fetchQuoteToken: () => api.tastyQuoteToken() });
   dxlink.onState((state) => shell.setLiveState(state));
+  const lastDayVolume = {}; // symbol -> cumulative dayVolume, for bar volume delta
   dxlink.onTick((batch) => {
     for (const tick of batch) {
       if (typeof tick.price !== 'number') continue;
+      // Live forming candle on every pane showing this symbol.
+      let volDelta = null;
+      if (typeof tick.volume === 'number') {
+        const prevVol = lastDayVolume[tick.symbol];
+        if (typeof prevVol === 'number' && tick.volume >= prevVol) volDelta = tick.volume - prevVol;
+        lastDayVolume[tick.symbol] = tick.volume;
+      }
+      try { c7?.applyLiveTick(tick.symbol, tick.price, tick.at || Date.now(), volDelta); } catch { /* chart not ready */ }
       const prev = wl.quotes[tick.symbol]?.price;
       const dir = typeof prev === 'number' ? Math.sign(tick.price - prev) : 0;
       wl.quotes[tick.symbol] = { ...(wl.quotes[tick.symbol] || {}), price: tick.price, source: 'DXLink', asOf: new Date(tick.at).toISOString() };
@@ -294,6 +304,18 @@ async function boot() {
   });
   dxlink.subscribe(liveSymbols());
   setInterval(() => dxlink.subscribe(liveSymbols()), 30000);
+  // Bar-close countdown next to the quote chip (1s pulse, ET session).
+  const paintCountdown = () => {
+    const el = $('bar-countdown');
+    if (!el) return;
+    const tf = c7?.activeTimeframe?.() || 'D';
+    el.textContent = formatCountdown(tf, Date.now());
+    el.title = tf === 'D'
+      ? 'Time to session close 16:00 ET (daily bar)'
+      : `Time to ${tf}m bar close (America/New_York session)`;
+  };
+  paintCountdown();
+  setInterval(paintCountdown, 1000);
   wireWatchlistButtons(wl, {
     onToggle: () => rightPanel.toggleCollapse(),
     onClose: () => rightPanel.toggleCollapse(),

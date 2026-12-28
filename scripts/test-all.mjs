@@ -37,6 +37,7 @@ const SUITES = [
   { name: 'chart-tools', file: 'chart-tools-test.mjs' },
   { name: 'tastytrade', file: 'tastytrade-test.mjs' },
   { name: 'dxlink', file: 'dxlink-test.mjs' },
+  { name: 'live-candle', file: 'live-candle-test.mjs' },
 ];
 
 let passed = 0;

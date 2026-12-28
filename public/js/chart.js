@@ -15,6 +15,7 @@ import { themeStore, buildVelaTheme } from './theme-store.js';
 import { INDICATOR_BY_ID } from './indicators.js';
 import { chartSettingsStore, buildChartConfig } from './chart-settings.js';
 import { saveDrawingsForSymbol, loadDrawingsForSymbol, extHoursOn } from './chart-tools.js';
+import { applyTickToBars } from './live-candle.js';
 
 export const SEVEN_D_THEME = buildVelaTheme({ themeId: 'midnight' });
 
@@ -230,6 +231,28 @@ export class Chart7D {
     if (!this.chart) return;
     try { this.chart.drawings.fromJSON(json || { version: 1, drawings: [] }); }
     catch (e) { console.warn('restore drawings failed', e); }
+  }
+
+  // Live forming candle from a real DXLink trade tick. Vela's public class
+  // has no bar-update method (verified on compiled prototype 2026-12-28:
+  // onBar/applyBar/updateBar are undefined on Vela); the renderer reachable
+  // via chart.renderer (same surface as renderer.applyConfig/set already in
+  // use) exposes updateBar(bar) — compiled chunk: same time replaces last
+  // bar, later time appends, earlier ignored, with live-bar glide. Guarded
+  // by typeof so a Vela change degrades to static bars, never a crash.
+  // Note: renderer-only update does not re-run Pine/native indicators on
+  // the forming bar; they refresh on next data load / bar rollover reload.
+  applyLiveTick(timeframe, price, atMs, volumeDelta = null) {
+    if (!this.chart || !this.bars?.length) return null;
+    const st = this.chart.replay?.state;
+    if (st && (st.active || st.playing || st.currentTime)) return null; // replay owns the chart
+    const res = applyTickToBars(this.bars, timeframe, price, atMs, volumeDelta);
+    if (!res) return null;
+    try {
+      const r = this.chart.renderer;
+      if (r && typeof r.updateBar === 'function') r.updateBar({ ...res.bar });
+    } catch (e) { console.warn('live candle update failed', e); }
+    return res;
   }
 
   resize() { try { this.chart.resize(); } catch { /* */ } }
@@ -525,6 +548,17 @@ export class Layout7D {
   }
 
   activeChart() { return this.panes[this.tab?.activePane || 0]?.chart; }
+  activeTimeframe() { return this.tab?.panes?.[this.tab.activePane || 0]?.timeframe || this.tab?.timeframe || 'D'; }
+  // Route a real trade tick to every pane showing that symbol.
+  applyLiveTick(symbol, price, atMs, volumeDelta = null) {
+    let hit = 0;
+    this.panes.forEach((p, i) => {
+      const doc = this.tab?.panes?.[i];
+      if (!doc || doc.symbol !== symbol) return;
+      if (p.chart.applyLiveTick(doc.timeframe, price, atMs, volumeDelta)) hit++;
+    });
+    return hit;
+  }
   count(layout) { return layout === '4' ? 4 : layout === '2h' || layout === '2v' ? 2 : 1; }
   doc(t) {
     return {
