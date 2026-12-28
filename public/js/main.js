@@ -272,8 +272,8 @@ async function boot() {
       const prev = wl.quotes[tick.symbol]?.price;
       const dir = typeof prev === 'number' ? Math.sign(tick.price - prev) : 0;
       wl.quotes[tick.symbol] = { ...(wl.quotes[tick.symbol] || {}), price: tick.price, source: 'DXLink', asOf: new Date(tick.at).toISOString() };
-      document.querySelectorAll(`#wl-items .wl-row[data-symbol="${CSS.escape(tick.symbol)}"]`).forEach((row) => {
-        row.querySelectorAll('[data-col="px"] .wl-px-top, [data-col="px"], .wl-px-top').forEach((cell) => {
+      document.querySelectorAll(`#wl-items .wl-row[data-symbol="${CSS.escape(tick.symbol)}"], .fd-row[data-symbol="${CSS.escape(tick.symbol)}"]`).forEach((row) => {
+        row.querySelectorAll('[data-col="px"] .wl-px-top, [data-col="px"], .wl-px-top, .fd-px').forEach((cell) => {
           if (cell.children.length) return;
           cell.textContent = tick.price.toFixed(2);
           flash(cell, dir);
