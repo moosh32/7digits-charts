@@ -11,11 +11,12 @@ import {
 import * as H from './lib/handlers.mjs';
 import * as A from './lib/alerts.mjs';
 import * as P from './lib/plans.mjs';
+import { getSharedTastytradeClient, TastytradeError } from './lib/tastytrade.mjs';
 
-const json = (body, status = 200) =>
+const json = (body, status = 200, extraHeaders = {}) =>
     new Response(JSON.stringify(body), {
         status,
-        headers: { 'content-type': 'application/json; charset=utf-8' },
+        headers: { 'content-type': 'application/json; charset=utf-8', ...extraHeaders },
     });
 
 // ---------- symbol universe (own-origin asset, memory-cached) ----------
@@ -323,6 +324,38 @@ export default {
             // ----- snapshot refresh (protected) -----
             if (pathname === '/api/snapshot/refresh' && method === 'POST')
                 return need(async () => json(...toTuple(await H.hSnapshotRefresh(deps))));
+
+            // ----- tastytrade live data (protected, read scope only) -----
+            // Status never carries tokens. The quote token is handed only to
+            // the authenticated caller, with no-store, for the DXLink socket.
+            if (pathname === '/api/tastytrade/status' && method === 'GET')
+                return need(async () => {
+                    const status = await getSharedTastytradeClient(env).getStatus();
+                    const code = status.ok ? 200 : (status.configured ? 502 : 503);
+                    return json(status, code, { 'cache-control': 'no-store' });
+                });
+            if (pathname === '/api/tastytrade/quote-token' && method === 'GET')
+                return need(async () => {
+                    try {
+                        const q = await getSharedTastytradeClient(env).getQuoteToken();
+                        return json({
+                            token: q.token,
+                            dxlinkUrl: q.dxlinkUrl,
+                            level: q.level,
+                            expiresAt: new Date(q.expiresAt).toISOString(),
+                        }, 200, { 'cache-control': 'no-store' });
+                    } catch (e) {
+                        const err = e instanceof TastytradeError
+                            ? e
+                            : new TastytradeError('unknown_error', 'tastytrade quote-token request failed');
+                        const code = err.code === 'not_configured' ? 503 : 502;
+                        return json(
+                            { error: err.code, upstreamStatus: err.status },
+                            code,
+                            { 'cache-control': 'no-store' },
+                        );
+                    }
+                });
 
             return json({ error: 'not found' }, 404);
         } catch (e) {

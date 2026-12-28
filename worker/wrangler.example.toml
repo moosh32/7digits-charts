@@ -6,6 +6,11 @@
 #   wrangler secret put API_SECRET        # single-user bearer token (never commit it)
 #   # optional market-data fallback key:
 #   wrangler secret put TWELVEDATA_KEY
+#   # tastytrade read-only live data (personal OAuth grant, scope: read only;
+#   # values live only as Worker secrets — never in chat, files, or git):
+#   wrangler secret put TASTYTRADE_CLIENT_ID
+#   wrangler secret put TASTYTRADE_CLIENT_SECRET
+#   wrangler secret put TASTYTRADE_REFRESH_TOKEN
 
 name = "sevend-charts"
 main = "worker/index.mjs"
@@ -29,6 +34,6 @@ id = "PASTE_KV_NAMESPACE_ID_HERE"
 # No Worker cron triggers are configured (the account is at its Free-plan limit).
 
 [vars]
-# Public (non-secret) vars go here. API_SECRET and TWELVEDATA_KEY must be set
-# via `wrangler secret put` — never in this file.
+# Public (non-secret) vars go here. API_SECRET, TWELVEDATA_KEY and the
+# TASTYTRADE_* values must be set via `wrangler secret put` — never in this file.
 ENV_NAME = "production"

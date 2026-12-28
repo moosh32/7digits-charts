@@ -35,6 +35,7 @@ const SUITES = [
   { name: 'list-sort', file: 'list-sort-test.mjs' },
   { name: 'chart-settings', file: 'chart-settings-test.mjs' },
   { name: 'chart-tools', file: 'chart-tools-test.mjs' },
+  { name: 'tastytrade', file: 'tastytrade-test.mjs' },
 ];
 
 let passed = 0;

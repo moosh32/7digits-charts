@@ -85,6 +85,12 @@ Base: same origin. All JSON. Errors: `{error: "message"}` (never invent data; un
 - `GET /api/rotation/heating?scope=all|industry|theme&minMembers=3&limit=15` → ranked `heating` (excl. `crowdedVeto`), `crowded`, and mirror `cooling` lists with `formula`, `downDayStatus`, and plain driver chips.
 - `GET /api/rotation/members?kind=industry|sector|theme&name=...&limit=120` → on-demand member rows sorted by RS desc for detail drawers.
 
+## tastytrade Live Data (protected, additive v1.11; read scope only, no broker execution)
+- Worker secrets `TASTYTRADE_CLIENT_ID` (optional), `TASTYTRADE_CLIENT_SECRET`, `TASTYTRADE_REFRESH_TOKEN` hold a personal OAuth grant with `read` scope only. Values never appear in responses, logs, chat, or git; upstream error bodies are never echoed.
+- `GET /api/tastytrade/status` → `{configured, ok, scope:'read', dxlinkHost, level, checkedAt}` (`200` when the quote-token exchange works; `503 {configured:false, ok:false, scope:'read', checkedAt, error:'not_configured'}` when secrets are absent; `502 {..., error, upstreamStatus}` on upstream failure). Never carries token values. `Cache-Control: no-store`.
+- `GET /api/tastytrade/quote-token` → `{token, dxlinkUrl, level, expiresAt}` for the DXLink websocket, handed only to the authenticated caller with `Cache-Control: no-store`; `503 {error:'not_configured'}` / `502 {error, upstreamStatus}` on failure. The client must never paste this token into chat or logs.
+- Server side: refresh-token exchange at `api.tastyworks.com/oauth/token` (access token cached until 60s before its 15-min expiry), then `GET /api-quote-tokens` (quote token cached, 24h TTL). `User-Agent: 7DIGITS-Charts/1.0` on both calls.
+
 ## Auth & storage
-- Single user (Israel). All personal/mutating endpoints (`/api/watchlists*`, `/api/tabs`, `/api/scans/custom*`, `/api/plans*`, `POST /api/breadth`) require `Authorization: Bearer <API_SECRET>`. If `API_SECRET` is unset → 503; the client then falls back to localStorage-only mode.
+- Single user (Israel). All personal/mutating endpoints (`/api/watchlists*`, `/api/tabs`, `/api/scans/custom*`, `/api/plans*`, `POST /api/breadth`, `/api/tastytrade/*`) require `Authorization: Bearer <API_SECRET>`. If `API_SECRET` is unset → 503; the client then falls back to localStorage-only mode.
 - Storage abstraction: `Store {get,set,del}`. `KVStore` over Cloudflare KV binding `SEVEND_KV` when present; otherwise `FileStore` (JSON files, atomic write) for the express/dev target. Same code path selects automatically.
