@@ -10,7 +10,7 @@ import { Vela, drawingTypes } from '@luxalgo/vela';
 import { PineEngine } from '@luxalgo/vela-pinets';
 import { iconSvg } from './icons.js';
 import { computeSwingHudMetrics, buildPlanOverlayPine, normalizeHudSettings, DEFAULT_HUD_SETTINGS, HUD_ROW_KEYS } from './swing-hud.js';
-import { visibleRangeForBars, shiftRangeByBar, barIntervalMs, isScrolledAway, rangeMatches } from './chart-view.js';
+import { visibleRangeForBars, shiftRangeByBar, barIntervalMs, isScrolledAway, rangeMatches, classifyViewportChange, shouldKeepEnforcing } from './chart-view.js';
 import { formatPrice, formatCompact, formatSnapshotDate, getUsMarketSession } from './metrics.js';
 import { themeStore, buildVelaTheme } from './theme-store.js';
 import { INDICATOR_BY_ID } from './indicators.js';
@@ -47,7 +47,7 @@ export class Chart7D {
     this.statusEl = document.getElementById('chart-status');
     this.onDrawingsChange = null;
     this.cursorPrice = null; this.cursorTime = null; this.bars = []; this.symbol = null; this.timeframe = 'D';
-    this.userAway = false; this.viewToken = 0;
+    this.userAway = false; this.viewToken = 0; this.defaultRange = null; this.applyingView = false;
     this.priceStyle = 'candles';
   }
 
@@ -63,8 +63,14 @@ export class Chart7D {
     this.indHandles = {};
     this.planHandle = null;
     this.priceStyle = priceStyle || 'candles';
+    // visibleRange frames the FIRST paint inside loadMarket (after setBars'
+    // fitContent 200-bar default); without it our post-create setVisibleRange
+    // races that async load and the 200-bar fit wins live.
+    const initialRange = visibleRangeForBars(bars, timeframe);
+    this.defaultRange = initialRange;
     this.chart = new Vela(this.el, {
       symbol, timeframe, data: bars, live: false, theme: themeStore.getVelaTheme(),
+      ...(initialRange ? { visibleRange: initialRange } : {}),
     });
     try { this.chart.registerEngine('pine', new PineEngine()); this.pineReady = true; }
     catch (e) { console.warn('pine engine failed', e); }
@@ -88,11 +94,17 @@ export class Chart7D {
     try {
       const r = this.chart.renderer;
       if (r && typeof r.onViewportChange === 'function') {
-        r.onViewportChange(() => {
+        r.onViewportChange((vr) => {
           try {
-            const vr = typeof r.getVisibleRange === 'function' ? r.getVisibleRange() : null;
+            const range = vr || (typeof r.getVisibleRange === 'function' ? r.getVisibleRange() : null);
             const last = this.bars[this.bars.length - 1];
-            if (vr && last) this.userAway = isScrolledAway(vr, last.time);
+            const kind = classifyViewportChange({
+              programmatic: this.applyingView, actual: range,
+              wanted: this.defaultRange, intervalMs: barIntervalMs(this.bars, this.timeframe),
+            });
+            if (kind === 'user') this.userAway = true;
+            else if (kind === 'matches-default') this.userAway = false;
+            else if (kind === 'unknown' && range && last) this.userAway = isScrolledAway(range, last.time);
           } catch { /* keep last state */ }
         });
       }
@@ -109,27 +121,31 @@ export class Chart7D {
     const token = ++this.viewToken;
     const range = visibleRangeForBars(this.bars, this.timeframe);
     if (!range) return false;
+    this.defaultRange = range;
+    this.userAway = false;
     const interval = barIntervalMs(this.bars, this.timeframe);
+    let stableMatches = 0;
     const attempt = (left) => {
-      if (token !== this.viewToken || !this.chart) return;
+      if (token !== this.viewToken || !this.chart || this.userAway) return;
       try {
         const r = this.chart.renderer;
         if (r && typeof r.setVisibleRange === 'function') {
-          r.setVisibleRange({ ...range });
-          this.userAway = false;
-          // Verify it took: Vela can reset the viewport after indicators /
-          // workspace restore / resize that land after this call. Retry
-          // until getVisibleRange actually matches (~2s budget), but stop
-          // the moment the user scrolls away themselves.
+          this.applyingView = true;
+          try { r.setVisibleRange({ ...range }); } finally { this.applyingView = false; }
           const actual = typeof r.getVisibleRange === 'function' ? r.getVisibleRange() : null;
-          if (actual && rangeMatches(actual, range, interval)) return;
-          if (left > 0 && !this.userAway) setTimeout(() => attempt(left - 1), 120);
+          // Do NOT stop at the first match: Vela's async loadMarket
+          // fitContent (200 bars, no viewport event) and layout resizes
+          // (barSpacing kept, visible count drifts) land after it.
+          stableMatches = actual && rangeMatches(actual, range, interval) ? stableMatches + 1 : 0;
+          if (shouldKeepEnforcing({ attemptsLeft: left, stableMatches, userAway: this.userAway })) {
+            setTimeout(() => attempt(left - 1), 150);
+          }
           return;
         }
       } catch (e) { console.warn('default view failed', e); return; }
       if (left > 0) setTimeout(() => attempt(left - 1), 60);
     };
-    attempt(16);
+    attempt(20);
     return true;
   }
   resetView() { return this.applyDefaultView(); }
@@ -187,7 +203,9 @@ export class Chart7D {
 
   async setMarket(symbol, timeframe, bars) {
     this.symbol = symbol; this.timeframe = timeframe; this.bars = bars || []; this.userAway = false;
-    await this.chart.setMarket({ symbol, timeframe, data: bars });
+    const range = visibleRangeForBars(bars, timeframe);
+    this.defaultRange = range;
+    await this.chart.setMarket({ symbol, timeframe, data: bars, ...(range ? { visibleRange: range } : {}) });
     await this.resolveNatives();
     const keys = Object.keys(this.indHandles);
     this.indHandles = {};
@@ -308,13 +326,31 @@ export class Chart7D {
       if (res.rolled && !this.userAway && r
         && typeof r.getVisibleRange === 'function' && typeof r.setVisibleRange === 'function') {
         const shifted = shiftRangeByBar(r.getVisibleRange(), barIntervalMs(this.bars, timeframe));
-        if (shifted) r.setVisibleRange(shifted);
+        if (shifted) {
+          this.applyingView = true;
+          try { r.setVisibleRange(shifted); } finally { this.applyingView = false; }
+          if (this.defaultRange) this.defaultRange = shiftRangeByBar(this.defaultRange, barIntervalMs(this.bars, timeframe));
+        }
       }
     } catch (e) { console.warn('live candle update failed', e); }
     return res;
   }
 
-  resize() { try { this.chart.resize(); } catch { /* */ } }
+  resize() {
+    try { this.chart.resize(); } catch { /* */ }
+    // Vela resize keeps barSpacing, so a width change drifts the visible
+    // bar count away from the default framing. Re-frame unless user zoomed.
+    if (this.defaultRange && !this.userAway && this.chart) {
+      try {
+        const r = this.chart.renderer;
+        const actual = r && typeof r.getVisibleRange === 'function' ? r.getVisibleRange() : null;
+        if (actual && !rangeMatches(actual, this.defaultRange, barIntervalMs(this.bars, this.timeframe))) {
+          this.applyingView = true;
+          try { r.setVisibleRange({ ...this.defaultRange }); } finally { this.applyingView = false; }
+        }
+      } catch { /* keep current view */ }
+    }
+  }
   destroy() {
     if (this.planHandle) { try { this.planHandle.remove(); } catch { /* */ } this.planHandle = null; }
     try { this.chart.destroy(); } catch { /* */ }

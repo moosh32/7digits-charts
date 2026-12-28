@@ -1,5 +1,5 @@
 // chart-zoom-hud-test.mjs — default visible range, HUD settings/params, live change %.
-import { defaultVisibleBars, visibleRangeForBars, shiftRangeByBar, barIntervalMs, isScrolledAway } from '../public/js/chart-view.js';
+import { defaultVisibleBars, visibleRangeForBars, shiftRangeByBar, barIntervalMs, isScrolledAway, rangeMatches, classifyViewportChange, shouldKeepEnforcing } from '../public/js/chart-view.js';
 import { computeSwingHudMetrics, normalizeHudSettings, DEFAULT_HUD_SETTINGS } from '../public/js/swing-hud.js';
 import { liveChangePct } from '../public/js/metrics.js';
 
@@ -67,6 +67,25 @@ ok('zero change = 0%', liveChangePct(100, 0) === 0);
 ok('guards: NaN/null/zero-base -> null',
   liveChangePct(NaN, 1) === null && liveChangePct(100, null) === null
   && liveChangePct(100, 100) === null && liveChangePct(0, -1) === null && liveChangePct(100, undefined) === null);
+
+
+// Regression (live 2026-12-28): zoom verified once, then Vela loadMarket
+// fitContent (200 bars, no viewport event) / layout resize reframed to ~200.
+// Enforcement must survive the first match; only real user takeover stops it.
+const want80 = visibleRangeForBars(m1, '1');
+const fit200 = { from: m1[100].time, to: m1[299].time };
+ok('regression: first match does not stop enforcement',
+  shouldKeepEnforcing({ attemptsLeft: 19, stableMatches: 1, userAway: false }) === true
+  && shouldKeepEnforcing({ attemptsLeft: 16, stableMatches: 4, userAway: false }) === false);
+ok('regression: user takeover stops enforcement',
+  shouldKeepEnforcing({ attemptsLeft: 19, stableMatches: 0, userAway: true }) === false);
+ok('regression: programmatic echo is not user takeover',
+  classifyViewportChange({ programmatic: true, actual: fit200, wanted: want80, intervalMs: 60000 }) === 'programmatic');
+ok('regression: non-programmatic 200-bar range is user/drift, not default',
+  classifyViewportChange({ programmatic: false, actual: fit200, wanted: want80, intervalMs: 60000 }) === 'user'
+  && !rangeMatches(fit200, want80, 60000));
+ok('regression: clamped default range classifies as matches-default',
+  classifyViewportChange({ programmatic: false, actual: { from: want80.from, to: m1[299].time }, wanted: want80, intervalMs: 60000 }) === 'matches-default');
 
 console.log(`\nChart zoom/HUD tests: ${passed} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

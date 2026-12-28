@@ -74,3 +74,23 @@ export function rangeMatches(actual, wanted, intervalMs) {
   const spanDiff = (actual.to - actual.from) - (wanted.to - wanted.from);
   return Math.abs(actual.from - wanted.from) <= tol && spanDiff >= -tol * 8 && spanDiff <= tol * 2;
 }
+
+// A viewport change is the USER taking over only when it is not our own
+// programmatic setVisibleRange echo and it no longer matches the default
+// framing. Vela emits onViewportChange synchronously inside applyViewport,
+// so the caller flags that window; fitContent/reframe (200-bar default /
+// keep-spacing) do not emit at all, which is why enforcement must not stop
+// at the first verified match: a later fit/resize silently reframes.
+export function classifyViewportChange({ programmatic = false, actual = null, wanted = null, intervalMs = 0 } = {}) {
+  if (programmatic) return 'programmatic';
+  if (!actual || !wanted) return 'unknown';
+  return rangeMatches(actual, wanted, intervalMs) ? 'matches-default' : 'user';
+}
+
+// Enforcement continues until the framing has matched on consecutive checks
+// spanning real time (loadMarket fitContent + layout resize land after the
+// first match), or the user takes over, or the attempt budget runs out.
+export function shouldKeepEnforcing({ attemptsLeft = 0, stableMatches = 0, userAway = false } = {}) {
+  if (userAway || attemptsLeft <= 0) return false;
+  return stableMatches < 4;
+}
