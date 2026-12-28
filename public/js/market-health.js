@@ -1,7 +1,7 @@
 // market-health.js — Reusable Market Health Breadth Strip component.
 // Shared between Game Plan (Ticket 2) and Industry & Themes (Ticket 5).
 // Strictly displays source + asOf provenance and marks unavailable bar-derived metrics as pending.
-import { formatSnapshotDate, assessDataFreshness } from './metrics.js';
+import { formatSnapshotDate, assessDataFreshness, formatPrice, formatSignedPct } from './metrics.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,7 +73,7 @@ function renderIndexCell(idx) {
 
   return `
     <button type="button" class="mh-cell mh-idx-btn" data-symbol="${esc(idx.symbol)}" title="${esc(tip)}">
-      <span class="mh-k">${esc(idx.symbol)}</span>
+      <span class="mh-k">${esc(idx.symbol)} <span class="mh-idx-px num">${idx.price != null ? formatPrice(idx.price) : '—'}</span> <span class="mh-idx-chg num ${idx.chg == null ? '' : idx.chg >= 0 ? 'up' : 'dn'}">${idx.chg != null ? formatSignedPct(idx.chg) : ''}</span></span>
       <span class="mh-ma-row num">
         <span class="ma-pill ${e10}">10E</span>
         <span class="ma-pill ${e21}" title="${idx.aboveEma21 == null ? esc(idx.ema21Reason || 'Requires daily bars') : ''}">21E</span>
@@ -120,7 +120,7 @@ export function renderMarketHealthStrip(breadthEnv, opts = {}) {
           <span class="mh-title">Market Health</span>
           <span class="mh-provenance num">
             <span class="source-pill state-${fresh.status}">${esc(breadthEnv.source || b.source)}</span>
-            <span>Session ${esc(sessionLabel)} (${esc(fresh.ageText)})</span>
+            <span>EOD breadth · Session ${esc(sessionLabel)} (${esc(fresh.ageText)}) · index prices live when DXLink connected</span>
           </span>
         </div>` : ''}
 

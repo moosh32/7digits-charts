@@ -66,7 +66,7 @@ function handshake(ws) {
     JSON.stringify(ws.types()) === JSON.stringify(['SETUP', 'AUTH', 'CHANNEL_REQUEST', 'FEED_SETUP', 'FEED_SUBSCRIPTION']),
     ws.types().join(','));
   const sub = ws.sent.find((m) => m.type === 'FEED_SUBSCRIPTION');
-  ok('subscribes Quote+Trade per symbol', sub.add.length === 4 && sub.add.some((a) => a.type === 'Trade' && a.symbol === 'AAPL'));
+  ok('subscribes Quote+Trade+Summary per symbol', sub.add.length === 6 && sub.add.some((a) => a.type === 'Summary' && a.symbol === 'AAPL') && sub.add.some((a) => a.type === 'Trade' && a.symbol === 'AAPL'));
   ok('keepalive interval 30s', timers.intervalDelays().includes(30000));
   ok('stats subscribed=2', client.stats().subscribed === 2);
   client.stop();
@@ -78,11 +78,12 @@ function handshake(ws) {
   handshake(ws);
   ws.emit({ type: 'FEED_DATA', channel: 1, data: ['Trade', ['Trade', 'AAPL', 210.5, 123456, 1.25, 'Trade', 'MSFT', 430.1, 999, -0.5]] });
   ws.emit({ type: 'FEED_DATA', channel: 1, data: ['Quote', ['Quote', 'AAPL', 210.4, 210.6]] });
+  ws.emit({ type: 'FEED_DATA', channel: 1, data: ['Summary', ['Summary', 'AAPL', 209.0, 212.0, 208.5, 209.25]] });
   ok('no flush before batch window', batches.length === 0);
   timers.runTimeouts();
   ok('one batched flush', batches.length === 1, String(batches.length));
   const aapl = batches[0].find((t) => t.symbol === 'AAPL');
-  ok('trade+quote merged for AAPL', aapl.price === 210.5 && aapl.bid === 210.4 && aapl.ask === 210.6 && aapl.volume === 123456);
+  ok('trade+quote+summary merged for AAPL', aapl.price === 210.5 && aapl.bid === 210.4 && aapl.ask === 210.6 && aapl.volume === 123456 && aapl.dayOpen === 209.0 && aapl.prevClose === 209.25);
   ok('state live after tick', states.includes('live') && client.state === 'live');
   ok('lastTickAt set', typeof client.stats().lastTickAt === 'number');
   client.stop();
@@ -94,8 +95,8 @@ function handshake(ws) {
   handshake(ws);
   client.subscribe(['MSFT', 'NVDA']);
   const sub = ws.sent.filter((m) => m.type === 'FEED_SUBSCRIPTION').at(-1);
-  ok('diff adds NVDA only', sub.add.length === 2 && sub.add[0].symbol === 'NVDA');
-  ok('diff removes AAPL only', sub.remove.length === 2 && sub.remove[0].symbol === 'AAPL');
+  ok('diff adds NVDA only', sub.add.length === 3 && sub.add[0].symbol === 'NVDA');
+  ok('diff removes AAPL only', sub.remove.length === 3 && sub.remove[0].symbol === 'AAPL');
   const many = Array.from({ length: 500 }, (_, i) => 'S' + i);
   client.subscribe(many);
   ok('cap 200 enforced', client.stats().desired === 200 && client.stats().subscribed === 200);
@@ -127,7 +128,7 @@ function handshake(ws) {
   ok('new socket on reconnect', !!ws2);
   handshake(ws2);
   const sub = ws2.sent.find((m) => m.type === 'FEED_SUBSCRIPTION');
-  ok('resubscribes after reconnect', sub && sub.add.length === 4);
+  ok('resubscribes after reconnect', sub && sub.add.length === 6);
   client.stop();
 }
 

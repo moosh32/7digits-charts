@@ -63,3 +63,14 @@ export function isScrolledAway(visibleRange, lastBarTime) {
   if (!visibleRange || !Number.isFinite(visibleRange.to) || !Number.isFinite(lastBarTime)) return false;
   return visibleRange.to < lastBarTime;
 }
+
+// Does the renderer's actual visible range match the requested default?
+// Vela may clamp `to` at the last bar, so compare span + left edge within
+// one bar interval rather than exact equality.
+export function rangeMatches(actual, wanted, intervalMs) {
+  if (!actual || !wanted) return false;
+  const tol = Math.max(1, intervalMs || 0);
+  if (![actual.from, actual.to, wanted.from, wanted.to].every(Number.isFinite)) return false;
+  const spanDiff = (actual.to - actual.from) - (wanted.to - wanted.from);
+  return Math.abs(actual.from - wanted.from) <= tol && spanDiff >= -tol * 8 && spanDiff <= tol * 2;
+}

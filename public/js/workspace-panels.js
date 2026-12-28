@@ -348,9 +348,9 @@ export class SymbolSidePanelsUI {
         </div>
 
         <div class="sd-price-block num">
-          <span class="sd-price">${px != null ? formatPrice(px) : '—'}</span>
+          <span class="sd-price" data-sd="price">${px != null ? formatPrice(px) : '—'}</span>
           <span class="sd-ccy">USD</span>
-          <span class="sd-chg ${chgCls}">${chg != null ? formatSignedPct(chg) : '—'}</span>
+          <span class="sd-chg ${chgCls}" data-sd="chg">${chg != null ? formatSignedPct(chg) : '—'}</span>
         </div>
 
         <div class="sd-provenance num">
@@ -363,12 +363,34 @@ export class SymbolSidePanelsUI {
           <div class="sd-kv"><span>Mkt Cap</span><b>${info?.marketCap ? '$' + formatCompact(info.marketCap) : '—'}</b></div>
           <div class="sd-kv"><span>$ Vol 50d</span><b>${info?.avgDollarVolume50 != null ? '$' + formatCompact(info.avgDollarVolume50) : '—'}</b></div>
           <div class="sd-kv"><span>52w High</span><b>${info?.hi52 != null ? formatPrice(info.hi52) : '—'}</b></div>
-          <div class="sd-kv"><span>Off High</span><b class="${info?.distHigh52Pct != null && info.distHigh52Pct >= -5 ? 'up' : ''}">${info?.distHigh52Pct != null ? info.distHigh52Pct.toFixed(1) + '%' : '—'}</b></div>
-          <div class="sd-kv"><span>Rel Vol</span><b>${info?.relVol != null ? info.relVol.toFixed(1) + 'x' : '—'}</b></div>
-          <div class="sd-kv"><span>APTR %</span><b>${info?.atrPct != null ? info.atrPct.toFixed(2) + '%' : '—'}</b></div>
+          <div class="sd-kv"><span>Off High</span><b data-sd="dist52w" class="${info?.distHigh52Pct != null && info.distHigh52Pct >= -5 ? 'up' : ''}">${info?.distHigh52Pct != null ? info.distHigh52Pct.toFixed(1) + '%' : '—'}</b></div>
+          <div class="sd-kv"><span>Rel Vol</span><b data-sd="relVol">${info?.relVol != null ? info.relVol.toFixed(1) + 'x' : '—'}</b></div>
+          <div class="sd-kv"><span>APTR %</span><b data-sd="atr">${info?.atrPct != null ? info.atrPct.toFixed(2) + '%' : '—'}</b></div>
+          <div class="sd-kv"><span>Day O/H/L</span><b data-sd="ohl">${info?.dayOpen != null ? [info.dayOpen, info.dayHigh, info.dayLow].map((v) => v != null ? formatPrice(v) : '—').join(' / ') : '—'}</b></div>
+          <div class="sd-kv"><span>Volume</span><b data-sd="volume">${info?.volume != null ? formatCompact(info.volume) : '—'}</b></div>
+          <div class="sd-kv"><span>Bid × Ask</span><b data-sd="ba">—</b></div>
+          <div class="sd-kv"><span>From Open</span><b data-sd="fromOpen">—</b></div>
         </div>
       </div>
     `;
     for (const box of targets) box.innerHTML = html;
+  }
+
+  // Live tick paint for the details panel (active symbol only, from main.js).
+  applyLive(symbol, m) {
+    if (!m || symbol !== this.currentSymbol) return;
+    const set = (key, txt, cls) => document.querySelectorAll(`[data-sd="${key}"]`).forEach((el) => {
+      el.textContent = txt;
+      if (cls != null) { el.classList.toggle('up', cls > 0); el.classList.toggle('dn', cls < 0); }
+    });
+    if (m.price != null) set('price', formatPrice(m.price));
+    if (m.changePct != null) set('chg', formatSignedPct(m.changePct), Math.sign(m.changePct));
+    if (m.dist52w != null) set('dist52w', m.dist52w.toFixed(1) + '%');
+    if (m.relVol != null) set('relVol', m.relVol.toFixed(1) + 'x');
+    if (m.atr != null) set('atr', m.atr.toFixed(2) + '%');
+    if (m.dayOpen != null) set('ohl', [m.dayOpen, m.dayHigh, m.dayLow].map((v) => v != null ? formatPrice(v) : '—').join(' / '));
+    if (m.volume != null) set('volume', formatCompact(m.volume));
+    if (m.bid != null && m.ask != null) set('ba', `${formatPrice(m.bid)} × ${formatPrice(m.ask)}`);
+    if (m.fromOpen != null) set('fromOpen', formatSignedPct(m.fromOpen), Math.sign(m.fromOpen));
   }
 }

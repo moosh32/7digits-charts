@@ -211,16 +211,16 @@ export class WatchlistUI {
       return `<span class="px num wl-cell" data-col="px">${px != null ? px.toFixed(2) : '—'}</span>`;
     }
     if (k === 'chg') { const v = q?.changePct ?? st?.changePct; return `<span class="c chg num wl-cell ${v == null ? '' : v >= 0 ? 'up' : 'dn'}" data-col="chg">${sg(v)}</span>`; }
-    if (k === 'relVol') { const v = st?.relVol; return `<span class="c num wl-cell ${v >= 2 ? 'up' : ''}" data-col="relVol">${v == null ? '—' : v.toFixed(1) + 'x'}</span>`; }
-    if (k === 'atr') { const v = st?.atrPct; return `<span class="c num wl-cell" data-col="atr">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
-    if (k === 'fromOpen') { const v = st?.chgFromOpenPct; return `<span class="c chg num wl-cell ${v == null ? '' : v >= 0 ? 'up' : 'dn'}" data-col="fromOpen">${sg(v)}</span>`; }
+    if (k === 'relVol') { const v = q?.relVol ?? st?.relVol; return `<span class="c num wl-cell ${v >= 2 ? 'up' : ''}" data-col="relVol">${v == null ? '—' : v.toFixed(1) + 'x'}</span>`; }
+    if (k === 'atr') { const v = q?.atrPct ?? st?.atrPct; return `<span class="c num wl-cell" data-col="atr">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
+    if (k === 'fromOpen') { const v = q?.chgFromOpenPct ?? st?.chgFromOpenPct; return `<span class="c chg num wl-cell ${v == null ? '' : v >= 0 ? 'up' : 'dn'}" data-col="fromOpen">${sg(v)}</span>`; }
     if (k === 'rs') { const v = st?.rsRating; return `<span class="c num wl-cell" data-col="rs">${v == null ? '—' : v}</span>`; }
-    if (k === 'adr') { const v = st?.adrPct; return `<span class="c num wl-cell" data-col="adr">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
+    if (k === 'adr') { const v = q?.adrPct ?? st?.adrPct; return `<span class="c num wl-cell" data-col="adr">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
     if (k === 'volume') { const v = q?.volume ?? st?.volume; return `<span class="c num wl-cell" data-col="volume">${formatListMetric('volume', v ?? null)}</span>`; }
-    if (k === 'dollarVol') { const v = st?.dollarVolume; return `<span class="c num wl-cell" data-col="dollarVol">${formatListMetric('dollarVol', v ?? null)}</span>`; }
-    if (k === 'mcap') { const v = st?.marketCap; return `<span class="c num wl-cell" data-col="mcap">${formatListMetric('mcap', v ?? null)}</span>`; }
-    if (k === 'perf5') { const v = st?.perf5; return `<span class="c chg num wl-cell ${v == null ? '' : v >= 0 ? 'up' : 'dn'}" data-col="perf5">${sg(v)}</span>`; }
-    if (k === 'hi52') { const v = st?.distHigh52Pct; return `<span class="c num wl-cell ${st?.newHigh52 ? 'up nh' : ''}" data-col="hi52" title="${st?.newHigh52 ? 'New 52-week high' : ''}">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
+    if (k === 'dollarVol') { const v = q?.dollarVolume ?? st?.dollarVolume; return `<span class="c num wl-cell" data-col="dollarVol">${formatListMetric('dollarVol', v ?? null)}</span>`; }
+    if (k === 'mcap') { const v = q?.marketCap ?? st?.marketCap; return `<span class="c num wl-cell" data-col="mcap">${formatListMetric('mcap', v ?? null)}</span>`; }
+    if (k === 'perf5') { const v = q?.perf5 ?? st?.perf5; return `<span class="c chg num wl-cell ${v == null ? '' : v >= 0 ? 'up' : 'dn'}" data-col="perf5">${sg(v)}</span>`; }
+    if (k === 'hi52') { const v = q?.distHigh52Pct ?? st?.distHigh52Pct; return `<span class="c num wl-cell ${st?.newHigh52 ? 'up nh' : ''}" data-col="hi52" title="${st?.newHigh52 ? 'New 52-week high' : ''}">${v == null ? '—' : v.toFixed(1) + '%'}</span>`; }
     return '';
   }
 

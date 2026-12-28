@@ -30,6 +30,9 @@ import { installA11yGuard } from './a11y-guard.js';
 import { ChartToolsUI } from './chart-tools.js';
 import { createDxlinkClient } from './dxlink-client.js';
 import { formatCountdown } from './live-candle.js';
+import { deriveLiveMetrics, alertCrossed } from './live-surface.js';
+import { formatListMetric } from './list-sort.js';
+import { formatCompact } from './metrics.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -269,51 +272,102 @@ async function boot() {
   dxlink.onState((state) => shell.setLiveState(state));
   const lastDayVolume = {}; // symbol -> cumulative dayVolume, for bar volume delta
   const lastLiveTickAt = {}; // symbol -> ms of last DXLink tick (chip freshness guard)
+  const liveState = {}; // symbol -> merged DXLink fields (Trade/Quote/Summary)
+  let liveAlerts = []; const firedAlerts = new Set();
+  const refreshLiveAlerts = async () => {
+    try { const a = await api.alertsList(); liveAlerts = (a.alerts || a || []).filter((x) => x.status === 'active' && String(x.type).startsWith('price_')); }
+    catch { /* no token: server EOD alerts only */ }
+  };
+  refreshLiveAlerts(); setInterval(refreshLiveAlerts, 60000);
   dxlink.onTick((batch) => {
     for (const tick of batch) {
-      if (typeof tick.price !== 'number') continue;
-      // Live forming candle on every pane showing this symbol.
+      const st0 = liveState[tick.symbol] || {};
+      const merged = { ...st0 };
+      for (const k of ['price','change','volume','bid','ask','dayOpen','dayHigh','dayLow','prevClose'])
+        if (tick[k] != null) merged[k] = tick[k];
+      liveState[tick.symbol] = merged;
+      if (typeof merged.price !== 'number') continue; // Quote/Summary-only: stored, paints on next Trade
+      const price = merged.price;
       let volDelta = null;
       if (typeof tick.volume === 'number') {
         const prevVol = lastDayVolume[tick.symbol];
         if (typeof prevVol === 'number' && tick.volume >= prevVol) volDelta = tick.volume - prevVol;
         lastDayVolume[tick.symbol] = tick.volume;
       }
-      try { c7?.applyLiveTick(tick.symbol, tick.price, tick.at || Date.now(), volDelta); } catch { /* chart not ready */ }
+      if (typeof tick.price === 'number') {
+        try { c7?.applyLiveTick(tick.symbol, price, tick.at || Date.now(), volDelta); } catch { /* chart not ready */ }
+      }
       const prev = wl.quotes[tick.symbol]?.price;
-      const dir = typeof prev === 'number' ? Math.sign(tick.price - prev) : 0;
-      // Live day change % from the tick's `change` (vs prev close); EOD %
-      // stays only until the first live tick for the symbol.
-      const chgPct = liveChangePct(tick.price, tick.change);
+      const dir = typeof prev === 'number' ? Math.sign(price - prev) : 0;
+      const m = deriveLiveMetrics(merged, wl.stats?.[tick.symbol] || null);
+      const chgPct = m.changePct;
       lastLiveTickAt[tick.symbol] = tick.at || Date.now();
-      wl.quotes[tick.symbol] = { ...(wl.quotes[tick.symbol] || {}), price: tick.price, ...(chgPct != null ? { changePct: chgPct } : {}), source: 'DXLink', asOf: new Date(tick.at).toISOString() };
-      document.querySelectorAll(`#wl-items .wl-row[data-symbol="${CSS.escape(tick.symbol)}"], .fd-row[data-symbol="${CSS.escape(tick.symbol)}"]`).forEach((row) => {
+      wl.quotes[tick.symbol] = { ...(wl.quotes[tick.symbol] || {}), price,
+        ...(chgPct != null ? { changePct: chgPct } : {}),
+        ...(m.volume != null ? { volume: m.volume } : {}),
+        ...(m.relVol != null ? { relVol: m.relVol } : {}),
+        ...(m.atr != null ? { atrPct: m.atr } : {}),
+        ...(m.adr != null ? { adrPct: m.adr } : {}),
+        ...(m.fromOpen != null ? { chgFromOpenPct: m.fromOpen } : {}),
+        ...(m.dollarVol != null ? { dollarVolume: m.dollarVol } : {}),
+        ...(m.mcap != null ? { marketCap: m.mcap } : {}),
+        ...(m.perf5 != null ? { perf5: m.perf5 } : {}),
+        ...(m.dist52w != null ? { distHigh52Pct: m.dist52w } : {}),
+        source: 'DXLink', asOf: new Date(tick.at || Date.now()).toISOString() };
+      // Every metric cell for this symbol, every list surface.
+      const metricVals = { chg: chgPct, fromOpen: m.fromOpen, atr: m.atr, adr: m.adr,
+        relVol: m.relVol, volume: m.volume, dollarVol: m.dollarVol, mcap: m.mcap,
+        perf5: m.perf5, dist52w: m.dist52w, hi52: m.dist52w, price };
+      const sym = CSS.escape(tick.symbol);
+      document.querySelectorAll(`#wl-items .wl-row[data-symbol="${sym}"], .fd-row[data-symbol="${sym}"]`).forEach((row) => {
         row.querySelectorAll('[data-col="px"] .wl-px-top, [data-col="px"], .wl-px-top, .fd-px').forEach((cell) => {
           if (cell.children.length) return;
-          cell.textContent = tick.price.toFixed(2);
-          flash(cell, dir);
+          cell.textContent = price.toFixed(2); flash(cell, dir);
         });
-        if (chgPct != null) {
-          row.querySelectorAll('[data-col="chg"], .wl-chg-bot, .fd-chg[data-metric="chg"]').forEach((cell) => {
-            cell.textContent = formatSignedPct(chgPct);
-            cell.classList.toggle('up', chgPct >= 0);
-            cell.classList.toggle('dn', chgPct < 0);
+        for (const [id, v] of Object.entries(metricVals)) {
+          if (v == null) continue;
+          row.querySelectorAll(`[data-col="${id}"], .fd-chg[data-metric="${id}"]`).forEach((cell) => {
+            cell.textContent = formatListMetric(id === 'hi52' ? 'dist52w' : id, v);
+            if (['chg','fromOpen','perf5'].includes(id)) { cell.classList.toggle('up', v >= 0); cell.classList.toggle('dn', v < 0); }
           });
         }
-      });
-      if (chgPct != null) {
-        document.querySelectorAll(`.peer-row[data-peer-sym="${CSS.escape(tick.symbol)}"] .peer-chg[data-metric="chg"]`).forEach((cell) => {
+        if (chgPct != null) row.querySelectorAll('.wl-chg-bot').forEach((cell) => {
           cell.textContent = formatSignedPct(chgPct);
-          cell.classList.toggle('up', chgPct >= 0);
-          cell.classList.toggle('dn', chgPct < 0);
+          cell.classList.toggle('up', chgPct >= 0); cell.classList.toggle('dn', chgPct < 0);
         });
-      }
+      });
+      document.querySelectorAll(`.peer-row[data-peer-sym="${sym}"] .peer-chg`).forEach((cell) => {
+        const v = metricVals[cell.dataset.metric];
+        if (v == null) return;
+        cell.textContent = formatListMetric(cell.dataset.metric, v);
+        if (['chg','fromOpen','perf5'].includes(cell.dataset.metric)) { cell.classList.toggle('up', v >= 0); cell.classList.toggle('dn', v < 0); }
+      });
+      // Screener visible rows + Game Plan proxy tiles + index cells.
+      document.querySelectorAll(`.sc-vt-row[data-sym="${sym}"] [data-live-col]`).forEach((cell) => {
+        const map = { price, changePct: chgPct, volume: m.volume, dollarVolume: m.dollarVol,
+          relVolume: m.relVol, atrPct: m.atr, adrPct: m.adr, marketCap: m.mcap, perf5: m.perf5,
+          distHigh52Pct: m.dist52w, chgFromOpenPct: m.fromOpen };
+        const v = map[cell.dataset.liveCol];
+        if (v == null) return;
+        cell.textContent = cell.dataset.liveCol === 'price' ? formatPrice(v)
+          : ['changePct','perf5','distHigh52Pct','chgFromOpenPct','atrPct','adrPct'].includes(cell.dataset.liveCol) ? formatSignedPct(v)
+          : cell.dataset.liveCol === 'relVolume' ? v.toFixed(2) + 'x'
+          : (['dollarVolume','marketCap'].includes(cell.dataset.liveCol) ? '$' : '') + formatCompact(v);
+      });
+      document.querySelectorAll(`.proxy-tile[data-symbol="${sym}"], .mh-idx-btn[data-symbol="${sym}"]`).forEach((tile) => {
+        const px = tile.querySelector('.proxy-px, .mh-idx-px'); if (px) px.textContent = formatPrice(price);
+        const cg = tile.querySelector('.proxy-chg, .mh-idx-chg');
+        if (cg && chgPct != null) { cg.textContent = formatSignedPct(chgPct); cg.classList.toggle('up', chgPct >= 0); cg.classList.toggle('dn', chgPct < 0); }
+        const src = tile.querySelector('.proxy-src'); if (src) src.textContent = 'LIVE';
+      });
+      // Details panel for the active symbol.
       if (tick.symbol === tabsStore.active()?.symbol) {
+        sidePanels?.applyLive?.(tick.symbol, m);
         const chip = $('quote-chip');
         if (chip) {
           chip.textContent = '';
           const b = document.createElement('b'); b.textContent = tick.symbol;
-          const s = document.createElement('span'); s.textContent = ` ${formatPrice(tick.price)}`;
+          const s = document.createElement('span'); s.textContent = ` ${formatPrice(price)}`;
           chip.append(b, s);
           if (chgPct != null) {
             const c = document.createElement('span');
@@ -321,8 +375,23 @@ async function boot() {
             c.textContent = ` ${formatSignedPct(chgPct)}`;
             chip.append(c);
           }
-          chip.title = 'DXLink live';
+          if (m.bid != null && m.ask != null) {
+            const q = document.createElement('span');
+            q.className = 'chip-ba';
+            q.textContent = ` ${formatPrice(m.bid)}×${formatPrice(m.ask)}`;
+            chip.append(q);
+          }
+          chip.title = `DXLink live${m.spread != null ? ` · spread ${m.spread.toFixed(2)}` : ''}${m.dayOpen != null ? ` · O ${formatPrice(m.dayOpen)} H ${formatPrice(m.dayHigh)} L ${formatPrice(m.dayLow)}` : ''}`;
           flash(s, dir);
+        }
+      }
+      // Live price-alert crossing (toast + browser notification, once).
+      for (const a of liveAlerts) {
+        if (a.symbol !== tick.symbol || firedAlerts.has(a.id)) continue;
+        if (alertCrossed(a, prev, price)) {
+          firedAlerts.add(a.id);
+          toast(`Alert: ${a.symbol} ${a.type === 'price_up' ? 'above' : 'below'} ${a.value} (live ${formatPrice(price)})`);
+          try { if (Notification?.permission === 'granted') new Notification(`7-DIGITS alert: ${a.symbol}`, { body: `${a.type === 'price_up' ? 'Above' : 'Below'} ${a.value} · live ${formatPrice(price)}` }); } catch { /* */ }
         }
       }
     }

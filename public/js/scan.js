@@ -1209,23 +1209,23 @@ export class ScanUI {
     const k = c.key;
     const v = x[k];
     const align = c.align === 'right' ? 'num-col' : '';
-    if (k === 'price') return `<div class="sc-vt-td ${align}">${v != null ? formatPrice(v) : '—'}</div>`;
+    if (k === 'price') return `<div class="sc-vt-td ${align}" data-live-col="price">${v != null ? formatPrice(v) : '—'}</div>`;
     if (k === 'changePct' || k === 'gapPct' || k === 'perf5' || k === 'perf21' || k === 'perf63' || k === 'priceVsEma20Pct' || k === 'priceVsSma50Pct' || k === 'priceVsSma200Pct') {
       if (v == null) return `<div class="sc-vt-td ${align} muted">—</div>`;
       // Muted semantic palette (Gemini point): baseline neutral/soft, only outliers pop loudly
       const loudThresh = k === 'perf63' ? 15 : k === 'perf21' ? 8 : (k === 'priceVsSma50Pct' || k === 'priceVsSma200Pct') ? 10 : 4;
       const softThresh = k === 'perf63' ? 5 : k === 'perf21' ? 3 : 1;
       const cls = v >= loudThresh ? 'loud-up' : v <= -loudThresh ? 'loud-dn' : v >= softThresh ? 'soft-up' : v <= -softThresh ? 'soft-dn' : 'neutral';
-      return `<div class="sc-vt-td ${align} ${cls}">${v >= 0 ? '+' : ''}${v.toFixed(2)}%</div>`;
+      return `<div class="sc-vt-td ${align} ${cls}" data-live-col="${k}">${v >= 0 ? '+' : ''}${v.toFixed(2)}%</div>`;
     }
-    if (k === 'volume') return `<div class="sc-vt-td ${align}">${v != null ? formatCompact(v) : '—'}</div>`;
-    if (k === 'dollarVolume' || k === 'marketCap') return `<div class="sc-vt-td ${align}">${v != null ? '$' + formatCompact(v) : '—'}</div>`;
+    if (k === 'volume') return `<div class="sc-vt-td ${align}" data-live-col="volume">${v != null ? formatCompact(v) : '—'}</div>`;
+    if (k === 'dollarVolume' || k === 'marketCap') return `<div class="sc-vt-td ${align}" data-live-col="${k}">${v != null ? '$' + formatCompact(v) : '—'}</div>`;
     if (k === 'relVolume') {
       if (v == null) return `<div class="sc-vt-td ${align} muted">—</div>`;
       const cls = v >= 2 ? 'rvol-hot' : 'neutral';
-      return `<div class="sc-vt-td ${align} ${cls}">${v.toFixed(2)}x</div>`;
+      return `<div class="sc-vt-td ${align} ${cls}" data-live-col="relVolume">${v.toFixed(2)}x</div>`;
     }
-    if (k === 'atrPct' || k === 'adrPct') return `<div class="sc-vt-td ${align}">${v != null ? v.toFixed(2) + '%' : '—'}</div>`;
+    if (k === 'atrPct' || k === 'adrPct') return `<div class="sc-vt-td ${align}" data-live-col="${k}">${v != null ? v.toFixed(2) + '%' : '—'}</div>`;
     if (k === 'rsRating') {
       const tier = rsColorTier(v);
       const rsVer = this.lastResult?.rsVersion || 'rs-v1-20-40-20-20';

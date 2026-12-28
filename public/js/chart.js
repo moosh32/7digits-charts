@@ -10,7 +10,7 @@ import { Vela, drawingTypes } from '@luxalgo/vela';
 import { PineEngine } from '@luxalgo/vela-pinets';
 import { iconSvg } from './icons.js';
 import { computeSwingHudMetrics, buildPlanOverlayPine, normalizeHudSettings, DEFAULT_HUD_SETTINGS, HUD_ROW_KEYS } from './swing-hud.js';
-import { visibleRangeForBars, shiftRangeByBar, barIntervalMs, isScrolledAway } from './chart-view.js';
+import { visibleRangeForBars, shiftRangeByBar, barIntervalMs, isScrolledAway, rangeMatches } from './chart-view.js';
 import { formatPrice, formatCompact, formatSnapshotDate, getUsMarketSession } from './metrics.js';
 import { themeStore, buildVelaTheme } from './theme-store.js';
 import { INDICATOR_BY_ID } from './indicators.js';
@@ -109,6 +109,7 @@ export class Chart7D {
     const token = ++this.viewToken;
     const range = visibleRangeForBars(this.bars, this.timeframe);
     if (!range) return false;
+    const interval = barIntervalMs(this.bars, this.timeframe);
     const attempt = (left) => {
       if (token !== this.viewToken || !this.chart) return;
       try {
@@ -116,12 +117,19 @@ export class Chart7D {
         if (r && typeof r.setVisibleRange === 'function') {
           r.setVisibleRange({ ...range });
           this.userAway = false;
+          // Verify it took: Vela can reset the viewport after indicators /
+          // workspace restore / resize that land after this call. Retry
+          // until getVisibleRange actually matches (~2s budget), but stop
+          // the moment the user scrolls away themselves.
+          const actual = typeof r.getVisibleRange === 'function' ? r.getVisibleRange() : null;
+          if (actual && rangeMatches(actual, range, interval)) return;
+          if (left > 0 && !this.userAway) setTimeout(() => attempt(left - 1), 120);
           return;
         }
       } catch (e) { console.warn('default view failed', e); return; }
       if (left > 0) setTimeout(() => attempt(left - 1), 60);
     };
-    attempt(4);
+    attempt(16);
     return true;
   }
   resetView() { return this.applyDefaultView(); }
@@ -180,11 +188,12 @@ export class Chart7D {
   async setMarket(symbol, timeframe, bars) {
     this.symbol = symbol; this.timeframe = timeframe; this.bars = bars || []; this.userAway = false;
     await this.chart.setMarket({ symbol, timeframe, data: bars });
-    this.applyDefaultView();
     await this.resolveNatives();
     const keys = Object.keys(this.indHandles);
     this.indHandles = {};
     for (const k of keys) await this.setIndicator(k, true);
+    this.chart.resize();
+    this.applyDefaultView();
   }
 
   async setIndicator(key, on) {
@@ -378,7 +387,7 @@ function renderHudBlock(hud, activePlans, settings, ui = {}) {
       <button type="button" class="hud-reset" data-hud-reset>Reset position &amp; values</button>
     </div>` : '';
 
-  const posStyle = settings.pos ? `left:${settings.pos.x}px;top:${settings.pos.y}px` : '';
+  const posStyle = settings.pos ? `left:${Math.max(56, settings.pos.x)}px;top:${settings.pos.y}px` : '';
   return `
   <div class="swing-hud${settings.collapsed ? ' collapsed' : ''}" style="${posStyle}" data-hud-panel>
     <div class="hud-head" data-hud-drag title="Drag to move">
@@ -442,7 +451,7 @@ export class Layout7D {
       .cell-empty-overlay b {color:var(--text);font-size:13px;font-weight:600}
       .cell-empty-overlay span {color:var(--muted);font-size:12px;max-width:440px;line-height:1.45}
       .swing-hud-layer {position:absolute;inset:0;pointer-events:none;z-index:6}
-      .swing-hud {position:absolute;left:8px;top:8px;min-width:168px;max-width:230px;display:flex;flex-direction:column;gap:2px;padding:5px 8px 6px;background:var(--hud-scrim,rgba(0,0,0,0.72));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:var(--radius,4px);font-family:var(--mono);font-variant-numeric:tabular-nums;pointer-events:auto;user-select:none}
+      .swing-hud {position:absolute;left:56px;top:8px;min-width:190px;max-width:250px;display:flex;flex-direction:column;gap:2px;padding:5px 8px 6px;background:var(--hud-scrim,rgba(0,0,0,0.72));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:var(--radius,4px);font-family:var(--mono);font-variant-numeric:tabular-nums;pointer-events:auto;user-select:none}
       .swing-hud.collapsed {min-width:0}
       .hud-head {display:flex;align-items:center;gap:4px;cursor:move;touch-action:none}
       .hud-grip {color:var(--subtle);font-size:11px;line-height:1}
@@ -682,8 +691,10 @@ export class Layout7D {
       const rect = panel.getBoundingClientRect();
       const dx = e.clientX - rect.left, dy = e.clientY - rect.top;
       e.preventDefault();
+      const tb = layer.parentElement?.querySelector('.vela-dtb');
+      const minX = tb ? Math.max(0, tb.getBoundingClientRect().right - layerRect.left + 6) : 56;
       const move = (ev) => {
-        const x = Math.min(Math.max(0, ev.clientX - layerRect.left - dx), Math.max(0, layerRect.width - rect.width));
+        const x = Math.min(Math.max(minX, ev.clientX - layerRect.left - dx), Math.max(minX, layerRect.width - rect.width));
         const y = Math.min(Math.max(0, ev.clientY - layerRect.top - dy), Math.max(0, layerRect.height - rect.height));
         panel.style.left = `${x}px`; panel.style.top = `${y}px`;
         panel.dataset.dragX = x; panel.dataset.dragY = y;
@@ -926,6 +937,7 @@ export class Layout7D {
         for (const [key, on] of Object.entries(p.indicators || {})) if (on) await c.setIndicator(key, true);
         for (const [n, src] of (p.pine || []).entries()) { try { c.trackPine('pane-pine-' + n, c.runPine(src)); } catch {} }
         c.applyPlanOverlay(p.symbol, plans);
+        c.resize(); c.applyDefaultView();
         c.onDrawingsChange = () => { if (this.generation === generation) { saveDrawingsForSymbol(p.symbol, c.serializeDrawings()); this.capture(); this.store.save(); } };
         const wm = document.createElement('div');
         wm.className = 'chart-watermark';

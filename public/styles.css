@@ -313,6 +313,7 @@ kbd {
 .quote-chip b { color: var(--text); font-weight: 600; }
 .quote-chip .up { color: var(--up); font-weight: 600; }
 .quote-chip .dn { color: var(--down); font-weight: 600; }
+.quote-chip .chip-ba { color: var(--muted); font-size: 11px; }
 .bar-countdown {
   font-size: 12px;
   color: var(--muted);

@@ -10,6 +10,8 @@ export const DXLINK_CAP = 200; // max subscribed symbols (active + watchlist + p
 
 const QUOTE_FIELDS = ['eventType', 'eventSymbol', 'bidPrice', 'askPrice'];
 const TRADE_FIELDS = ['eventType', 'eventSymbol', 'price', 'dayVolume', 'change'];
+// Summary fields per tastytrade DXLink docs (stream-market-data guide).
+const SUMMARY_FIELDS = ['eventType', 'eventSymbol', 'dayOpenPrice', 'dayHighPrice', 'dayLowPrice', 'prevDayClosePrice'];
 
 export function createDxlinkClient({
   fetchQuoteToken,
@@ -76,7 +78,7 @@ export function createDxlinkClient({
       const type = data[i];
       const rows = data[i + 1];
       if (!Array.isArray(rows)) continue;
-      const fields = type === 'Quote' ? QUOTE_FIELDS : type === 'Trade' ? TRADE_FIELDS : null;
+      const fields = type === 'Quote' ? QUOTE_FIELDS : type === 'Trade' ? TRADE_FIELDS : type === 'Summary' ? SUMMARY_FIELDS : null;
       if (!fields) continue;
       const width = fields.length;
       for (let r = 0; r + width <= rows.length; r += width) {
@@ -94,6 +96,12 @@ export function createDxlinkClient({
             change: Number.isFinite(Number(obj.change)) ? Number(obj.change) : null,
             at: now(), source: 'DXLink',
           });
+        } else if (type === 'Summary') {
+          const num = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+          const dayOpen = num(obj.dayOpenPrice), dayHigh = num(obj.dayHighPrice);
+          const dayLow = num(obj.dayLowPrice), prevClose = num(obj.prevDayClosePrice);
+          if (dayOpen == null && dayHigh == null && dayLow == null && prevClose == null) continue;
+          queueTick({ symbol, dayOpen, dayHigh, dayLow, prevClose, at: now(), source: 'DXLink' });
         } else {
           const bid = Number(obj.bidPrice); const ask = Number(obj.askPrice);
           if (!Number.isFinite(bid) && !Number.isFinite(ask)) continue;
@@ -114,8 +122,8 @@ export function createDxlinkClient({
     const remove = [...subscribed].filter((s) => !desired.has(s));
     if (!add.length && !remove.length) return;
     const msg = { type: 'FEED_SUBSCRIPTION', channel: 1 };
-    if (add.length) msg.add = add.flatMap((symbol) => [{ type: 'Quote', symbol }, { type: 'Trade', symbol }]);
-    if (remove.length) msg.remove = remove.flatMap((symbol) => [{ type: 'Quote', symbol }, { type: 'Trade', symbol }]);
+    if (add.length) msg.add = add.flatMap((symbol) => [{ type: 'Quote', symbol }, { type: 'Trade', symbol }, { type: 'Summary', symbol }]);
+    if (remove.length) msg.remove = remove.flatMap((symbol) => [{ type: 'Quote', symbol }, { type: 'Trade', symbol }, { type: 'Summary', symbol }]);
     send(msg);
     subscribed = new Set(desired);
   }
@@ -173,7 +181,7 @@ export function createDxlinkClient({
         send({
           type: 'FEED_SETUP', channel: 1, acceptAggregationPeriod: 0.1,
           acceptDataFormat: 'COMPACT',
-          acceptEventFields: { Quote: QUOTE_FIELDS, Trade: TRADE_FIELDS },
+          acceptEventFields: { Quote: QUOTE_FIELDS, Trade: TRADE_FIELDS, Summary: SUMMARY_FIELDS },
         });
         setState(lastTickAt && now() - lastTickAt < 10000 ? 'live' : 'idle');
         // Subscriptions wait for FEED_CONFIG: sending FEED_SUBSCRIPTION

@@ -202,7 +202,8 @@ export function watchlistStats(snap, symbols) {
         out[sym] = {
             price: r2(f.price), prevClose: r2(f.prevClose),
             changePct: r2(f.chg), gapPct: r2(f.gap),
-            volume: f.vol ?? null, relVol: r2(f.relVol), atrPct: r2(f.atrPct),
+            volume: f.vol ?? null, avgVolume20: f.avgV20 ?? null, relVol: r2(f.relVol), atrPct: r2(f.atrPct),
+            dayOpen: r2(f.dayOpen), dayHigh: r2(f.dayHigh), dayLow: r2(f.dayLow),
             adrPct: r2(f.adr20), perf5: r2(f.perf5),
             chgFromOpenPct: (f.dayOpen > 0 && f.price != null) ? r2((f.price / f.dayOpen - 1) * 100) : null,
             marketCap: (f.mcap != null && f.mcap > 0) ? f.mcap : null,
