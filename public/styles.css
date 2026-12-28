@@ -8251,3 +8251,14 @@ body.fd-resizing{cursor:col-resize!important;user-select:none!important}
 .cs-row select{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:inherit;font-size:12px}
 .cs-row input[type="range"]{width:110px;accent-color:var(--accent)}
 body.no-watermark .chart-watermark{display:none}
+
+/* DXLink live quotes */
+.freshness-pill.live-live .fp-label{color:var(--up);font-weight:700}
+.freshness-pill.live-idle .fp-label{color:var(--warn);font-weight:600}
+.freshness-pill.live-reconnecting .fp-label{color:var(--warn);font-weight:600}
+.tick-up{color:var(--up)!important;transition:color .3s ease}
+.tick-dn{color:var(--down,#ef4444)!important;transition:color .3s ease}
+#wl-items .wl-row [data-col="px"],#wl-items .wl-px-top,#quote-chip span{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion: reduce){
+  .tick-up,.tick-dn{transition:none}
+}

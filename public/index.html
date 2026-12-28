@@ -496,9 +496,12 @@
                placeholder="Paste bearer token..." spellcheck="false">
         <button type="button" id="token-toggle-vis" class="btn-ghost token-vis-btn" aria-label="Show token" aria-pressed="false">Show</button>
       </div>
-      <p class="hint"><strong>How to get a token:</strong> Use the <code>API_SECRET</code> configured on your backend deployment (Cloudflare Worker secret or Node <code>.env</code>). Stored only in this browser. Without a token, the platform runs in Local Mode using browser storage.</p>
+      <p class="hint"><strong>How to get a token:</strong> Use the <code>API_SECRET</code> configured on your backend deployment (Cloudflare Worker secret or Node <code>.env</code>). Stored only in this browser. Without a token, the platform runs in Local Mode using browser storage and live DXLink quotes stay off (EOD).</p>
+      <p class="hint"><strong>Don't know it?</strong> Generate a new token here, copy it, then paste the same value into Cloudflare Worker secret <code>API_SECRET</code> (sevend-charts → Settings → Variables and Secrets) and GitHub Actions secret <code>SEVEND_API_SECRET</code>. Then Save &amp; Connect.</p>
     </div>
     <div class="modal-foot">
+      <button type="button" id="token-generate" class="btn-ghost">Generate new token</button>
+      <button type="button" id="token-copy" class="btn-ghost">Copy</button>
       <button type="button" id="token-save" class="btn-primary">Save &amp; Connect</button>
       <button type="button" id="token-clear" class="btn-ghost" hidden>Disconnect Server</button>
     </div>

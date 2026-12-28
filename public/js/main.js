@@ -28,6 +28,7 @@ import { themeStore } from './theme-store.js';
 import { ThemeSwitcherPopover } from './theme-ui.js';
 import { installA11yGuard } from './a11y-guard.js';
 import { ChartToolsUI } from './chart-tools.js';
+import { createDxlinkClient } from './dxlink-client.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -49,6 +50,7 @@ async function boot() {
   const adapters = createDataAdapters(api);
 
   let openTokenModal = () => {};
+  let dxlink = null;
   const paintMode = () => {
     const ok = api.state.serverOk;
     $('sb-mode').textContent = ok ? 'Server Synced' : 'Local Mode';
@@ -111,6 +113,22 @@ async function boot() {
       }
     };
     if (visBtn) visBtn.onclick = () => setVis(input.type === 'password');
+    const genBtn = $('token-generate'), copyBtn = $('token-copy');
+    if (genBtn) genBtn.onclick = () => {
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      input.value = token;
+      api.setSecret(token);
+      setVis(true);
+      input.focus(); input.select();
+      toast('New token generated — copy it into Cloudflare API_SECRET + GitHub SEVEND_API_SECRET, then Save & Connect');
+    };
+    if (copyBtn) copyBtn.onclick = async () => {
+      if (!input.value) { toast('Nothing to copy yet'); return; }
+      try { await navigator.clipboard.writeText(input.value); toast('Token copied'); }
+      catch { input.focus(); input.select(); toast('Copy blocked — press Ctrl+C'); }
+    };
     const open = () => {
       modal._prevFocus = document.activeElement;
       try { input.value = localStorage.getItem('7d.api.secret') || ''; } catch { input.value = ''; }
@@ -143,6 +161,7 @@ async function boot() {
       if (shell.activeView === 'settings') shell.renderSettingsView();
       if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
       if (sidePanels) sidePanels.renderAlerts();
+      dxlink?.restart();
       toast(ok ? 'Connected to server sync' : 'Local mode — changes saved in browser only');
     };
     clearBtn.onclick = async () => {
@@ -151,6 +170,7 @@ async function boot() {
       if (shell.activeView === 'settings') shell.renderSettingsView();
       if (shell.activeView === 'game-plan' && gamePlan) gamePlan.refresh();
       if (sidePanels) sidePanels.renderAlerts();
+      dxlink?.restart();
       toast('Disconnected — localStorage fallback active');
     };
   }
@@ -230,6 +250,50 @@ async function boot() {
   wl.render();
   wl.refreshQuotes();
   setInterval(() => wl.refreshQuotes(), 60000);
+
+  // ── DXLink live quotes (tastytrade, read-only; EOD fallback without token) ──
+  const liveSymbols = () => {
+    const syms = [tabsStore.active()?.symbol, 'SPY', 'QQQ', 'IWM', 'DIA'];
+    for (const list of wlStore.lists || []) for (const item of list.items || []) syms.push(item.symbol);
+    return syms.filter(Boolean);
+  };
+  const flash = (el, dir) => {
+    if (!el || !dir) return;
+    el.classList.remove('tick-up', 'tick-dn');
+    void el.offsetWidth; // restart animation
+    el.classList.add(dir > 0 ? 'tick-up' : 'tick-dn');
+    setTimeout(() => el.classList.remove('tick-up', 'tick-dn'), 350);
+  };
+  dxlink = createDxlinkClient({ fetchQuoteToken: () => api.tastyQuoteToken() });
+  dxlink.onState((state) => shell.setLiveState(state));
+  dxlink.onTick((batch) => {
+    for (const tick of batch) {
+      if (typeof tick.price !== 'number') continue;
+      const prev = wl.quotes[tick.symbol]?.price;
+      const dir = typeof prev === 'number' ? Math.sign(tick.price - prev) : 0;
+      wl.quotes[tick.symbol] = { ...(wl.quotes[tick.symbol] || {}), price: tick.price, source: 'DXLink', asOf: new Date(tick.at).toISOString() };
+      document.querySelectorAll(`#wl-items .wl-row[data-symbol="${CSS.escape(tick.symbol)}"]`).forEach((row) => {
+        row.querySelectorAll('[data-col="px"] .wl-px-top, [data-col="px"], .wl-px-top').forEach((cell) => {
+          if (cell.children.length) return;
+          cell.textContent = tick.price.toFixed(2);
+          flash(cell, dir);
+        });
+      });
+      if (tick.symbol === tabsStore.active()?.symbol) {
+        const chip = $('quote-chip');
+        if (chip) {
+          chip.textContent = '';
+          const b = document.createElement('b'); b.textContent = tick.symbol;
+          const s = document.createElement('span'); s.textContent = ` ${formatPrice(tick.price)}`;
+          chip.append(b, s);
+          chip.title = 'DXLink live';
+          flash(s, dir);
+        }
+      }
+    }
+  });
+  dxlink.subscribe(liveSymbols());
+  setInterval(() => dxlink.subscribe(liveSymbols()), 30000);
   wireWatchlistButtons(wl, {
     onToggle: () => rightPanel.toggleCollapse(),
     onClose: () => rightPanel.toggleCollapse(),

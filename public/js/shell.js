@@ -156,6 +156,12 @@ export class PlatformShell {
     this.freshness = assessDataFreshness(null);
     this.bannerDismissed = true;
     this.bannerExpanded = false;
+    this.liveState = 'eod'; // DXLink: live | idle | reconnecting | eod
+  }
+
+  setLiveState(state) {
+    this.liveState = state || 'eod';
+    this.renderFreshness();
   }
 
   _loadInitialView() {
@@ -342,16 +348,21 @@ export class PlatformShell {
     // 2. Topbar compact freshness pill (always visible, never stale-as-fresh; click toggles freshness detail banner)
     const pill = document.getElementById('freshness-pill');
     if (pill) {
-      pill.className = `freshness-pill state-${f.status}`;
-      pill.title = `${f.reason}${countText ? ` · ${countText}` : ''} (click for details)`;
+      const live = this.liveState || 'eod';
+      const liveLabel = live === 'live' ? 'LIVE · DXLink'
+        : live === 'idle' ? 'LIVE · Idle'
+        : live === 'reconnecting' ? 'Reconnecting…'
+        : `EOD · ${f.asOfDate ? f.asOfLabel : 'No snapshot'}`;
+      pill.className = `freshness-pill state-${f.status} live-${live}`;
+      pill.title = live === 'eod'
+        ? `${f.reason}${countText ? ` · ${countText}` : ''} · Live quotes off (configure Sync Token) (click for details)`
+        : `DXLink ${live} · EOD snapshot ${f.asOfDate || 'unavailable'}${countText ? ` · ${countText}` : ''} (click for details)`;
       pill.setAttribute('aria-expanded', String(this.bannerExpanded));
       pill.setAttribute('aria-controls', 'stale-banner');
       pill.innerHTML = `
-        <span class="status-dot dot-${f.status}"></span>
-        <span class="fp-label">${escapeHtml(f.label)}</span>
-        <span class="fp-sep">·</span>
-        <span class="fp-date num">${escapeHtml(f.asOfDate ? f.asOfLabel : 'No snapshot')}</span>
-        ${f.ageText !== 'Unavailable' ? `<span class="fp-age num">(${escapeHtml(f.ageText)})</span>` : ''}
+        <span class="status-dot dot-${live === 'live' ? 'fresh' : live === 'idle' ? 'aging' : f.status}"></span>
+        <span class="fp-label">${escapeHtml(liveLabel)}</span>
+        ${live !== 'eod' && f.asOfDate ? `<span class="fp-sep">·</span><span class="fp-date num">EOD ${escapeHtml(f.asOfLabel)}</span>` : ''}
       `;
       pill.onclick = () => {
         this.bannerExpanded = !this.bannerExpanded;

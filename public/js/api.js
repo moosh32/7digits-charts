@@ -75,6 +75,8 @@ export const api = {
     req(`/api/symbol-peers?symbol=${encodeURIComponent(symbol)}&sort=${encodeURIComponent(sort)}&dir=${dir === 'asc' ? 'asc' : 'desc'}&limit=${limit}`),
   quotes: (symbols, opts) => req(`/api/quotes?symbols=${symbols.map(encodeURIComponent).join(',')}`, opts),
   health: () => req('/api/health'),
+  tastyStatus: () => req('/api/tastytrade/status'),
+  tastyQuoteToken: () => req('/api/tastytrade/quote-token'),
 
   // ── scans ──
   scannersList: () => req('/api/scans'),
