@@ -325,15 +325,16 @@ export default {
             if (pathname === '/api/snapshot/refresh' && method === 'POST')
                 return need(async () => json(...toTuple(await H.hSnapshotRefresh(deps))));
 
-            // ----- tastytrade live data (protected, read scope only) -----
-            // Status never carries tokens. The quote token is handed only to
-            // the authenticated caller, with no-store, for the DXLink socket.
-            if (pathname === '/api/tastytrade/status' && method === 'GET')
-                return need(async () => {
-                    const status = await getSharedTastytradeClient(env).getStatus();
-                    const code = status.ok ? 200 : (status.configured ? 502 : 503);
-                    return json(status, code, { 'cache-control': 'no-store' });
-                });
+            // ----- tastytrade live data (read scope only) -----
+            // Status is public and never carries tokens (configured/ok/host
+            // only), so the owner can verify the connection without the
+            // platform token. The quote token itself is handed only to the
+            // authenticated caller, with no-store, for the DXLink socket.
+            if (pathname === '/api/tastytrade/status' && method === 'GET') {
+                const status = await getSharedTastytradeClient(env).getStatus();
+                const code = status.ok ? 200 : (status.configured ? 502 : 503);
+                return json(status, code, { 'cache-control': 'no-store' });
+            }
             if (pathname === '/api/tastytrade/quote-token' && method === 'GET')
                 return need(async () => {
                     try {

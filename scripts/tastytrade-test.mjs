@@ -185,7 +185,7 @@ ok('not configured with empty env', tastytradeConfigured({}) === false && tastyt
 // ── 10. Worker route wiring (source-level: auth + no-store, no token on status) ──
 {
   const src = readFileSync(new URL('../worker/index.mjs', import.meta.url), 'utf8');
-  ok('status route behind need() auth', /pathname === '\/api\/tastytrade\/status'[\s\S]{0,80}return need\(/.test(src));
+  ok('status route public (no need() auth, no tokens)', !/pathname === '\/api\/tastytrade\/status'[\s\S]{0,80}return need\(/.test(src));
   ok('quote-token route behind need() auth', /pathname === '\/api\/tastytrade\/quote-token'[\s\S]{0,80}return need\(/.test(src));
   ok('quote-token route sets no-store', src.includes("'cache-control': 'no-store'"));
   ok('json() supports extra headers', /const json = \(body, status = 200, extraHeaders = \{\}\)/.test(src));
