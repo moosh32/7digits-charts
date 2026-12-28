@@ -15,6 +15,7 @@ function fakeTimers() {
     setIntervalImpl: (fn, ms) => { const id = ++seq; intervals.set(id, { fn, ms }); return id; },
     clearIntervalImpl: (id) => intervals.delete(id),
     runTimeouts: () => { const list = [...timers.values()]; timers.clear(); list.forEach((t) => t.fn()); },
+    rafImpl: (fn) => { const id = ++seq; timers.set(id, { fn, ms: 16 }); return id; },
     timeoutDelays: () => [...timers.values()].map((t) => t.ms),
     runIntervals: () => [...intervals.values()].forEach((t) => t.fn()),
     intervalDelays: () => [...intervals.values()].map((t) => t.ms),
@@ -55,7 +56,7 @@ function handshake(ws) {
   ws.emit({ type: 'AUTH_STATE', channel: 0, state: 'UNAUTHORIZED' });
   ws.emit({ type: 'AUTH_STATE', channel: 0, state: 'AUTHORIZED' });
   ws.emit({ type: 'CHANNEL_OPENED', channel: 1 });
-  ws.emit({ type: 'FEED_CONFIG', channel: 1 });
+  ws.emit({ type: 'FEED_CONFIG', channel: 1, aggregationPeriod: 0.1, dataFormat: 'COMPACT' });
 }
 
 // 1. Handshake order + subscription payload
@@ -66,7 +67,7 @@ function handshake(ws) {
     JSON.stringify(ws.types()) === JSON.stringify(['SETUP', 'AUTH', 'CHANNEL_REQUEST', 'FEED_SETUP', 'FEED_SUBSCRIPTION']),
     ws.types().join(','));
   const sub = ws.sent.find((m) => m.type === 'FEED_SUBSCRIPTION');
-  ok('subscribes Quote+Trade+Summary per symbol', sub.add.length === 6 && sub.add.some((a) => a.type === 'Summary' && a.symbol === 'AAPL') && sub.add.some((a) => a.type === 'Trade' && a.symbol === 'AAPL'));
+  ok('subscribes Quote+Trade+Summary+TimeAndSale per symbol', sub.add.length === 8 && sub.add.some((a) => a.type === 'Summary' && a.symbol === 'AAPL') && sub.add.some((a) => a.type === 'Trade' && a.symbol === 'AAPL'));
   ok('keepalive interval 30s', timers.intervalDelays().includes(30000));
   ok('stats subscribed=2', client.stats().subscribed === 2);
   client.stop();
@@ -79,9 +80,9 @@ function handshake(ws) {
   ws.emit({ type: 'FEED_DATA', channel: 1, data: ['Trade', ['Trade', 'AAPL', 210.5, 123456, 1.25, 'Trade', 'MSFT', 430.1, 999, -0.5]] });
   ws.emit({ type: 'FEED_DATA', channel: 1, data: ['Quote', ['Quote', 'AAPL', 210.4, 210.6]] });
   ws.emit({ type: 'FEED_DATA', channel: 1, data: ['Summary', ['Summary', 'AAPL', 209.0, 212.0, 208.5, 209.25]] });
-  ok('no flush before batch window', batches.length === 0);
+  ok('no flush before animation frame', batches.length === 0);
   timers.runTimeouts();
-  ok('one batched flush', batches.length === 1, String(batches.length));
+  ok('one frame-coalesced flush', batches.length === 1, String(batches.length));
   const aapl = batches[0].find((t) => t.symbol === 'AAPL');
   ok('trade+quote+summary merged for AAPL', aapl.price === 210.5 && aapl.bid === 210.4 && aapl.ask === 210.6 && aapl.volume === 123456 && aapl.dayOpen === 209.0 && aapl.prevClose === 209.25);
   ok('state live after tick', states.includes('live') && client.state === 'live');
@@ -95,8 +96,8 @@ function handshake(ws) {
   handshake(ws);
   client.subscribe(['MSFT', 'NVDA']);
   const sub = ws.sent.filter((m) => m.type === 'FEED_SUBSCRIPTION').at(-1);
-  ok('diff adds NVDA only', sub.add.length === 3 && sub.add[0].symbol === 'NVDA');
-  ok('diff removes AAPL only', sub.remove.length === 3 && sub.remove[0].symbol === 'AAPL');
+  ok('diff adds NVDA only', sub.add.length === 4 && sub.add[0].symbol === 'NVDA');
+  ok('diff removes AAPL only', sub.remove.length === 4 && sub.remove[0].symbol === 'AAPL');
   const many = Array.from({ length: 500 }, (_, i) => 'S' + i);
   client.subscribe(many);
   ok('cap 200 enforced', client.stats().desired === 200 && client.stats().subscribed === 200);
@@ -128,7 +129,7 @@ function handshake(ws) {
   ok('new socket on reconnect', !!ws2);
   handshake(ws2);
   const sub = ws2.sent.find((m) => m.type === 'FEED_SUBSCRIPTION');
-  ok('resubscribes after reconnect', sub && sub.add.length === 6);
+  ok('resubscribes after reconnect', sub && sub.add.length === 8);
   client.stop();
 }
 
@@ -154,6 +155,47 @@ function handshake(ws) {
   ws.emit({ type: 'FEED_DATA', channel: 1, data: ['Trade', ['Trade', 'AAPL', 'NaN', 1, 0, 'Trade', 'MSFT', -5, 1, 0]] });
   timers.runTimeouts();
   ok('invalid prices dropped', batches.length === 0);
+  client.stop();
+}
+
+// 8. TimeAndSale prints preserved, per-event timestamps, FEED_CONFIG parsed
+{
+  const { client, ws, timers, batches } = await connectedClient();
+  handshake(ws);
+  ok('FEED_CONFIG aggregationPeriod 0.1 verified', client.stats().aggregationPeriod === 0.1 && client.stats().dataFormat === 'COMPACT');
+  const setup = ws.sent.find((m) => m.type === 'FEED_SETUP');
+  ok('FEED_SETUP requests 0.1 aggregation + TimeAndSale fields',
+    setup.acceptAggregationPeriod === 0.1 && setup.acceptEventFields.TimeAndSale.join() === 'eventType,eventSymbol,price,size,time');
+  ws.emit({ type: 'FEED_DATA', channel: 1, data: ['TimeAndSale', [
+    'TimeAndSale', 'AAPL', 210.5, 100, 999000,
+    'TimeAndSale', 'AAPL', 210.6, 250, 999500,
+    'TimeAndSale', 'AAPL', 'NaN', 10, 999600,
+  ]] });
+  ws.emit({ type: 'FEED_DATA', channel: 1, data: ['Trade', ['Trade', 'AAPL', 210.6, 5000, 1.3]] });
+  timers.runTimeouts();
+  const aapl = batches[0].find((t) => t.symbol === 'AAPL');
+  ok('prints preserved individually with size+event time',
+    aapl.prints.length === 2 && aapl.prints[0].size === 100 && aapl.prints[1].price === 210.6 && aapl.prints[1].at === 999500);
+  ok('separate print/trade timestamps', aapl.printAt === 999500 && typeof aapl.tradeAt === 'number' && aapl.tradeAt !== aapl.printAt);
+  client.stop();
+}
+
+// 9. TradeETH only when extended hours on
+{
+  const { client, ws, timers, batches } = await connectedClient();
+  handshake(ws);
+  let sub = ws.sent.filter((m) => m.type === 'FEED_SUBSCRIPTION').at(-1);
+  ok('no TradeETH by default', !sub.add.some((a) => a.type === 'TradeETH'));
+  client.setExtendedHours(true);
+  sub = ws.sent.filter((m) => m.type === 'FEED_SUBSCRIPTION').at(-1);
+  ok('EXT on adds TradeETH per symbol', sub.add.length === 2 && sub.add.every((a) => a.type === 'TradeETH'));
+  ws.emit({ type: 'FEED_DATA', channel: 1, data: ['TradeETH', ['TradeETH', 'AAPL', 211.0, 1.7, 6000]] });
+  timers.runTimeouts();
+  const aapl = batches.at(-1).find((t) => t.symbol === 'AAPL');
+  ok('TradeETH tick flagged eth with price/change', aapl.price === 211.0 && aapl.change === 1.7 && aapl.eth === true);
+  client.setExtendedHours(false);
+  sub = ws.sent.filter((m) => m.type === 'FEED_SUBSCRIPTION').at(-1);
+  ok('EXT off removes TradeETH', sub.remove.length === 2 && sub.remove.every((a) => a.type === 'TradeETH'));
   client.stop();
 }
 
