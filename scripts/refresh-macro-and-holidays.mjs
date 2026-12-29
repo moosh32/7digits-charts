@@ -68,7 +68,23 @@ const MAJOR_COUNTRIES = new Set([
   'United States', 'Euro Area', 'Germany', 'United Kingdom', 'Japan', 'China', 'Canada',
 ]);
 
-async function fetchMacroCalendar() {
+function readLastGoodMacro() {
+  try {
+    const d = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'macro-calendar.json'), 'utf8'));
+    return (d && d.byDate && d.totalEvents > 0) ? d : null;
+  } catch { return null; }
+}
+
+// A thinned upstream response (all dates "fetched", content sparse) must not
+// overwrite the last-good calendar nor block a valid snapshot publish.
+// 2026-12-29: Nasdaq returned 204 events (66 US) vs 460 (138) the day before.
+export function isThinnedMacro(doc, lastGood) {
+  if (!doc || !lastGood) return false;
+  return doc.totalEvents < lastGood.totalEvents * 0.6
+    || doc.usEvents < lastGood.usEvents * 0.6;
+}
+
+async function fetchMacroCalendarOnce() {
   const todayIso = new Date().toISOString().slice(0, 10);
   // Fetch from -2 days through +28 calendar days (covering current week + 4 weeks ahead)
   const targetDates = [];
@@ -148,8 +164,30 @@ async function fetchMacroCalendar() {
     highImpactCount,
     byDate,
   };
+  return doc;
+}
+
+async function fetchMacroCalendar() {
+  const lastGood = readLastGoodMacro();
+  let doc = await fetchMacroCalendarOnce();
+  if (isThinnedMacro(doc, lastGood)) {
+    console.warn(`WARNING: macro calendar thinned (${doc.totalEvents} events/${doc.usEvents} US vs last-good ${lastGood.totalEvents}/${lastGood.usEvents}, asOf ${lastGood.asOf}) — retrying once.`);
+    const retry = await fetchMacroCalendarOnce();
+    if (retry.totalEvents > doc.totalEvents) doc = retry;
+  }
+  if (isThinnedMacro(doc, lastGood)) {
+    const kept = {
+      ...lastGood,
+      degraded: true,
+      degradedNote: `Nasdaq macro calendar thinned on ${new Date().toISOString()}: ${doc.totalEvents} events (${doc.usEvents} US) vs last-good ${lastGood.totalEvents} (${lastGood.usEvents}); kept last-good calendar, asOf unchanged.`,
+      lastAttempt: { at: new Date().toISOString(), totalEvents: doc.totalEvents, usEvents: doc.usEvents, failedDates: doc.failedDates },
+    };
+    const bytes = writeJsonBoth('macro-calendar.json', kept);
+    console.warn(`WARNING: macro calendar still thinned after retry — keeping last-good calendar (asOf ${lastGood.asOf}, ${Math.round(bytes / 1024)} KB), marked degraded. Snapshot publish NOT blocked.`);
+    return kept;
+  }
   const bytes = writeJsonBoth('macro-calendar.json', doc);
-  console.log(`macro-calendar.json: ${totalEvents} events (${usEvents} US, ${highImpactCount} high-impact) across ${doc.datesFetched}/${targetDates.length} weekdays (${Math.round(bytes / 1024)} KB)`);
+  console.log(`macro-calendar.json: ${doc.totalEvents} events (${doc.usEvents} US, ${doc.highImpactCount} high-impact) across ${doc.datesFetched} weekdays (${Math.round(bytes / 1024)} KB)`);
   return doc;
 }
 
@@ -270,8 +308,10 @@ async function fetchTreasuryYields() {
   return doc;
 }
 
-await Promise.all([
-  fetchMacroCalendar(),
-  fetchMarketHolidays(),
-  fetchTreasuryYields(),
-]);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await Promise.all([
+    fetchMacroCalendar(),
+    fetchMarketHolidays(),
+    fetchTreasuryYields(),
+  ]);
+}

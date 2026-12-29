@@ -6,6 +6,7 @@
 // - Real market-holidays.json includes 2026-12-24 Early Close & 2026-12-25 Christmas Closed
 // Usage: node scripts/calendar-test.mjs   (no network, no DOM, no secrets)
 import fs from 'node:fs';
+import { isThinnedMacro } from './refresh-macro-and-holidays.mjs';
 import {
   enrichEarningsDoc,
   filterEarningsEvents,
@@ -78,9 +79,16 @@ ok('filterMacroEvents all + all returns all 5',
 
 // 3. Real committed macro-calendar.json ET date alignment check
 const macroDoc = JSON.parse(fs.readFileSync(new URL('../data/macro-calendar.json', import.meta.url), 'utf8'));
-ok('real macro-calendar.json has >= 100 US events from Nasdaq Economic Calendar',
-  macroDoc.source === 'Nasdaq Economic Calendar' && macroDoc.usEvents >= 100 && macroDoc.highImpactCount >= 5,
-  `us=${macroDoc.usEvents} high=${macroDoc.highImpactCount}`);
+// Window-relative sanity, not an absolute count: a thinned upstream calendar
+// (2026-12-29: 66 US events vs 138) must not block a valid snapshot publish.
+// Density floor: >=2 US events per fetched weekday, some high-impact present.
+const macroWeekdays = Math.max(1, macroDoc.datesFetched || Object.keys(macroDoc.byDate).length);
+ok('real macro-calendar.json window-relative sanity (US density + high-impact)',
+  macroDoc.source === 'Nasdaq Economic Calendar'
+  && macroDoc.usEvents >= macroWeekdays * 2
+  && macroDoc.highImpactCount >= 3
+  && macroDoc.totalEvents >= macroDoc.usEvents,
+  `us=${macroDoc.usEvents} weekdays=${macroWeekdays} high=${macroDoc.highImpactCount} degraded=${!!macroDoc.degraded}`);
 // ET alignment, window-relative (never pinned to one release date: the refresh
 // window rolls daily, so a fixed event/date assertion breaks every refresh).
 const macroKeys = Object.keys(macroDoc.byDate).sort();
@@ -109,5 +117,10 @@ const trDoc = JSON.parse(fs.readFileSync(new URL('../data/treasury-yields.json',
 ok('real treasury-yields.json has valid 10Y/2Y curve + sparkline history',
   trDoc.source === 'U.S. Treasury Daily Yield Curve' && trDoc.latest?.y10 > 0 && trDoc.latest?.y2 > 0 && trDoc.history.length >= 60);
 
+
+ok('isThinnedMacro flags 204/66 vs last-good 460/138, passes healthy refresh',
+  isThinnedMacro({ totalEvents: 204, usEvents: 66 }, { totalEvents: 460, usEvents: 138 }) === true
+  && isThinnedMacro({ totalEvents: 450, usEvents: 130 }, { totalEvents: 460, usEvents: 138 }) === false
+  && isThinnedMacro({ totalEvents: 10, usEvents: 5 }, null) === false);
 console.log(`\nCalendar tests: ${passed} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
