@@ -1,361 +1,360 @@
 {
-  "oldAsOf": "2026-12-29T14:30:00.000Z",
-  "newAsOf": "2026-12-30T14:30:00.000Z",
-  "builtAt": "2026-12-31T15:13:33.525Z",
+  "oldAsOf": "2026-12-30T14:30:00.000Z",
+  "newAsOf": "2026-12-31T14:30:00.000Z",
+  "builtAt": "2027-01-01T15:46:55.500Z",
   "historyRange": "6y",
   "universeId": "us-full-eod-v6",
   "refreshStatus": "full",
   "sizeMB": 20.75,
   "listedStocks": 5794,
   "listedEtfs": 5883,
-  "oldStocks": 5766,
-  "newStocks": 5770,
+  "oldStocks": 5770,
+  "newStocks": 5771,
   "oldEtfs": 6046,
   "newEtfs": 6046,
-  "withPerf1260": 4277,
-  "withEma21": 5750,
+  "withPerf1260": 4279,
+  "withEma21": 5755,
   "lead5yCount": 14,
   "sectorIndustryCovered": 5488,
   "sectorIndustryPct": 95.1,
   "unlockedByRemovingHardCuts": {
-    "priceBelow2": 1006,
-    "marketCapBelow30M": 824,
+    "priceBelow2": 1013,
+    "marketCapBelow30M": 825,
     "noMarketCap": 642,
-    "recentIpoUnder60Bars": 55
+    "recentIpoUnder60Bars": 54
   },
   "extraOldStocksNotCommonListed": 0,
   "exclusionsSummary": {
-    "total": 24,
+    "total": 23,
     "byReason": {
-      "no_bars": 15,
-      "insufficient_history": 9
+      "insufficient_history": 23
     },
     "byType": {
-      "stock": 24
+      "stock": 23
     }
   },
   "scannerComparison": [
     {
       "id": "q-watchlist",
       "name": "Watchlist APTR / $Vol",
-      "old": 255,
-      "new": 244,
-      "delta": -11
+      "old": 244,
+      "new": 241,
+      "delta": -3
     },
     {
       "id": "q-adr",
       "name": "ADR Flag Universe",
-      "old": 213,
-      "new": 207,
-      "delta": -6
+      "old": 207,
+      "new": 193,
+      "delta": -14
     },
     {
       "id": "q-trend",
       "name": "Trend Intensity",
-      "old": 816,
-      "new": 785,
-      "delta": -31
+      "old": 785,
+      "new": 740,
+      "delta": -45
     },
     {
       "id": "q-g1",
       "name": "1M Gainers (+25%)",
-      "old": 109,
-      "new": 85,
-      "delta": -24
+      "old": 85,
+      "new": 59,
+      "delta": -26
     },
     {
       "id": "q-g3",
       "name": "3M Gainers (+25%)",
-      "old": 233,
-      "new": 218,
+      "old": 218,
+      "new": 203,
       "delta": -15
     },
     {
       "id": "q-g6",
       "name": "6M Gainers (+25%)",
-      "old": 332,
-      "new": 291,
-      "delta": -41
+      "old": 291,
+      "new": 265,
+      "delta": -26
     },
     {
       "id": "q-g12",
       "name": "1Y Gainers (+50%)",
-      "old": 488,
-      "new": 484,
-      "delta": -4
+      "old": 484,
+      "new": 472,
+      "delta": -12
     },
     {
       "id": "q-breakout",
       "name": "Breakout Today",
-      "old": 4,
-      "new": 7,
-      "delta": 3
+      "old": 7,
+      "new": 3,
+      "delta": -4
     },
     {
       "id": "sb-ep9m",
       "name": "EP 9 Million",
-      "old": 118,
-      "new": 124,
-      "delta": 6
+      "old": 124,
+      "new": 136,
+      "delta": 12
     },
     {
       "id": "sb-4pct",
       "name": "4% Breakout (Long)",
-      "old": 156,
-      "new": 138,
-      "delta": -18
+      "old": 138,
+      "new": 134,
+      "delta": -4
     },
     {
       "id": "sb-4pct-bear",
       "name": "4% Breakdown (Short)",
-      "old": 184,
-      "new": 289,
-      "delta": 105
+      "old": 289,
+      "new": 169,
+      "delta": -120
     },
     {
       "id": "sb-momburst",
       "name": "Momentum Burst",
-      "old": 1,
-      "new": 0,
-      "delta": -1
+      "old": 0,
+      "new": 3,
+      "delta": 3
     },
     {
       "id": "sb-anticipation",
       "name": "Anticipation",
-      "old": 21,
+      "old": 20,
       "new": 20,
-      "delta": -1
+      "delta": 0
     },
     {
       "id": "ep",
       "name": "EP — Episodic Pivot",
-      "old": 0,
-      "new": 1,
+      "old": 1,
+      "new": 2,
       "delta": 1
     },
     {
       "id": "parabolic-long",
       "name": "Parabolic Long",
-      "old": 58,
-      "new": 45,
-      "delta": -13
+      "old": 45,
+      "new": 38,
+      "delta": -7
     },
     {
       "id": "parabolic-short",
       "name": "Parabolic Short (#29)",
-      "old": 31,
-      "new": 29,
+      "old": 29,
+      "new": 27,
       "delta": -2
     },
     {
       "id": "undercut-rally",
       "name": "Undercut & Rally",
-      "old": 452,
-      "new": 456,
-      "delta": 4
+      "old": 456,
+      "new": 508,
+      "delta": 52
     },
     {
       "id": "ipo-base",
       "name": "IPO Base",
-      "old": 38,
-      "new": 35,
+      "old": 35,
+      "new": 32,
       "delta": -3
     },
     {
       "id": "flat-base",
       "name": "Flat Base",
-      "old": 62,
-      "new": 53,
-      "delta": -9
+      "old": 53,
+      "new": 58,
+      "delta": 5
     },
     {
       "id": "pullback",
       "name": "Pullback to MA",
-      "old": 173,
-      "new": 170,
-      "delta": -3
+      "old": 170,
+      "new": 152,
+      "delta": -18
     },
     {
       "id": "hvc",
       "name": "HVC — High Volume Close",
-      "old": 54,
-      "new": 67,
-      "delta": 13
+      "old": 67,
+      "new": 120,
+      "delta": 53
     },
     {
       "id": "low-cheat",
       "name": "Low Cheat",
-      "old": 177,
-      "new": 172,
-      "delta": -5
+      "old": 172,
+      "new": 210,
+      "delta": 38
     },
     {
       "id": "htf",
       "name": "HTF — High Tight Flag",
-      "old": 21,
-      "new": 18,
-      "delta": -3
+      "old": 18,
+      "new": 21,
+      "delta": 3
     },
     {
       "id": "htp",
       "name": "HTP — High Tight Play",
-      "old": 6,
-      "new": 5,
-      "delta": -1
+      "old": 5,
+      "new": 9,
+      "delta": 4
     },
     {
       "id": "vcp",
       "name": "VCP — Volatility Contraction",
-      "old": 342,
-      "new": 338,
-      "delta": -4
+      "old": 338,
+      "new": 323,
+      "delta": -15
     },
     {
       "id": "upthrust-short",
       "name": "Upthrust (Short)",
-      "old": 30,
-      "new": 40,
-      "delta": 10
+      "old": 40,
+      "new": 29,
+      "delta": -11
     },
     {
       "id": "dtss",
       "name": "DTSS — Liquid Short Universe",
-      "old": 189,
-      "new": 183,
-      "delta": -6
+      "old": 183,
+      "new": 176,
+      "delta": -7
     },
     {
       "id": "morning-washout",
       "name": "Morning Washout Reclaim",
-      "old": 169,
-      "new": 136,
-      "delta": -33
+      "old": 136,
+      "new": 244,
+      "delta": 108
     },
     {
       "id": "sae",
       "name": "SAE — Primary Swing Scan (#1)",
-      "old": 70,
-      "new": 63,
+      "old": 63,
+      "new": 56,
       "delta": -7
     },
     {
       "id": "daily-breakout",
       "name": "Daily Breakout (#2)",
-      "old": 31,
-      "new": 18,
-      "delta": -13
+      "old": 18,
+      "new": 16,
+      "delta": -2
     },
     {
       "id": "emagic",
       "name": "30EMAgic (#3)",
-      "old": 69,
-      "new": 51,
-      "delta": -18
+      "old": 51,
+      "new": 40,
+      "delta": -11
     },
     {
       "id": "louie",
       "name": "Louie Small-Cap Leaders (#4)",
-      "old": 27,
-      "new": 30,
-      "delta": 3
+      "old": 30,
+      "new": 24,
+      "delta": -6
     },
     {
       "id": "lead5y",
       "name": "5Y Super-Leaders (#13)",
-      "old": 16,
+      "old": 14,
       "new": 14,
-      "delta": -2
+      "delta": 0
     },
     {
       "id": "lead1y",
       "name": "1Y Super-Leaders (#14)",
-      "old": 26,
+      "old": 27,
       "new": 27,
-      "delta": 1
+      "delta": 0
     },
     {
       "id": "lead3m",
       "name": "3M Super-Leaders (#15)",
-      "old": 53,
+      "old": 48,
       "new": 48,
-      "delta": -5
+      "delta": 0
     },
     {
       "id": "sae-finviz",
       "name": "SAE Finviz Leaders (#16)",
-      "old": 114,
-      "new": 100,
-      "delta": -14
+      "old": 100,
+      "new": 84,
+      "delta": -16
     },
     {
       "id": "trend-template",
       "name": "Stage 2 Trend Template (#20)",
-      "old": 726,
-      "new": 634,
-      "delta": -92
+      "old": 634,
+      "new": 547,
+      "delta": -87
     },
     {
       "id": "hot-week",
       "name": "Strongest 1W (+20%) (#21)",
       "old": 61,
-      "new": 61,
-      "delta": 0
+      "new": 57,
+      "delta": -4
     },
     {
       "id": "hot-month30",
       "name": "Strongest 1M (+30%) (#22)",
-      "old": 106,
-      "new": 70,
-      "delta": -36
+      "old": 70,
+      "new": 62,
+      "delta": -8
     },
     {
       "id": "hot-month50",
       "name": "Strongest 1M (+50%) (#23)",
-      "old": 56,
-      "new": 41,
-      "delta": -15
+      "old": 41,
+      "new": 40,
+      "delta": -1
     },
     {
       "id": "hot-3m50",
       "name": "Strongest 3M (+50%) (#24)",
-      "old": 24,
+      "old": 22,
       "new": 22,
-      "delta": -2
+      "delta": 0
     },
     {
       "id": "hot-6m100",
       "name": "Strongest 6M (+100%) (#25)",
       "old": 13,
-      "new": 13,
-      "delta": 0
+      "new": 12,
+      "delta": -1
     },
     {
       "id": "hottest",
       "name": "Hottest Stocks (#27)",
-      "old": 55,
-      "new": 41,
-      "delta": -14
+      "old": 41,
+      "new": 37,
+      "delta": -4
     },
     {
       "id": "rebound-ma",
       "name": "MA Rebound Recovery (#28)",
-      "old": 196,
-      "new": 166,
-      "delta": -30
+      "old": 166,
+      "new": 147,
+      "delta": -19
     },
     {
       "id": "ema5-proximity",
       "name": "EMA5 Tight Proximity (#30)",
-      "old": 2823,
-      "new": 2776,
-      "delta": -47
+      "old": 2776,
+      "new": 2788,
+      "delta": 12
     },
     {
       "id": "mean-reversion",
       "name": "Mean Reversion (#31)",
-      "old": 54,
-      "new": 38,
-      "delta": -16
+      "old": 38,
+      "new": 42,
+      "delta": 4
     },
     {
       "id": "etf-liquid",
@@ -367,65 +366,65 @@
     {
       "id": "rs-new-high",
       "name": "RS New 52w High vs SPY",
-      "old": 10,
-      "new": 15,
-      "delta": 5
+      "old": 15,
+      "new": 22,
+      "delta": 7
     },
     {
       "id": "dbl-inside-bar",
       "name": "Double Inside Bar",
-      "old": 203,
-      "new": 221,
-      "delta": 18
+      "old": 221,
+      "new": 187,
+      "delta": -34
     },
     {
       "id": "hvy",
       "name": "HV1 (HVY) — 1Y Highest Volume",
-      "old": 40,
-      "new": 48,
-      "delta": 8
+      "old": 48,
+      "new": 62,
+      "delta": 14
     },
     {
       "id": "hve",
       "name": "HVE — Highest Volume Ever",
-      "old": 22,
-      "new": 25,
-      "delta": 3
+      "old": 25,
+      "new": 24,
+      "delta": -1
     },
     {
       "id": "flag-40",
       "name": "Flag 40%+",
-      "old": 263,
-      "new": 195,
-      "delta": -68
+      "old": 195,
+      "new": 178,
+      "delta": -17
     },
     {
       "id": "flag-htf",
       "name": "HTF Flag 90%+",
-      "old": 78,
-      "new": 62,
-      "delta": -16
+      "old": 62,
+      "new": 55,
+      "delta": -7
     },
     {
       "id": "htf-djylab",
       "name": "HTF DJYLAB",
-      "old": 8,
+      "old": 9,
       "new": 9,
-      "delta": 1
+      "delta": 0
     },
     {
       "id": "vcp-port",
       "name": "VCP (Builder Port)",
-      "old": 126,
-      "new": 100,
-      "delta": -26
+      "old": 100,
+      "new": 69,
+      "delta": -31
     },
     {
       "id": "rvol-30",
       "name": "RVOL 30%+ (50D)",
-      "old": 792,
-      "new": 901,
-      "delta": 109
+      "old": 901,
+      "new": 1021,
+      "delta": 120
     }
   ]
 }
